@@ -94,7 +94,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         className="group relative flex flex-col bg-[#121218] rounded-2xl border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors duration-300 overflow-hidden cursor-pointer shadow-xs hover:shadow-[0_12px_32px_rgba(212,175,55,0.14)]"
       >
         {/* Product Image Stage (Compact & Proportional) */}
-        <div className="relative w-full aspect-[4/3] max-h-[185px] sm:max-h-[200px] bg-[#09090B] overflow-hidden flex items-center justify-center p-2.5 border-b border-[#D4AF37]/20">
+        <div className="relative w-full aspect-[4/3] max-h-[185px] sm:max-h-[200px] bg-transparent overflow-hidden flex items-center justify-center p-2.5 border-b border-[#D4AF37]/20">
           <img
             src={displayedImage}
             alt={product.name}

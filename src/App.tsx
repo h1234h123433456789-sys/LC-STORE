@@ -257,6 +257,24 @@ export default function App() {
     return [];
   });
 
+  const [siteTheme, setSiteTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return (localStorage.getItem('lc_site_theme') as 'dark' | 'light') || 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  const toggleSiteTheme = useCallback(() => {
+    setSiteTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem('lc_site_theme', next);
+      } catch {}
+      return next;
+    });
+  }, []);
+
   const [user, setUser] = useState<User | null>(() => {
     try {
       const saved = localStorage.getItem('lc_user_session');
@@ -2296,10 +2314,7 @@ export default function App() {
           </div>
         )}
 
-        {/* PWA App Installation Feature Banner */}
-        <div className="relative z-10">
-          <PWAInstallButton variant="banner" onToast={showToast} />
-        </div>
+
 
       </main>
 
@@ -2398,6 +2413,8 @@ export default function App() {
         onClose={() => setIsMyOrdersOpen(false)}
         orders={orders}
         user={user}
+        siteTheme={siteTheme}
+        onToggleTheme={toggleSiteTheme}
         onUpdateUser={(updated) => {
           setUser(updated);
           try {

@@ -245,7 +245,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     }}
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
-                    className="relative w-full aspect-square max-h-[360px] sm:max-h-[400px] bg-[#09090B] rounded-xl overflow-hidden flex items-center justify-center border border-[#D4AF37]/25 group cursor-zoom-in select-none"
+                    className="relative w-full aspect-square max-h-[360px] sm:max-h-[400px] bg-transparent rounded-xl overflow-hidden flex items-center justify-center border border-[#D4AF37]/25 group cursor-zoom-in select-none"
                     title="اضغط لتكبير وعرض الصورة بالحجم الكامل (أو اسحب للتنقل بين الصور)"
                   >
                     {/* Main Product Image with Smooth Crossfade */}

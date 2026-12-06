@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ShieldCheck, Banknote, Lock, Headphones, Truck } from 'lucide-react';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface FooterProps {
   onOpenAdmin: () => void;
@@ -102,9 +101,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenAdmin }) => {
             جميع الحقوق محفوظة © {new Date().getFullYear()} لمتجر <span className="text-[#E8C96D] font-bold">LC Store</span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <PWAInstallButton variant="footer" />
-            <span aria-hidden="true">·</span>
+          <div className="flex items-center gap-2">
             <span>دفع كاش عند الاستلام</span>
             <span aria-hidden="true">·</span>
             <button

@@ -14,7 +14,8 @@ import {
   ShoppingBag, 
   Calendar,
   AlertCircle,
-  ArrowRight
+  ArrowRight,
+  Sparkles
 } from 'lucide-react';
 import { Order, User } from '../types';
 import { formatPrice, formatDateTime } from '../utils/formatters';
@@ -27,6 +28,8 @@ interface MyOrdersModalProps {
   orders: Order[];
   user: User | null;
   onUpdateUser?: (updatedUser: User) => void;
+  siteTheme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
 }
 
 export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
@@ -34,7 +37,9 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
   onClose,
   orders,
   user,
-  onUpdateUser
+  onUpdateUser,
+  siteTheme,
+  onToggleTheme
 }) => {
   // Tabs for orders
   const [filterTab, setFilterTab] = useState<'all' | 'pending' | 'approved' | 'delivered' | 'rejected'>('all');
@@ -292,6 +297,22 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                         </button>
                       </div>
                     </form>
+                  )}
+                  {/* Theme Toggle Button in Customer Profile */}
+                  {onToggleTheme && (
+                    <div className="mt-3 pt-3 border-t border-[#D4AF37]/20 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs text-neutral-300 font-semibold">
+                        <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>مظهر المتجر الحالي: <span className="text-[#E8C96D] font-bold">{siteTheme === 'light' ? 'الوضع الفاتح (الأبيض)' : 'الوضع الداكن (الأسود)'}</span></span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onToggleTheme}
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-[#E8C96D] bg-[#1C1A13] border border-[#D4AF37]/50 hover:border-[#D4AF37] hover:bg-[#242430] transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
+                      >
+                        <span>{siteTheme === 'light' ? '🌙 التحويل للثيم الأسود' : '☀️ التحويل للثيم الأبيض'}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               )}

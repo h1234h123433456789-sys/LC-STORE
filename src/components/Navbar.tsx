@@ -136,10 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </motion.button>
           )}
 
-          {/* App Install Button (Visible on tablet/desktop, compact) */}
-          <div className="hidden sm:block">
-            <PWAInstallButton variant="navbar" onToast={onToast} />
-          </div>
+
 
           {/* Notification Bell Button */}
           {onOpenNotifications && (
@@ -241,17 +238,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-                    {/* Install PWA Option */}
-                    {!isInstalled && (
-                      <button
-                        type="button"
-                        onClick={handleInstallClick}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-[#E8C96D] bg-[#1C1A13]/60 hover:bg-[#1C1A13] rounded-xl transition-colors cursor-pointer text-right border border-[#D4AF37]/30"
-                      >
-                        <Smartphone className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>تثبيت تطبيق المتجر على هاتفك</span>
-                      </button>
-                    )}
+
 
                     <div className="h-[1px] bg-[#D4AF37]/20 my-1" />
 
