@@ -37,8 +37,8 @@
     </filter>
   </defs>
 
-  <!-- 1. Pure White Full-Bleed Canvas Background (#FFFFFF) -->
-  <rect width="512" height="512" fill="#FFFFFF" />
+  <!-- 1. Pure Black Full-Bleed Canvas Background (#09090B) -->
+  <rect width="512" height="512" fill="#09090B" />
 
   <!-- 2. Outer Luxury Squircle Frame (Centered at 256, 256) -->
   <g filter="url(#frameShadow)">
@@ -49,7 +49,7 @@
       height="444"
       rx="98"
       ry="98"
-      fill="#FFFFFF"
+      fill="#121218"
       stroke="url(#goldBorderGrad)"
       stroke-width="6.5"
     />
