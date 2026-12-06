@@ -1,9 +1,9 @@
 /**
  * Compresses and resizes an uploaded image file using Canvas
- * to prevent localStorage QuotaExceededError while strictly preserving
- * the exact aspect ratio without any stretching or distortion.
+ * to stay well within Firestore 1MB document limits & localStorage quota
+ * while preserving aspect ratio cleanly across iOS Safari and Android Chrome.
  */
-export async function compressImageFile(file: File, maxWidth = 720, maxHeight = 720, quality = 0.65): Promise<string> {
+export async function compressImageFile(file: File, maxWidth = 640, maxHeight = 640, quality = 0.62): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('فشل قراءة ملف الصورة'));
@@ -14,7 +14,6 @@ export async function compressImageFile(file: File, maxWidth = 720, maxHeight = 
         let width = img.naturalWidth || img.width;
         let height = img.naturalHeight || img.height;
 
-        // Strictly preserve natural aspect ratio without any distortion
         if (width > maxWidth || height > maxHeight) {
           const ratio = Math.min(maxWidth / width, maxHeight / height);
           width = Math.max(1, Math.round(width * ratio));
@@ -30,12 +29,17 @@ export async function compressImageFile(file: File, maxWidth = 720, maxHeight = 
           return;
         }
 
-        // Smooth image rendering
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
 
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        // Secondary compression pass if image payload is still large for Firestore multi-image docs
+        if (compressedDataUrl.length > 140000) {
+          compressedDataUrl = canvas.toDataURL('image/jpeg', 0.48);
+        }
         resolve(compressedDataUrl);
       };
       img.src = reader.result as string;

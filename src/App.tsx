@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
 import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, getProductVariants } from './types';
@@ -26,7 +26,10 @@ import {
   subscribeToStoreCategories,
   saveStoreCategoriesToFirestore,
   subscribeToFreeShippingConfig,
-  saveFreeShippingConfigToFirestore
+  saveFreeShippingConfigToFirestore,
+  fetchProductsFromServer,
+  fetchProductListsFromServer,
+  fetchOrdersFromServer
 } from './lib/firebase';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -48,8 +51,69 @@ import { SplashScreen } from './components/SplashScreen';
 import { sendDeviceNotification } from './lib/notifications';
 import { formatPrice } from './utils/formatters';
 
+const PENDING_PRODUCT_SAVES_KEY = 'lc_pending_product_saves';
+const PENDING_PRODUCT_DELETES_KEY = 'lc_pending_product_deletes';
+
+function readPendingProductSaves(): Record<string, Product> {
+  try {
+    const raw = localStorage.getItem(PENDING_PRODUCT_SAVES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function writePendingProductSaves(map: Record<string, Product>) {
+  try {
+    localStorage.setItem(PENDING_PRODUCT_SAVES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function readPendingProductDeletes(): string[] {
+  try {
+    const raw = localStorage.getItem(PENDING_PRODUCT_DELETES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter((id) => typeof id === 'string');
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function writePendingProductDeletes(ids: string[]) {
+  try {
+    localStorage.setItem(PENDING_PRODUCT_DELETES_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore
+  }
+}
+
+function getSeededProductWeight(id: string, seed: number): number {
+  let hash = 2166136261 ^ seed;
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  return hash >>> 0;
+}
+
 export default function App() {
   const isOnline = useOnlineStatus();
+  const [shuffleSeed, setShuffleSeed] = useState<number>(() => Math.floor(Math.random() * 2147483647) + 1);
+  const refreshShuffleSeed = useCallback(() => {
+    setShuffleSeed(Math.floor(Math.random() * 2147483647) + 1);
+  }, []);
   // Navigation View: Retain view on browser refresh via hash / sessionStorage
   const [currentView, setCurrentView] = useState<'store' | 'admin'>(() => {
     try {
@@ -327,37 +391,135 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  const ordersRef = useRef<Order[]>(orders);
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
+
+  const userRef = useRef<User | null>(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const currentViewRef = useRef<'store' | 'admin'>(currentView);
+  useEffect(() => {
+    currentViewRef.current = currentView;
+  }, [currentView]);
+
+  const applyRemoteProducts = useCallback((remoteProducts: Product[]) => {
+    if (!Array.isArray(remoteProducts)) return;
+    const pendingSaves = readPendingProductSaves();
+    const pendingDeletes = new Set(readPendingProductDeletes());
+
+    const mergedMap = new Map<string, Product>();
+    remoteProducts.forEach((rp) => {
+      if (rp && rp.id && !pendingDeletes.has(rp.id)) {
+        mergedMap.set(rp.id, rp);
+      }
+    });
+
+    Object.values(pendingSaves).forEach((sp) => {
+      if (sp && sp.id && !pendingDeletes.has(sp.id)) {
+        mergedMap.set(sp.id, sp);
+      }
+    });
+
+    const merged = Array.from(mergedMap.values());
+    setProducts(merged);
+    try {
+      localStorage.setItem('lc_real_products', JSON.stringify(merged));
+    } catch (e) {
+      console.warn(e);
+    }
+
+    setSelectedProduct((prev) => (prev && !mergedMap.has(prev.id) ? null : prev));
+  }, []);
+
+  const flushPendingProductOps = useCallback(async () => {
+    const pendingDeletes = readPendingProductDeletes();
+    if (pendingDeletes.length > 0) {
+      const remainingDeletes: string[] = [];
+      for (const delId of pendingDeletes) {
+        try {
+          await deleteProductFromFirestore(delId);
+        } catch {
+          remainingDeletes.push(delId);
+        }
+      }
+      writePendingProductDeletes(remainingDeletes);
+    }
+
+    const pendingSaves = readPendingProductSaves();
+    const saveEntries = Object.values(pendingSaves);
+    if (saveEntries.length > 0) {
+      const remainingSaves: Record<string, Product> = {};
+      for (const prod of saveEntries) {
+        try {
+          await saveProductToFirestore(prod);
+        } catch {
+          remainingSaves[prod.id] = prod;
+        }
+      }
+      writePendingProductSaves(remainingSaves);
+    }
+  }, []);
+
+  const isSyncingRef = useRef(false);
+  const lastHiddenAtRef = useRef<number>(0);
+
+  const syncAllFromServer = useCallback(async () => {
+    if (isSyncingRef.current) return;
+    isSyncingRef.current = true;
+    try {
+      await flushPendingProductOps();
+      const [remoteProducts, remoteLists, remoteOrders] = await Promise.all([
+        fetchProductsFromServer(),
+        fetchProductListsFromServer(),
+        fetchOrdersFromServer()
+      ]);
+      if (remoteProducts) {
+        applyRemoteProducts(remoteProducts);
+      }
+      if (remoteLists) {
+        setProductLists(remoteLists);
+        try {
+          localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
+        } catch (e) {
+          console.warn(e);
+        }
+      }
+      if (remoteOrders) {
+        setOrders(remoteOrders);
+        try {
+          localStorage.setItem('lc_orders', JSON.stringify(remoteOrders));
+        } catch (e) {
+          console.warn(e);
+        }
+      }
+    } catch (e) {
+      console.warn('Server sync error:', e);
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [applyRemoteProducts, flushPendingProductOps]);
+
   // Sync with Firestore Cloud Database in Realtime (Bidirectional between Website & App)
   useEffect(() => {
+    // Clean up legacy per-device delete blacklist so remote deletes sync reliably across devices
+    try {
+      localStorage.removeItem('lc_deleted_product_ids');
+    } catch {
+      // ignore
+    }
+
     testConnection().then((ok) => {
       setIsFirebaseConnected(ok);
     });
 
-    const unsubProducts = subscribeToProducts((remoteProducts) => {
-      if (Array.isArray(remoteProducts)) {
-        let deletedIds = new Set<string>();
-        try {
-          const savedDeleted = localStorage.getItem('lc_deleted_product_ids');
-          if (savedDeleted) {
-            deletedIds = new Set(JSON.parse(savedDeleted));
-          }
-        } catch {}
+    flushPendingProductOps().catch(console.warn);
 
-        setProducts((prevLocalProducts) => {
-          // Keep any locally created products that aren't marked as deleted and haven't synced to remote yet
-          const localOnly = (prevLocalProducts || []).filter(
-            (lp) => lp && lp.id && !deletedIds.has(lp.id) && !remoteProducts.some((rp) => rp && rp.id === lp.id)
-          );
-          const validRemote = remoteProducts.filter((rp) => rp && rp.id && !deletedIds.has(rp.id));
-          const merged = [...validRemote, ...localOnly];
-          try {
-            localStorage.setItem('lc_real_products', JSON.stringify(merged));
-          } catch (e) {
-            console.warn(e);
-          }
-          return merged;
-        });
-      }
+    const unsubProducts = subscribeToProducts((remoteProducts) => {
+      applyRemoteProducts(remoteProducts);
     });
 
     const unsubLists = subscribeToProductLists((remoteLists) => {
@@ -389,10 +551,11 @@ export default function App() {
 
           // Helper: verify if an order belongs to the currently logged in customer
           const isMyCustomerOrder = (o: Order) => {
-            if (!user) return false;
-            const phoneMatch = user.phone && o.customer?.phone && user.phone.trim() === o.customer.phone.trim();
-            const emailMatch = user.email && o.customer?.contact && user.email.trim().toLowerCase() === o.customer.contact.trim().toLowerCase();
-            const idMatch = o.userId && o.userId === user.id;
+            const activeUser = userRef.current;
+            if (!activeUser) return false;
+            const phoneMatch = activeUser.phone && o.customer?.phone && activeUser.phone.trim() === o.customer.phone.trim();
+            const emailMatch = activeUser.email && o.customer?.contact && activeUser.email.trim().toLowerCase() === o.customer.contact.trim().toLowerCase();
+            const idMatch = o.userId && o.userId === activeUser.id;
             return !!(phoneMatch || emailMatch || idMatch);
           };
 
@@ -518,14 +681,32 @@ export default function App() {
     window.addEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
 
     const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        lastHiddenAtRef.current = Date.now();
+        return;
+      }
+
       if (document.visibilityState === 'visible') {
+        const hiddenDuration = lastHiddenAtRef.current > 0 ? Date.now() - lastHiddenAtRef.current : 0;
+
+        // Re-pull fresh data from Firestore server when returning to app (critical on iPhone/iOS Safari PWA)
+        if (hiddenDuration > 5000) {
+          syncAllFromServer().catch(console.warn);
+        }
+
+        // Reshuffle storefront display order if user was away for > 1 minute
+        if (hiddenDuration > 60000 && currentViewRef.current === 'store') {
+          refreshShuffleSeed();
+        }
+
         const activeAdmin = localStorage.getItem('lc_admin_active_session');
-        if (activeAdmin && orders && orders.length > 0) {
+        const latestOrders = ordersRef.current;
+        if (activeAdmin && latestOrders && latestOrders.length > 0) {
           try {
             const notifiedIds = new Set<string>(
               JSON.parse(localStorage.getItem('lc_notified_orders_set') || '[]')
             );
-            orders.forEach((o) => {
+            latestOrders.forEach((o) => {
               if (o && o.status === 'pending') {
                 const orderTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
                 const isRecent = Date.now() - orderTime < 30 * 60 * 1000;
@@ -547,7 +728,12 @@ export default function App() {
       }
     };
 
+    const handleOnlineSync = () => {
+      syncAllFromServer().catch(console.warn);
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleOnlineSync);
 
     return () => {
       unsubProducts();
@@ -557,9 +743,10 @@ export default function App() {
       unsubFreeShipping();
       unsubPin();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnlineSync);
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
-  }, []);
+  }, [applyRemoteProducts, flushPendingProductOps, refreshShuffleSeed, syncAllFromServer]);
 
   // Sync to LocalStorage safely as fallback cache
   useEffect(() => {
@@ -953,7 +1140,13 @@ export default function App() {
 
   // Admin Portal Actions
   const handleAddProduct = async (newProduct: Product, targetListIds?: string[]) => {
-    // 1. Instantly update products state and persist to localStorage
+    // 1. Track as pending save and clear from pending deletes
+    writePendingProductDeletes(readPendingProductDeletes().filter((id) => id !== newProduct.id));
+    const pendingSaves = readPendingProductSaves();
+    pendingSaves[newProduct.id] = newProduct;
+    writePendingProductSaves(pendingSaves);
+
+    // 2. Instantly update products state and persist to localStorage
     setProducts((prev) => {
       const updated = [newProduct, ...prev.filter((p) => p && p.id !== newProduct.id)];
       try {
@@ -963,20 +1156,6 @@ export default function App() {
       }
       return updated;
     });
-
-    // 2. Remove from deleted blacklist if it was ever there
-    try {
-      const savedDeleted = localStorage.getItem('lc_deleted_product_ids');
-      if (savedDeleted) {
-        const deletedList = JSON.parse(savedDeleted);
-        if (Array.isArray(deletedList)) {
-          localStorage.setItem(
-            'lc_deleted_product_ids',
-            JSON.stringify(deletedList.filter((id) => id !== newProduct.id))
-          );
-        }
-      }
-    } catch {}
 
     if (targetListIds && targetListIds.length > 0) {
       setProductLists((prev) => {
@@ -1005,12 +1184,27 @@ export default function App() {
     // 3. Sync to Firestore
     try {
       await saveProductToFirestore(newProduct);
+      const latestSaves = readPendingProductSaves();
+      delete latestSaves[newProduct.id];
+      writePendingProductSaves(latestSaves);
     } catch (e) {
       console.warn('Firebase product save error:', e);
+      const msg = e instanceof Error ? e.message.toLowerCase() : '';
+      if (msg.includes('exceeds the maximum') || msg.includes('invalid-argument') || msg.includes('too large')) {
+        const latestSaves = readPendingProductSaves();
+        delete latestSaves[newProduct.id];
+        writePendingProductSaves(latestSaves);
+        showToast('تعذر رفع الصور للسحابة لكبر حجمها — قلل عدد الصور وحاول مجدداً');
+      }
     }
   };
 
   const handleUpdateProduct = async (updated: Product, targetListIds?: string[]) => {
+    writePendingProductDeletes(readPendingProductDeletes().filter((id) => id !== updated.id));
+    const pendingSaves = readPendingProductSaves();
+    pendingSaves[updated.id] = updated;
+    writePendingProductSaves(pendingSaves);
+
     setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     if (targetListIds) {
       setProductLists((prev) =>
@@ -1042,25 +1236,35 @@ export default function App() {
     // Sync to Firestore
     try {
       await saveProductToFirestore(updated);
+      const latestSaves = readPendingProductSaves();
+      delete latestSaves[updated.id];
+      writePendingProductSaves(latestSaves);
     } catch (e) {
       console.warn('Firebase product update error:', e);
+      const msg = e instanceof Error ? e.message.toLowerCase() : '';
+      if (msg.includes('exceeds the maximum') || msg.includes('invalid-argument') || msg.includes('too large')) {
+        const latestSaves = readPendingProductSaves();
+        delete latestSaves[updated.id];
+        writePendingProductSaves(latestSaves);
+        showToast('تعذر حفظ التعديل بالسحابة لكبر حجم الصور — قلل عدد الصور وحاول مجدداً');
+      }
     }
   };
 
   const handleDeleteProduct = async (productId: string) => {
-    // Save to locally deleted product IDs list
-    try {
-      const saved = localStorage.getItem('lc_deleted_product_ids');
-      const list = saved ? JSON.parse(saved) : [];
-      if (!list.includes(productId)) {
-        list.push(productId);
-        localStorage.setItem('lc_deleted_product_ids', JSON.stringify(list));
-      }
-    } catch (e) {
-      console.warn(e);
+    // 1. Remove any pending save for this product and queue pending delete until server confirms
+    const pendingSaves = readPendingProductSaves();
+    if (pendingSaves[productId]) {
+      delete pendingSaves[productId];
+      writePendingProductSaves(pendingSaves);
+    }
+    const pendingDeletes = readPendingProductDeletes();
+    if (!pendingDeletes.includes(productId)) {
+      writePendingProductDeletes([...pendingDeletes, productId]);
     }
 
     setProducts((prev) => prev.filter((p) => p.id !== productId));
+    setSelectedProduct((prev) => (prev && prev.id === productId ? null : prev));
     setCart((prev) => prev.filter((c) => c?.product?.id !== productId));
     setProductLists((prev) =>
       prev.map((list) => {
@@ -1077,9 +1281,10 @@ export default function App() {
     );
     showToast('تم حذف المنتج من المتجر');
 
-    // Delete from Firestore
+    // 2. Delete from Firestore and clear from pending delete queue once confirmed
     try {
       await deleteProductFromFirestore(productId);
+      writePendingProductDeletes(readPendingProductDeletes().filter((id) => id !== productId));
     } catch (e) {
       console.warn('Firebase product delete error:', e);
     }
@@ -1292,6 +1497,15 @@ export default function App() {
     }
   };
 
+  // Randomized product list for storefront & marquee (fresh random order every visit)
+  const randomizedProducts = useMemo(() => {
+    return [...products].sort(
+      (a, b) =>
+        getSeededProductWeight(a?.id || '', shuffleSeed) -
+        getSeededProductWeight(b?.id || '', shuffleSeed)
+    );
+  }, [products, shuffleSeed]);
+
   // Filtered products for customer storefront
   const filteredProducts = useMemo(() => {
     return products
@@ -1338,9 +1552,12 @@ export default function App() {
         const priceB = b?.priceUSD || 0;
         if (sortBy === 'price-asc') return priceA - priceB;
         if (sortBy === 'price-desc') return priceB - priceA;
-        return 0;
+        return (
+          getSeededProductWeight(a?.id || '', shuffleSeed) -
+          getSeededProductWeight(b?.id || '', shuffleSeed)
+        );
       });
-  }, [products, activeListId, productLists, activeCategory, searchQuery, sortBy]);
+  }, [products, activeListId, productLists, activeCategory, searchQuery, sortBy, shuffleSeed]);
 
   const totalCartCount = cart.reduce((sum, item) => sum + (item?.quantity || 0), 0);
 
@@ -1378,6 +1595,7 @@ export default function App() {
             onDeleteOrder={handleDeleteOrder}
             freeShippingConfig={freeShippingConfig}
             onUpdateFreeShippingConfig={handleUpdateFreeShippingConfig}
+            onRefreshData={syncAllFromServer}
             onExitAdmin={() => {
               try {
                 sessionStorage.setItem('lc_has_played_intro', 'true');
@@ -1386,6 +1604,7 @@ export default function App() {
                 // ignore
               }
               setHasPlayedIntro(true);
+              refreshShuffleSeed();
               window.location.hash = '';
               setCurrentView('store');
             }}
@@ -1452,9 +1671,9 @@ export default function App() {
       />
 
       {/* Featured Products Interactive Marquee Strip */}
-      {products.length > 0 && (
+      {randomizedProducts.length > 0 && (
         <FeaturedMarqueeStrip
-          products={products}
+          products={randomizedProducts}
           onSelectProduct={(product) => setSelectedProduct(product)}
         />
       )}

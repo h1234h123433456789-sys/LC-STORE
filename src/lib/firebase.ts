@@ -11,6 +11,7 @@ import {
   updateDoc, 
   onSnapshot, 
   getDocFromServer,
+  getDocsFromServer,
   getDocs,
   query,
   where,
@@ -271,6 +272,72 @@ export function subscribeToOrders(
   );
 }
 
+// ================= SERVER-FIRST SYNC HELPERS (iPhone / Android Cross-Device) =================
+
+export async function fetchProductsFromServer(): Promise<Product[] | null> {
+  if (isQuotaExceededInSession()) return null;
+  try {
+    const colRef = collection(db, 'products');
+    let snapshot;
+    try {
+      snapshot = await getDocsFromServer(colRef);
+    } catch {
+      snapshot = await getDocs(colRef);
+    }
+    const items: Product[] = [];
+    snapshot.forEach((docSnap) => {
+      items.push({ id: docSnap.id, ...(docSnap.data() as Omit<Product, 'id'>) });
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'products');
+    return null;
+  }
+}
+
+export async function fetchProductListsFromServer(): Promise<ProductList[] | null> {
+  if (isQuotaExceededInSession()) return null;
+  try {
+    const colRef = collection(db, 'productLists');
+    let snapshot;
+    try {
+      snapshot = await getDocsFromServer(colRef);
+    } catch {
+      snapshot = await getDocs(colRef);
+    }
+    const lists: ProductList[] = [];
+    snapshot.forEach((docSnap) => {
+      lists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
+    });
+    return lists;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'productLists');
+    return null;
+  }
+}
+
+export async function fetchOrdersFromServer(): Promise<Order[] | null> {
+  if (isQuotaExceededInSession()) return null;
+  try {
+    const colRef = collection(db, 'orders');
+    let snapshot;
+    try {
+      snapshot = await getDocsFromServer(colRef);
+    } catch {
+      snapshot = await getDocs(colRef);
+    }
+    const orders: Order[] = [];
+    snapshot.forEach((docSnap) => {
+      orders.push({ id: docSnap.id, ...(docSnap.data() as Omit<Order, 'id'>) });
+    });
+    orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return orders;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'orders');
+    return null;
+  }
+}
+
 // ================= FIRESTORE MUTATIONS =================
 
 export async function saveProductToFirestore(product: Product) {
@@ -280,7 +347,7 @@ export async function saveProductToFirestore(product: Product) {
   }
   try {
     const docRef = doc(db, 'products', product.id);
-    await setDoc(docRef, sanitizeDocData(product), { merge: true });
+    await setDoc(docRef, sanitizeDocData(product));
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `products/${product.id}`);
     throw error;

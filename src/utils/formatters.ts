@@ -1,6 +1,6 @@
 export function toIQD(amount: number | undefined | null): number {
   const num = typeof amount === 'number' && !isNaN(amount) ? amount : Number(amount) || 0;
-  return num > 0 && num <= 500 ? Math.round(num * 1320) : Math.round(num);
+  return num > 0 && num < 250 ? Math.round(num * 1320) : Math.round(num);
 }
 
 export function formatPrice(amount: number | undefined | null, _currency?: 'USD' | 'IQD' | string): string {

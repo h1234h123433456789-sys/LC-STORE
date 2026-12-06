@@ -70,6 +70,13 @@ import {
 import { requestNotificationPermission, sendDeviceNotification, registerAdminDeviceForBackgroundPush } from '../lib/notifications';
 import { checkAdminLockout, recordFailedAdminPinAttempt, resetAdminLockout, LockoutStatus } from '../utils/security';
 
+const normalizeDigitsOnly = (val: string): string => {
+  const western = val
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  return western.replace(/[^\d]/g, '');
+};
+
 interface AdminPortalProps {
   products: Product[];
   orders: Order[];
@@ -88,6 +95,7 @@ interface AdminPortalProps {
   onDeleteOrder: (orderId: string) => void;
   freeShippingConfig?: FreeShippingConfig;
   onUpdateFreeShippingConfig?: (config: FreeShippingConfig) => void;
+  onRefreshData?: () => Promise<void>;
   onExitAdmin: () => void;
 }
 
@@ -109,6 +117,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onDeleteOrder,
   freeShippingConfig = { enabled: true, minItemsCount: 2 },
   onUpdateFreeShippingConfig,
+  onRefreshData,
   onExitAdmin
 }) => {
   // Multi-Staff and Admin Authentication State
@@ -242,12 +251,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleManualRefresh = () => {
+  const handleManualRefresh = async () => {
+    if (isManualRefreshing) return;
     setIsManualRefreshing(true);
-    setTimeout(() => {
+    try {
+      if (onRefreshData) {
+        await onRefreshData();
+      }
+      showToast('تمت مزامنة كافة المنتجات والطلبات بنجاح 🔄');
+    } catch {
+      showToast('تعذر الاتصال بالخادم، يرجى المحاولة مجدداً');
+    } finally {
       setIsManualRefreshing(false);
-      showToast('تم تحديث البيانات وجلب أحدث الطلبات بنجاح 🔄');
-    }, 600);
+    }
   };
 
   // Real-time subscribe to registered users & Admin PIN across all devices
@@ -312,14 +328,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Edit Product Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editPriceInput, setEditPriceInput] = useState<string>('25000');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [editImageUrlInput, setEditImageUrlInput] = useState('');
   const [isEditCompressing, setIsEditCompressing] = useState(false);
 
-  // New Product Form State (Price in Iraqi Dinars IQD)
+  // New Product Form State (Price in Iraqi Dinars IQD stored as string while typing)
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('');
-  const [newPriceIQD, setNewPriceIQD] = useState<number>(25000);
+  const [newPriceInput, setNewPriceInput] = useState<string>('25000');
   const [newDesc, setNewDesc] = useState('');
   const [newIsFeaturedInStrip, setNewIsFeaturedInStrip] = useState(false);
   const [newImages, setNewImages] = useState<string[]>([]);
@@ -890,8 +907,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       .join('\n');
 
     const subtotalNum = (ord.items || []).reduce((sum, it) => {
-      const p = (it.product?.priceUSD || 0) * (it.quantity || 1);
-      return sum + (p > 0 && p <= 500 ? Math.round(p * 1320) : Math.round(p));
+      return sum + toIQD(it.product?.priceUSD) * (it.quantity || 1);
     }, 0);
 
     const minAmount = freeShippingConfig?.minOrderAmountIQD || 50000;
@@ -913,13 +929,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     window.open(waUrl, '_blank');
   };
 
+  const openEditProductModal = (p: Product) => {
+    setEditingProduct({
+      ...p,
+      variantOptions: getProductVariants(p)
+    });
+    const resolvedIQD = toIQD(p.priceUSD);
+    setEditPriceInput(resolvedIQD > 0 ? String(resolvedIQD) : '25000');
+    setEditOptionInput('');
+  };
+
   // Add Product Submit
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
 
     const categoryText = newCategory.trim() || 'معروضات عامة';
-    const finalPriceIQD = Math.max(250, Number(newPriceIQD) || 25000);
+    const parsedPrice = Math.round(Number(newPriceInput) || 0);
+    const finalPriceIQD = parsedPrice > 0 ? Math.max(250, parsedPrice) : 25000;
 
     // Include any pending text typed in newOptionInput if admin didn't press '+'
     const pendingParts = newOptionInput
@@ -957,7 +984,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         : Math.max(0, Math.floor(Number(newStockCount) || 0));
 
     const prod: Product = {
-      id: `lc-prod-${Date.now()}`,
+      id: `lc-prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: newName.trim(),
       category: categoryText.toLowerCase().replace(/\s+/g, '-'),
       categoryLabel: categoryText,
@@ -996,7 +1023,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     // Reset Form
     setNewName('');
     setNewCategory('');
-    setNewPriceIQD(25000);
+    setNewPriceInput('25000');
     setNewStockCount(10);
     setNewCustomOptionLabel('اللون / النوع المطلوب');
     setNewVariantOptions([]);
@@ -1045,8 +1072,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         ? currentVariants.reduce((sum, v) => sum + Math.max(0, Math.floor(Number(v.stockCount) || 0)), 0)
         : Math.max(0, Math.floor(Number(editingProduct.stockCount !== undefined ? editingProduct.stockCount : 10)));
 
+    const parsedEditPrice = Math.round(Number(editPriceInput) || 0);
+    const finalEditPriceIQD =
+      parsedEditPrice > 0 ? Math.max(250, parsedEditPrice) : toIQD(editingProduct.priceUSD) || 25000;
+
     const updatedProd: Product = {
       ...editingProduct,
+      priceUSD: finalEditPriceIQD,
+      priceIQD: finalEditPriceIQD,
       image: baseImages[0] || editingProduct.image,
       images: baseImages,
       variantOptions: currentVariants.map((v) => ({
@@ -2753,12 +2786,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                         <div className="flex items-center gap-1.5">
                           <button
-                            onClick={() =>
-                              setEditingProduct({
-                                ...p,
-                                variantOptions: getProductVariants(p)
-                              })
-                            }
+                            onClick={() => openEditProductModal(p)}
                             className="p-1.5 text-neutral-600 hover:text-[#7A5912] bg-[#FAF7EF] border border-[#D4AF37]/30 rounded-md cursor-pointer"
                             title="تعديل تفاصيل وسعر ومخزون المنتج"
                           >
@@ -2837,17 +2865,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       السعر بالدينار العراقي (د.ع) <span className="text-[#B38728]">*</span>
                     </label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
                       required
-                      min={250}
-                      step={250}
                       placeholder="مثال: 25000"
-                      value={newPriceIQD}
-                      onChange={(e) => setNewPriceIQD(Number(e.target.value))}
-                      className="w-full px-3.5 py-3 bg-white border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-900 outline-none font-mono"
+                      value={newPriceInput}
+                      onChange={(e) => setNewPriceInput(normalizeDigitsOnly(e.target.value))}
+                      className="w-full px-3.5 py-3 bg-white border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-900 outline-none font-mono text-base sm:text-xs text-left"
                     />
                     <span className="text-[11px] text-[#7A5912] mt-1.5 block font-bold">
-                      يظهر للزبون: {formatPrice(newPriceIQD || 0, 'IQD')}
+                      يظهر للزبون: {(Number(newPriceInput) || 0).toLocaleString('en-US')} د.ع
                     </span>
                   </div>
                 </div>
@@ -4341,26 +4369,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div>
                 <label className="block text-neutral-700 font-semibold mb-1">السعر بالدينار العراقي (د.ع)</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
                   required
-                  min={250}
-                  step={250}
-                  value={
-                    editingProduct.priceUSD > 0 && editingProduct.priceUSD <= 500
-                      ? Math.round(editingProduct.priceUSD * 1320)
-                      : editingProduct.priceUSD
-                  }
-                  onChange={(e) =>
-                    setEditingProduct({
-                      ...editingProduct,
-                      priceUSD: Number(e.target.value),
-                      priceIQD: Number(e.target.value)
-                    })
-                  }
-                  className="w-full px-3 py-2 bg-neutral-50 border border-[#D4AF37]/35 rounded-lg text-neutral-900 font-mono outline-none focus:border-[#D4AF37]"
+                  placeholder="مثال: 25000"
+                  value={editPriceInput}
+                  onChange={(e) => setEditPriceInput(normalizeDigitsOnly(e.target.value))}
+                  className="w-full px-3 py-2.5 bg-neutral-50 border border-[#D4AF37]/35 rounded-lg text-neutral-900 font-mono text-base sm:text-xs text-left outline-none focus:border-[#D4AF37]"
                 />
                 <span className="text-[10px] text-[#7A5912] font-bold block mt-1">
-                  {formatPrice(editingProduct.priceUSD, 'IQD')}
+                  يظهر للزبون: {(Number(editPriceInput) || 0).toLocaleString('en-US')} د.ع
                 </span>
               </div>
 
