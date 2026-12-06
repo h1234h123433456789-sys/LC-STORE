@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Phone, Lock, User as UserIcon, CheckCircle2, AlertCircle, Shield, Eye, EyeOff, Sparkles, UserPlus, LogIn, ArrowRight } from 'lucide-react';
 import { User } from '../types';
@@ -18,6 +18,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   reason
 }) => {
   const [activeTab, setActiveTab] = useState<'register' | 'login'>('register');
+  const mainScrollRef = useRef<HTMLElement>(null);
 
   // Register fields
   const [regName, setRegName] = useState('');
@@ -36,14 +37,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const showFormError = (msg: string) => {
+    setError(msg);
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cleanInvisibleChars = (val: string) =>
+    val.replace(/[\s\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, '');
+
+  const normalizeDigits = (val: string) =>
+    val
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+
   const validateEmail = (val: string) => {
-    return String(val)
-      .toLowerCase()
-      .match(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/);
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(cleanInvisibleChars(String(val)));
   };
 
   const validatePhone = (val: string) => {
-    const cleaned = val.replace(/[\s\-\(\)]/g, '');
+    const cleaned = normalizeDigits(val).replace(/[\s\-\(\)]/g, '');
     return cleaned.length >= 8;
   };
 
@@ -53,27 +65,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setSuccessMsg(null);
 
     const cleanName = regName.trim();
-    const cleanPhone = regPhone.trim();
-    const cleanEmail = regEmail.trim();
+    const cleanPhone = normalizeDigits(regPhone).trim();
+    const cleanEmail = cleanInvisibleChars(regEmail);
 
     if (!cleanName) {
-      setError('يرجى كتابة الاسم الكامل بشكل واضح');
+      showFormError('يرجى كتابة الاسم الكامل بشكل واضح');
       return;
     }
     if (!cleanPhone || !validatePhone(cleanPhone)) {
-      setError('يرجى إدخال رقم هاتف صحيح يتكون من 8 أرقام على الأقل');
+      showFormError('يرجى إدخال رقم هاتف صحيح يتكون من 8 أرقام على الأقل');
       return;
     }
     if (!cleanEmail || !validateEmail(cleanEmail)) {
-      setError('يرجى إدخال بريد إلكتروني صحيح وموثق');
+      showFormError('يرجى إدخال بريد إلكتروني صحيح وموثق');
       return;
     }
     if (!regPassword || regPassword.length < 4) {
-      setError('رمز المرور السري يجب أن يتكون من 4 خانات على الأقل');
+      showFormError('رمز المرور السري يجب أن يتكون من 4 خانات على الأقل');
       return;
     }
     if (regPassword !== regConfirmPassword) {
-      setError('رمز المرور وتأكيده غير متطابقين، يرجى إعادة التحقق');
+      showFormError('رمز المرور وتأكيده غير متطابقين، يرجى إعادة التحقق');
       return;
     }
 
@@ -156,7 +168,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </header>
 
           {/* Body Content Area */}
-          <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center relative z-10">
+          <main ref={mainScrollRef} className="flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center relative z-10">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -260,6 +272,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.16, ease: 'easeOut' }}
                   onSubmit={handleRegister}
+                  noValidate
                   className="space-y-3"
                 >
                   <div>
@@ -272,7 +285,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder="مثال: علي الحسين"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors"
                       />
                     </div>
                   </div>
@@ -283,11 +296,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <Phone className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="tel"
+                        inputMode="tel"
                         required
                         value={regPhone}
                         onChange={(e) => setRegPhone(e.target.value)}
                         placeholder="0770XXXXXXX"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors text-right"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-right"
                       />
                     </div>
                   </div>
@@ -298,11 +312,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <Mail className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        dir="ltr"
                         required
                         value={regEmail}
-                        onChange={(e) => setRegEmail(e.target.value)}
+                        onChange={(e) => setRegEmail(cleanInvisibleChars(e.target.value))}
                         placeholder="yourname@gmail.com"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors text-right"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-right"
                       />
                     </div>
                   </div>
@@ -316,7 +336,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
                         placeholder="••••"
-                        className="w-full px-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
+                        className="w-full px-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
                       />
                     </div>
 
@@ -328,7 +348,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={regConfirmPassword}
                         onChange={(e) => setRegConfirmPassword(e.target.value)}
                         placeholder="••••"
-                        className="w-full px-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
+                        className="w-full px-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
                       />
                     </div>
                   </div>
@@ -355,6 +375,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.16, ease: 'easeOut' }}
                   onSubmit={handleLogin}
+                  noValidate
                   className="space-y-4"
                 >
                   <div>
@@ -363,11 +384,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <UserIcon className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         required
                         value={loginIdentifier}
                         onChange={(e) => setLoginIdentifier(e.target.value)}
                         placeholder="بريدك أو رقم هاتفك"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors text-right"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-right"
                       />
                     </div>
                   </div>
@@ -382,7 +405,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
                         placeholder="••••"
-                        className="w-full pr-9 pl-9 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
+                        className="w-full pr-9 pl-9 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
                       />
                       <button
                         type="button"
