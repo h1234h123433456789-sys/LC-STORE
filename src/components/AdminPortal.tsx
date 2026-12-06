@@ -917,7 +917,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   const handleRemoveImage = (indexToRemove: number) => {
+    const removedUrl = newImages[indexToRemove];
     setNewImages((prev) => prev.filter((_, i) => i !== indexToRemove));
+    if (removedUrl) {
+      setNewVariantOptions((prev) =>
+        prev.map((opt) => (opt.image === removedUrl ? { ...opt, image: undefined } : opt))
+      );
+    }
+  };
+
+  const handleSetMainImage = (indexToMain: number) => {
+    if (indexToMain <= 0 || indexToMain >= newImages.length) return;
+    setNewImages((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(indexToMain, 1);
+      return [item, ...copy];
+    });
   };
 
   const handleSendOrderWhatsApp = (ord: Order) => {
@@ -1147,15 +1162,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
       const existing = editingProduct.images && editingProduct.images.length > 0 
         ? editingProduct.images 
-        : [editingProduct.image];
+        : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
       const combined = [...existing, ...compressedList];
       setEditingProduct({
         ...editingProduct,
         image: combined[0] || editingProduct.image,
         images: combined
       });
-    } catch {
-      alert('حدث خطأ أثناء معالجة الصور');
+    } catch (err) {
+      console.error('Error compressing edit images:', err);
     } finally {
       setIsEditCompressing(false);
       e.target.value = '';
@@ -1166,7 +1181,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!editingProduct || !editImageUrlInput.trim()) return;
     const existing = editingProduct.images && editingProduct.images.length > 0 
       ? editingProduct.images 
-      : [editingProduct.image];
+      : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
     const combined = [...existing, editImageUrlInput.trim()];
     setEditingProduct({
       ...editingProduct,
@@ -1180,13 +1195,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!editingProduct) return;
     const existing = editingProduct.images && editingProduct.images.length > 0 
       ? editingProduct.images 
-      : [editingProduct.image];
+      : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
+    const removedUrl = existing[indexToRemove];
     const filtered = existing.filter((_, i) => i !== indexToRemove);
-    const fallbackImage = filtered[0] || '/icon.svg';
+    const fallbackImage = filtered[0] || '';
+    
+    // Also clean up any variantOption that was linked to the removed image
+    const updatedVariants = (editingProduct.variantOptions || []).map((v) => {
+      if (v.image === removedUrl) {
+        return { ...v, image: undefined };
+      }
+      return v;
+    });
+
     setEditingProduct({
       ...editingProduct,
       image: fallbackImage,
-      images: filtered
+      images: filtered,
+      variantOptions: updatedVariants
+    });
+  };
+
+  const handleSetEditMainImage = (indexToMain: number) => {
+    if (!editingProduct) return;
+    const existing = (editingProduct.images && editingProduct.images.length > 0)
+      ? [...editingProduct.images]
+      : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
+    if (indexToMain <= 0 || indexToMain >= existing.length) return;
+    const [item] = existing.splice(indexToMain, 1);
+    const reordered = [item, ...existing];
+    setEditingProduct({
+      ...editingProduct,
+      image: reordered[0],
+      images: reordered
     });
   };
 
@@ -3244,31 +3285,76 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                 {/* Thumbnails Gallery of Added Images */}
                 {newImages.length > 0 && (
-                  <div className="pt-2 border-t border-[#D4AF37]/20 space-y-2">
-                    <span className="text-[11px] text-neutral-400 block">
-                      الصور المحددة (الصورة الأولى هي الصورة الرئيسية للغلاف):
-                    </span>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                  <div className="pt-3 border-t border-[#D4AF37]/20 space-y-2.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-neutral-200">
+                          الصور المحددة ({newImages.length}):
+                        </span>
+                        <span className="text-[11px] text-neutral-400 hidden sm:inline">
+                          (الصورة الأولى هي صورة الغلاف الرئيسية)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewImages([]);
+                          setNewVariantOptions((prev) => prev.map((opt) => ({ ...opt, image: undefined })));
+                        }}
+                        className="text-[11px] text-red-400 hover:text-white hover:bg-red-600/80 px-2.5 py-1 rounded-lg border border-red-500/30 flex items-center gap-1.5 font-semibold transition-all cursor-pointer"
+                        title="حذف جميع الصور المحددة"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>حذف كل الصور ({newImages.length})</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
                       {newImages.map((imgUrl, idx) => (
-                        <div key={idx} className="relative group rounded-lg overflow-hidden border border-[#D4AF37]/35 bg-[#121218] aspect-square">
+                        <div
+                          key={idx}
+                          className="relative rounded-xl overflow-hidden border-2 border-[#D4AF37]/40 bg-[#121218] aspect-square shadow-md flex flex-col justify-between"
+                        >
                           <img
                             src={imgUrl}
                             alt={`صورة ${idx + 1}`}
-                            className="w-full h-full object-contain p-1"
+                            className="w-full h-full object-contain p-2"
                           />
-                          {idx === 0 && (
-                            <span className="absolute top-1 right-1 bg-[#D4AF37] text-black text-[9px] font-bold px-1.5 py-0.5 rounded">
-                              رئيسية
-                            </span>
-                          )}
+
+                          {/* Always-Visible Delete Button with Touch-Friendly Target */}
                           <button
                             type="button"
-                            onClick={() => handleRemoveImage(idx)}
-                            className="absolute bottom-1 left-1 p-1 bg-red-600/90 hover:bg-red-600 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveImage(idx);
+                            }}
+                            className="absolute top-1.5 left-1.5 w-7 h-7 bg-red-600 hover:bg-red-700 active:scale-90 text-white rounded-lg flex items-center justify-center shadow-lg border border-red-400/40 z-20 transition-transform cursor-pointer"
                             title="حذف هذه الصورة"
+                            aria-label="حذف هذه الصورة"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4 text-white" />
                           </button>
+
+                          {/* Primary Cover Badge or Set as Cover Button */}
+                          {idx === 0 ? (
+                            <span className="absolute top-1.5 right-1.5 bg-[#D4AF37] text-black text-[10px] font-bold px-2 py-0.5 rounded shadow z-10 flex items-center gap-0.5">
+                              ★ رئيسية
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleSetMainImage(idx)}
+                              className="absolute top-1.5 right-1.5 bg-black/80 hover:bg-[#D4AF37] text-neutral-300 hover:text-black text-[9px] font-bold px-1.5 py-0.5 rounded border border-[#D4AF37]/40 transition-colors z-10 cursor-pointer"
+                              title="تعيين كصورة غلاف رئيسية للمنتج"
+                            >
+                              تعيين كرئيسية
+                            </button>
+                          )}
+
+                          {/* Image Index Footer Tag */}
+                          <div className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-black/75 rounded text-[10px] font-mono text-neutral-300 pointer-events-none">
+                            #{idx + 1}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -3569,7 +3655,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                         onClick={() =>
                                           setNewVariantOptions((prev) =>
                                             prev.map((item, i) =>
-                                              i === idx ? { ...item, image: imgUrl } : item
+                                              i === idx ? { ...item, image: isLinked ? undefined : imgUrl } : item
                                             )
                                           )
                                         }
@@ -4540,57 +4626,131 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               )}
 
               {/* Edit Images List */}
-              <div className="bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/25 space-y-2.5">
-                <label className="block text-neutral-300 font-semibold">صور المنتج:</label>
-                
-                <div className="flex gap-2">
-                  <label className="flex-1 py-1.5 px-3 bg-[#121218] hover:bg-[#1C1A13] rounded-lg text-center cursor-pointer text-xs font-semibold text-neutral-100 border border-[#D4AF37]/40 flex items-center justify-center gap-1.5">
-                    {isEditCompressing ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D4AF37]" /> : <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />}
-                    <span>{isEditCompressing ? 'جاري المعالجة...' : 'رفع صور إضافية'}</span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/*"
-                      onChange={handleEditFilesUpload}
-                      disabled={isEditCompressing}
-                      className="hidden"
-                    />
-                  </label>
+              <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-3">
+                {(() => {
+                  const editImagesList =
+                    editingProduct.images && editingProduct.images.length > 0
+                      ? editingProduct.images
+                      : editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg'
+                      ? [editingProduct.image]
+                      : [];
 
-                  <div className="flex-1 flex gap-1">
-                    <input
-                      type="url"
-                      dir="ltr"
-                      placeholder="أو رابط صورة https://..."
-                      value={editImageUrlInput}
-                      onChange={(e) => setEditImageUrlInput(e.target.value)}
-                      className="w-full px-2 py-1 bg-[#121218] border border-[#D4AF37]/35 rounded text-xs text-neutral-100 placeholder-neutral-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddEditImageUrl}
-                      className="px-2.5 py-1 gold-gradient-bg text-black rounded text-xs font-bold cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
+                  return (
+                    <>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <label className="text-neutral-200 font-bold text-xs flex items-center gap-1.5">
+                          <ImageIcon className="w-4 h-4 text-[#D4AF37]" />
+                          <span>صور المنتج ({editImagesList.length}):</span>
+                        </label>
+                        {editImagesList.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProduct({
+                                ...editingProduct,
+                                image: '',
+                                images: [],
+                                variantOptions: (editingProduct.variantOptions || []).map((v) => ({ ...v, image: undefined }))
+                              });
+                            }}
+                            className="text-[11px] text-red-400 hover:text-white hover:bg-red-600/80 px-2.5 py-1 rounded-lg border border-red-500/30 flex items-center gap-1 font-semibold transition-all cursor-pointer"
+                            title="حذف جميع صور هذا المنتج"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>حذف كل الصور ({editImagesList.length})</span>
+                          </button>
+                        )}
+                      </div>
 
-                <div className="grid grid-cols-4 gap-2 pt-1">
-                  {(editingProduct.images && editingProduct.images.length > 0 ? editingProduct.images : [editingProduct.image]).map((img, idx) => (
-                    <div key={idx} className="relative group rounded-lg overflow-hidden border border-[#D4AF37]/35 bg-[#121218] aspect-square">
-                      <img src={img} alt="" className="w-full h-full object-contain p-1" />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveEditImage(idx)}
-                        className="absolute top-1 left-1 p-1 bg-red-600/90 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity"
-                        title="حذف الصورة"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                      {/* Inputs to add more images */}
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <label className="flex-1 py-2 px-3 bg-[#121218] hover:bg-[#1C1A13] rounded-lg text-center cursor-pointer text-xs font-semibold text-neutral-100 border border-[#D4AF37]/40 flex items-center justify-center gap-1.5 transition-colors">
+                          {isEditCompressing ? <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" /> : <Upload className="w-4 h-4 text-[#D4AF37]" />}
+                          <span>{isEditCompressing ? 'جاري المعالجة...' : 'رفع صور إضافية من الجهاز'}</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept="image/*"
+                            onChange={handleEditFilesUpload}
+                            disabled={isEditCompressing}
+                            className="hidden"
+                          />
+                        </label>
+
+                        <div className="flex-1 flex gap-1.5">
+                          <input
+                            type="url"
+                            dir="ltr"
+                            placeholder="أو الصق رابط صورة https://..."
+                            value={editImageUrlInput}
+                            onChange={(e) => setEditImageUrlInput(e.target.value)}
+                            className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-xs text-neutral-100 placeholder-neutral-400 outline-none text-left"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddEditImageUrl}
+                            className="px-3 py-2 gold-gradient-bg hover:brightness-105 text-black rounded-lg text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            إضافة
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Grid of Existing Images */}
+                      {editImagesList.length === 0 ? (
+                        <div className="p-4 rounded-xl bg-[#121218] border border-dashed border-neutral-700 text-center text-xs text-neutral-400">
+                          لا توجد صور لهذا المنتج حالياً. اضغط على "رفع صور إضافية" أو أدخل رابط لإضافة صورة.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                          {editImagesList.map((img, idx) => (
+                            <div
+                              key={idx}
+                              className="relative rounded-xl overflow-hidden border-2 border-[#D4AF37]/40 bg-[#121218] aspect-square shadow flex flex-col justify-between"
+                            >
+                              <img src={img} alt="" className="w-full h-full object-contain p-2" />
+
+                              {/* Always-Visible Delete Button with Touch-Friendly Target */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRemoveEditImage(idx);
+                                }}
+                                className="absolute top-1.5 left-1.5 w-7 h-7 bg-red-600 hover:bg-red-700 active:scale-90 text-white rounded-lg flex items-center justify-center shadow-lg border border-red-400/40 z-20 transition-transform cursor-pointer"
+                                title="حذف هذه الصورة"
+                                aria-label="حذف هذه الصورة"
+                              >
+                                <Trash2 className="w-4 h-4 text-white" />
+                              </button>
+
+                              {/* Primary Cover Badge or Set as Cover */}
+                              {idx === 0 ? (
+                                <span className="absolute top-1.5 right-1.5 bg-[#D4AF37] text-black text-[9px] font-bold px-1.5 py-0.5 rounded shadow z-10 flex items-center gap-0.5">
+                                  ★ رئيسية
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetEditMainImage(idx)}
+                                  className="absolute top-1.5 right-1.5 bg-black/80 hover:bg-[#D4AF37] text-neutral-300 hover:text-black text-[9px] font-semibold px-1.5 py-0.5 rounded border border-[#D4AF37]/40 transition-colors z-10 cursor-pointer"
+                                  title="تعيين كصورة رئيسية للمنتج"
+                                >
+                                  تعيين كرئيسية
+                                </button>
+                              )}
+
+                              {/* Index tag */}
+                              <div className="absolute bottom-1 right-1 px-1.5 py-0.5 bg-black/75 rounded text-[9px] font-mono text-neutral-300 pointer-events-none">
+                                #{idx + 1}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div>
@@ -4912,7 +5072,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                             key={imgIdx}
                                             onClick={() => {
                                               const next = editVariants.map((v, i) =>
-                                                i === idx ? { ...v, image: imgUrl } : v
+                                                i === idx ? { ...v, image: isLinked ? undefined : imgUrl } : v
                                               );
                                               setEditingProduct({
                                                 ...editingProduct,
