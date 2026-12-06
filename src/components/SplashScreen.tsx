@@ -68,15 +68,15 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         {/* Squircle Brand Card with 24K Gold Detailing */}
         <div className="relative">
           <img
-            src="/pwa-512x512.png"
+            src="/icon.svg"
             alt="متجر LC الرسمي"
-            className="w-[152px] h-[152px] sm:w-[162px] sm:h-[162px] rounded-[34px] sm:rounded-[36px] border border-[#D4AF37]/45 shadow-[0_18px_45px_rgba(212,175,55,0.22)] relative z-10 select-none transition-transform duration-500 hover:scale-102"
+            className="w-[152px] h-[152px] sm:w-[162px] sm:h-[162px] rounded-[34px] sm:rounded-[36px] bg-[#121218] border border-[#D4AF37]/45 shadow-[0_18px_45px_rgba(212,175,55,0.22)] relative z-10 select-none transition-transform duration-500 hover:scale-102"
           />
         </div>
 
         {/* Official Brand Typography */}
         <div className="mt-4 flex flex-col items-center text-center select-none z-10">
-          <span className="text-sm sm:text-base font-bold text-[#7A5912] tracking-wide">
+          <span className="text-sm sm:text-base font-bold text-[#E8C96D] tracking-wide">
             متجر LC الرسمي
           </span>
           <span className="text-[10px] sm:text-[11px] font-brand font-semibold text-neutral-400 tracking-[0.28em] mt-0.5 uppercase">
