@@ -13,9 +13,7 @@ import {
   subscribeToProducts, 
   subscribeToProductLists, 
   subscribeToOrders,
-  subscribeToAdminPin,
-  getAdminPinFromFirestore,
-  saveAdminPinToFirestore,
+  subscribeToCustomerOrders,
   saveProductToFirestore,
   deleteProductFromFirestore,
   saveProductListToFirestore,
@@ -29,7 +27,11 @@ import {
   saveFreeShippingConfigToFirestore,
   fetchProductsFromServer,
   fetchProductListsFromServer,
-  fetchOrdersFromServer
+  fetchOrdersFromServer,
+  fetchCustomerOrdersFromServer,
+  fetchCatalogMetaFromServer,
+  fetchStoreCategoriesFromServer,
+  fetchFreeShippingConfigFromServer
 } from './lib/firebase';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -50,9 +52,59 @@ import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { SplashScreen } from './components/SplashScreen';
 import { sendDeviceNotification } from './lib/notifications';
 import { formatPrice } from './utils/formatters';
+import { idbGet, idbSet } from './utils/idbCache';
+import { fitProductForFirestore } from './utils/imageCompressor';
 
 const PENDING_PRODUCT_SAVES_KEY = 'lc_pending_product_saves';
 const PENDING_PRODUCT_DELETES_KEY = 'lc_pending_product_deletes';
+const CATALOG_META_VERSION_KEY = 'lc_catalog_meta_version';
+const CATALOG_CACHED_AT_KEY = 'lc_catalog_cached_at';
+const MAX_LOCALSTORAGE_PRODUCTS_CHARS = 1_800_000;
+
+function readNumericStorage(key: string): number {
+  try {
+    const val = Number(localStorage.getItem(key) || '0');
+    return Number.isFinite(val) ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeCatalogMetaLocal(version: number | null, cachedAt: number) {
+  if (version !== null && Number.isFinite(version)) {
+    idbSet(CATALOG_META_VERSION_KEY, version).catch(() => {});
+    try {
+      localStorage.setItem(CATALOG_META_VERSION_KEY, String(version));
+    } catch {
+      // ignore
+    }
+  }
+  idbSet(CATALOG_CACHED_AT_KEY, cachedAt).catch(() => {});
+  try {
+    localStorage.setItem(CATALOG_CACHED_AT_KEY, String(cachedAt));
+  } catch {
+    // ignore
+  }
+}
+
+function persistProductsToLocalCaches(list: Product[]) {
+  idbSet('lc_real_products', list).catch(() => {});
+  try {
+    const serialized = JSON.stringify(list);
+    if (serialized.length <= MAX_LOCALSTORAGE_PRODUCTS_CHARS) {
+      localStorage.setItem('lc_real_products', serialized);
+    } else {
+      // Keep localStorage under quota so pending saves, cart, and sessions never fail silently
+      localStorage.removeItem('lc_real_products');
+    }
+  } catch {
+    try {
+      localStorage.removeItem('lc_real_products');
+    } catch {
+      // ignore
+    }
+  }
+}
 
 function readPendingProductSaves(): Record<string, Product> {
   try {
@@ -68,8 +120,18 @@ function readPendingProductSaves(): Record<string, Product> {
 }
 
 function writePendingProductSaves(map: Record<string, Product>) {
+  idbSet(PENDING_PRODUCT_SAVES_KEY, map).catch(() => {});
   try {
-    localStorage.setItem(PENDING_PRODUCT_SAVES_KEY, JSON.stringify(map));
+    if (Object.keys(map).length === 0) {
+      localStorage.removeItem(PENDING_PRODUCT_SAVES_KEY);
+    } else {
+      const serialized = JSON.stringify(map);
+      if (serialized.length <= 1_000_000) {
+        localStorage.setItem(PENDING_PRODUCT_SAVES_KEY, serialized);
+      } else {
+        localStorage.removeItem(PENDING_PRODUCT_SAVES_KEY);
+      }
+    }
   } catch {
     // ignore
   }
@@ -89,8 +151,13 @@ function readPendingProductDeletes(): string[] {
 }
 
 function writePendingProductDeletes(ids: string[]) {
+  idbSet(PENDING_PRODUCT_DELETES_KEY, ids).catch(() => {});
   try {
-    localStorage.setItem(PENDING_PRODUCT_DELETES_KEY, JSON.stringify(ids));
+    if (ids.length === 0) {
+      localStorage.removeItem(PENDING_PRODUCT_DELETES_KEY);
+    } else {
+      localStorage.setItem(PENDING_PRODUCT_DELETES_KEY, JSON.stringify(ids));
+    }
   } catch {
     // ignore
   }
@@ -172,6 +239,7 @@ export default function App() {
     }
     return INITIAL_PRODUCTS;
   });
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(() => products.length === 0);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -413,10 +481,23 @@ export default function App() {
     currentViewRef.current = currentView;
   }, [currentView]);
 
+  const pendingSavesRef = useRef<Record<string, Product>>(readPendingProductSaves());
+  const pendingDeletesRef = useRef<string[]>(readPendingProductDeletes());
+  const hasReceivedServerProductsRef = useRef<boolean>(false);
+  const productsRef = useRef<Product[]>(products);
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
+  const catalogMetaVersionRef = useRef<number>(readNumericStorage(CATALOG_META_VERSION_KEY));
+  const catalogCachedAtRef = useRef<number>(readNumericStorage(CATALOG_CACHED_AT_KEY));
+
   const applyRemoteProducts = useCallback((remoteProducts: Product[]) => {
     if (!Array.isArray(remoteProducts)) return;
-    const pendingSaves = readPendingProductSaves();
-    const pendingDeletes = new Set(readPendingProductDeletes());
+    hasReceivedServerProductsRef.current = true;
+    setIsLoadingCatalog(false);
+
+    const pendingSaves = pendingSavesRef.current;
+    const pendingDeletes = new Set(pendingDeletesRef.current);
 
     const mergedMap = new Map<string, Product>();
     remoteProducts.forEach((rp) => {
@@ -433,17 +514,13 @@ export default function App() {
 
     const merged = Array.from(mergedMap.values());
     setProducts(merged);
-    try {
-      localStorage.setItem('lc_real_products', JSON.stringify(merged));
-    } catch (e) {
-      console.warn(e);
-    }
+    persistProductsToLocalCaches(merged);
 
     setSelectedProduct((prev) => (prev && !mergedMap.has(prev.id) ? null : prev));
   }, []);
 
   const flushPendingProductOps = useCallback(async () => {
-    const pendingDeletes = readPendingProductDeletes();
+    const pendingDeletes = [...pendingDeletesRef.current];
     if (pendingDeletes.length > 0) {
       const remainingDeletes: string[] = [];
       for (const delId of pendingDeletes) {
@@ -453,20 +530,22 @@ export default function App() {
           remainingDeletes.push(delId);
         }
       }
+      pendingDeletesRef.current = remainingDeletes;
       writePendingProductDeletes(remainingDeletes);
     }
 
-    const pendingSaves = readPendingProductSaves();
-    const saveEntries = Object.values(pendingSaves);
+    const saveEntries = Object.values(pendingSavesRef.current);
     if (saveEntries.length > 0) {
       const remainingSaves: Record<string, Product> = {};
       for (const prod of saveEntries) {
         try {
-          await saveProductToFirestore(prod);
+          const fitted = await fitProductForFirestore(prod);
+          await saveProductToFirestore(fitted);
         } catch {
           remainingSaves[prod.id] = prod;
         }
       }
+      pendingSavesRef.current = remainingSaves;
       writePendingProductSaves(remainingSaves);
     }
   }, []);
@@ -474,21 +553,129 @@ export default function App() {
   const isSyncingRef = useRef(false);
   const lastHiddenAtRef = useRef<number>(0);
 
+  const isAdminSessionActive = useCallback(() => {
+    try {
+      return currentViewRef.current === 'admin' || Boolean(localStorage.getItem('lc_admin_active_session'));
+    } catch {
+      return currentViewRef.current === 'admin';
+    }
+  }, []);
+
+  // Smart lightweight sync for Storefront visitors (checks 1 tiny catalog_meta doc before downloading full catalog)
+  const smartSyncStorefrontCatalog = useCallback(async (forceFull = false) => {
+    if (isSyncingRef.current) return;
+    isSyncingRef.current = true;
+    try {
+      const hasCachedCatalog = productsRef.current.length > 0;
+      const serverMeta = await fetchCatalogMetaFromServer();
+      const now = Date.now();
+
+      const versionMatches =
+        !forceFull &&
+        hasCachedCatalog &&
+        serverMeta !== null &&
+        catalogMetaVersionRef.current > 0 &&
+        serverMeta.version === catalogMetaVersionRef.current;
+
+      const freshWithinWindow =
+        !forceFull &&
+        hasCachedCatalog &&
+        serverMeta === null &&
+        catalogCachedAtRef.current > 0 &&
+        now - catalogCachedAtRef.current < 10 * 60 * 1000;
+
+      if (versionMatches || freshWithinWindow) {
+        hasReceivedServerProductsRef.current = true;
+        setIsLoadingCatalog(false);
+        return;
+      }
+
+      const [remoteProducts, remoteLists, remoteCats, remoteShipping] = await Promise.all([
+        fetchProductsFromServer(),
+        fetchProductListsFromServer(),
+        fetchStoreCategoriesFromServer(),
+        fetchFreeShippingConfigFromServer(),
+      ]);
+
+      if (remoteProducts) {
+        applyRemoteProducts(remoteProducts);
+        const nextVer = serverMeta ? serverMeta.version : catalogMetaVersionRef.current || null;
+        if (nextVer) catalogMetaVersionRef.current = nextVer;
+        catalogCachedAtRef.current = now;
+        writeCatalogMetaLocal(nextVer, now);
+      } else {
+        setIsLoadingCatalog(false);
+      }
+
+      if (remoteLists) {
+        setProductLists(remoteLists);
+        idbSet('lc_product_lists', remoteLists).catch(() => {});
+        try {
+          localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
+        } catch (e) {
+          console.warn(e);
+        }
+      }
+
+      if (remoteCats && remoteCats.length > 0) {
+        setStoreCategories(remoteCats);
+        try {
+          localStorage.setItem('lc_master_categories', JSON.stringify(remoteCats));
+        } catch {
+          // ignore
+        }
+      }
+
+      if (remoteShipping && typeof remoteShipping.enabled === 'boolean') {
+        setFreeShippingConfig(remoteShipping);
+        try {
+          localStorage.setItem('lc_free_shipping_config', JSON.stringify(remoteShipping));
+        } catch {
+          // ignore
+        }
+      }
+    } catch (e) {
+      console.warn('Smart storefront sync error:', e);
+      setIsLoadingCatalog(false);
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [applyRemoteProducts]);
+
   const syncAllFromServer = useCallback(async () => {
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
     try {
       await flushPendingProductOps();
-      const [remoteProducts, remoteLists, remoteOrders] = await Promise.all([
+      const adminActive = isAdminSessionActive();
+      const activeUserId = userRef.current?.id;
+
+      const [remoteProducts, remoteLists, remoteOrders, remoteCats, remoteShipping, serverMeta] = await Promise.all([
         fetchProductsFromServer(),
         fetchProductListsFromServer(),
-        fetchOrdersFromServer()
+        adminActive
+          ? fetchOrdersFromServer()
+          : activeUserId
+          ? fetchCustomerOrdersFromServer(activeUserId)
+          : Promise.resolve(null),
+        fetchStoreCategoriesFromServer(),
+        fetchFreeShippingConfigFromServer(),
+        fetchCatalogMetaFromServer(),
       ]);
+
+      const now = Date.now();
       if (remoteProducts) {
         applyRemoteProducts(remoteProducts);
+        const nextVer = serverMeta ? serverMeta.version : catalogMetaVersionRef.current || null;
+        if (nextVer) catalogMetaVersionRef.current = nextVer;
+        catalogCachedAtRef.current = now;
+        writeCatalogMetaLocal(nextVer, now);
+      } else {
+        setIsLoadingCatalog(false);
       }
       if (remoteLists) {
         setProductLists(remoteLists);
+        idbSet('lc_product_lists', remoteLists).catch(() => {});
         try {
           localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
         } catch (e) {
@@ -503,184 +690,280 @@ export default function App() {
           console.warn(e);
         }
       }
+      if (remoteCats && remoteCats.length > 0) {
+        setStoreCategories(remoteCats);
+        try {
+          localStorage.setItem('lc_master_categories', JSON.stringify(remoteCats));
+        } catch {
+          // ignore
+        }
+      }
+      if (remoteShipping && typeof remoteShipping.enabled === 'boolean') {
+        setFreeShippingConfig(remoteShipping);
+        try {
+          localStorage.setItem('lc_free_shipping_config', JSON.stringify(remoteShipping));
+        } catch {
+          // ignore
+        }
+      }
     } catch (e) {
       console.warn('Server sync error:', e);
+      setIsLoadingCatalog(false);
     } finally {
       isSyncingRef.current = false;
     }
-  }, [applyRemoteProducts, flushPendingProductOps]);
+  }, [applyRemoteProducts, flushPendingProductOps, isAdminSessionActive]);
 
-  // Sync with Firestore Cloud Database in Realtime (Bidirectional between Website & App)
+  // Helper to process order snapshots & dispatch role-appropriate notifications
+  const handleOrdersSnapshot = useCallback(
+    (
+      remoteOrders: Order[],
+      changes?: { type: 'added' | 'modified' | 'removed'; order: Order }[],
+      isInitial?: boolean
+    ) => {
+      if (!remoteOrders || !Array.isArray(remoteOrders)) return;
+      setOrders(remoteOrders);
+      try {
+        localStorage.setItem('lc_orders', JSON.stringify(remoteOrders));
+      } catch (e) {
+        console.warn(e);
+      }
+
+      try {
+        const isAdminDevice = !!localStorage.getItem('lc_admin_active_session');
+        const notifiedIds = new Set<string>(
+          JSON.parse(localStorage.getItem('lc_notified_orders_set') || '[]')
+        );
+
+        const isMyCustomerOrder = (o: Order) => {
+          const activeUser = userRef.current;
+          if (!activeUser) return false;
+          const phoneMatch =
+            activeUser.phone && o.customer?.phone && activeUser.phone.trim() === o.customer.phone.trim();
+          const emailMatch =
+            activeUser.email &&
+            o.customer?.contact &&
+            activeUser.email.trim().toLowerCase() === o.customer.contact.trim().toLowerCase();
+          const idMatch = o.userId && o.userId === activeUser.id;
+          return !!(phoneMatch || emailMatch || idMatch);
+        };
+
+        if (isInitial && isAdminDevice) {
+          remoteOrders.forEach((o) => {
+            if (o && o.status === 'pending') {
+              const orderTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+              const isRecent = Date.now() - orderTime < 30 * 60 * 1000;
+              if (isRecent && !notifiedIds.has(o.id)) {
+                notifiedIds.add(o.id);
+                sendDeviceNotification('🛍️ طلب جديد وارد لمتجر LC!', {
+                  body: `طلب جديد بقيمة ${formatPrice(o.totalUSD, o.currency)} من الزبون (${o.customer?.name || 'زبون جديد'}) في ${o.customer?.city || 'العراق'}.`,
+                  type: 'order_new',
+                  orderId: o.id,
+                }).catch(() => {});
+              }
+            }
+          });
+        }
+
+        if (!isInitial && changes && changes.length > 0) {
+          changes.forEach((ch) => {
+            const o = ch.order;
+            if (ch.type === 'added' && o.status === 'pending') {
+              if (isAdminDevice && !notifiedIds.has(o.id)) {
+                notifiedIds.add(o.id);
+                sendDeviceNotification('🛍️ طلب جديد وارد لمتجر LC!', {
+                  body: `طلب جديد بقيمة ${formatPrice(o.totalUSD, o.currency)} من الزبون (${o.customer?.name || 'زبون جديد'}) في ${o.customer?.city || 'العراق'}.`,
+                  type: 'order_new',
+                  orderId: o.id,
+                }).catch(() => {});
+              }
+            } else if (ch.type === 'modified') {
+              if (isMyCustomerOrder(o)) {
+                const refNum = o.orderNumber || o.id.slice(0, 8).toUpperCase();
+                if (o.status === 'approved') {
+                  sendDeviceNotification('✨ تم قبول وتجهيز طلبك!', {
+                    body: `طلبك رقم #${refNum} قيد التجهيز بعناية في متجر LC وسيتم تسليمه لشركة الشحن قريباً.`,
+                    type: 'order_accepted',
+                    orderId: o.id,
+                  }).catch(() => {});
+                } else if (o.status === 'delivered') {
+                  sendDeviceNotification('🎉 تم تسليم طلبك بنجاح!', {
+                    body: `شكراً لتسوقك من متجر LC، تم تسليم طلبك رقم #${refNum} بنجاح. نسعد بخدمتك دائماً.`,
+                    type: 'order_delivered',
+                    orderId: o.id,
+                  }).catch(() => {});
+                } else if (o.status === 'rejected') {
+                  sendDeviceNotification('⚠️ تحديث بخصوص طلبك', {
+                    body: `تم إلغاء الطلب رقم #${refNum}. يرجى مراجعة قائمة طلباتي لمزيد من التفاصيل.`,
+                    type: 'order_cancelled',
+                    orderId: o.id,
+                  }).catch(() => {});
+                }
+              }
+            }
+          });
+        }
+
+        localStorage.setItem('lc_notified_orders_set', JSON.stringify(Array.from(notifiedIds).slice(-100)));
+      } catch {
+        // Ignore cache errors
+      }
+    },
+    []
+  );
+
+  // Sync with Firestore Cloud Database (Admin uses real-time snapshots; Storefront uses ultra-light versioned cache)
   useEffect(() => {
-    // Clean up legacy per-device delete blacklist so remote deletes sync reliably across devices
     try {
       localStorage.removeItem('lc_deleted_product_ids');
     } catch {
       // ignore
     }
 
+    const adminActive = currentView === 'admin' || isAdminSessionActive();
+    let unsubProducts = () => {};
+    let unsubLists = () => {};
+    let unsubOrders = () => {};
+    let unsubCategories = () => {};
+    let unsubFreeShipping = () => {};
+    let bootFallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    let isDisposed = false;
+
     testConnection().then((ok) => {
-      setIsFirebaseConnected(ok);
+      if (!isDisposed) setIsFirebaseConnected(ok);
     });
 
-    flushPendingProductOps().catch(console.warn);
+    // Hydrate IndexedDB cache immediately before network checks
+    Promise.all([
+      idbGet<Product[]>('lc_real_products'),
+      idbGet<ProductList[]>('lc_product_lists'),
+      idbGet<Record<string, Product>>(PENDING_PRODUCT_SAVES_KEY),
+      idbGet<string[]>(PENDING_PRODUCT_DELETES_KEY),
+      idbGet<number>(CATALOG_META_VERSION_KEY),
+      idbGet<number>(CATALOG_CACHED_AT_KEY),
+    ])
+      .then(([cachedProducts, cachedLists, cachedPendingSaves, cachedPendingDeletes, cachedMetaVer, cachedAt]) => {
+        if (isDisposed) return;
 
-    const unsubProducts = subscribeToProducts((remoteProducts) => {
-      applyRemoteProducts(remoteProducts);
-    });
-
-    const unsubLists = subscribeToProductLists((remoteLists) => {
-      if (Array.isArray(remoteLists)) {
-        setProductLists(remoteLists);
-        try {
-          localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
-        } catch (e) {
-          console.warn(e);
+        if (typeof cachedMetaVer === 'number' && cachedMetaVer > 0) {
+          catalogMetaVersionRef.current = cachedMetaVer;
         }
-      }
-    });
-
-    const unsubOrders = subscribeToOrders((remoteOrders, changes, isInitial) => {
-      if (remoteOrders && Array.isArray(remoteOrders)) {
-        setOrders(remoteOrders);
-        try {
-          localStorage.setItem('lc_orders', JSON.stringify(remoteOrders));
-        } catch (e) {
-          console.warn(e);
+        if (typeof cachedAt === 'number' && cachedAt > 0) {
+          catalogCachedAtRef.current = cachedAt;
         }
-
-        // Real-time Order Notification Dispatch
-        try {
-          const isAdminDevice = !!localStorage.getItem('lc_admin_active_session');
-          const notifiedIds = new Set<string>(
-            JSON.parse(localStorage.getItem('lc_notified_orders_set') || '[]')
+        if (cachedPendingSaves && typeof cachedPendingSaves === 'object') {
+          pendingSavesRef.current = { ...cachedPendingSaves, ...pendingSavesRef.current };
+        }
+        if (Array.isArray(cachedPendingDeletes) && cachedPendingDeletes.length > 0) {
+          pendingDeletesRef.current = Array.from(
+            new Set([...cachedPendingDeletes, ...pendingDeletesRef.current])
           );
-
-          // Helper: verify if an order belongs to the currently logged in customer
-          const isMyCustomerOrder = (o: Order) => {
-            const activeUser = userRef.current;
-            if (!activeUser) return false;
-            const phoneMatch = activeUser.phone && o.customer?.phone && activeUser.phone.trim() === o.customer.phone.trim();
-            const emailMatch = activeUser.email && o.customer?.contact && activeUser.email.trim().toLowerCase() === o.customer.contact.trim().toLowerCase();
-            const idMatch = o.userId && o.userId === activeUser.id;
-            return !!(phoneMatch || emailMatch || idMatch);
-          };
-
-          // 1. Initial snapshot check (STRICTLY FOR ADMIN DEVICES ONLY)
-          if (isInitial && isAdminDevice) {
-            remoteOrders.forEach((o) => {
-              if (o && o.status === 'pending') {
-                const orderTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
-                const isRecent = Date.now() - orderTime < 30 * 60 * 1000;
-                if (isRecent && !notifiedIds.has(o.id)) {
-                  notifiedIds.add(o.id);
-                  sendDeviceNotification('🛍️ طلب جديد وارد لمتجر LC!', {
-                    body: `طلب جديد بقيمة ${formatPrice(o.totalUSD, o.currency)} من الزبون (${o.customer?.name || 'زبون جديد'}) في ${o.customer?.city || 'العراق'}.`,
-                    type: 'order_new',
-                    orderId: o.id
-                  }).catch(() => {});
-                }
-              }
-            });
+        }
+        if (Array.isArray(cachedLists) && cachedLists.length > 0) {
+          setProductLists(cachedLists);
+        }
+        if (Array.isArray(cachedProducts) && cachedProducts.length > 0 && !hasReceivedServerProductsRef.current) {
+          const validCached = cachedProducts.filter(
+            (p) => p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string'
+          );
+          if (validCached.length > 0) {
+            productsRef.current = validCached;
+            setProducts(validCached);
+            setIsLoadingCatalog(false);
           }
+        }
 
-          // 2. Real-time changes from Firestore docChanges
-          if (!isInitial && changes && changes.length > 0) {
-            changes.forEach((ch) => {
-              const o = ch.order;
-              // A. New Order: ONLY sent to Admin Devices! NEVER to customers!
-              if (ch.type === 'added' && o.status === 'pending') {
-                if (isAdminDevice && !notifiedIds.has(o.id)) {
-                  notifiedIds.add(o.id);
-                  sendDeviceNotification('🛍️ طلب جديد وارد لمتجر LC!', {
-                    body: `طلب جديد بقيمة ${formatPrice(o.totalUSD, o.currency)} من الزبون (${o.customer?.name || 'زبون جديد'}) في ${o.customer?.city || 'العراق'}.`,
-                    type: 'order_new',
-                    orderId: o.id
-                  }).catch(() => {});
-                }
-              } else if (ch.type === 'modified') {
-                // B. Order Status Updates: ONLY sent to the customer who placed this order!
-                if (isMyCustomerOrder(o)) {
-                  const refNum = o.orderNumber || o.id.slice(0, 8).toUpperCase();
-                  if (o.status === 'approved') {
-                    sendDeviceNotification('✨ تم قبول وتجهيز طلبك!', {
-                      body: `طلبك رقم #${refNum} قيد التجهيز بعناية في متجر LC وسيتم تسليمه لشركة الشحن قريباً.`,
-                      type: 'order_accepted',
-                      orderId: o.id
-                    }).catch(() => {});
-                  } else if (o.status === 'delivered') {
-                    sendDeviceNotification('🎉 تم تسليم طلبك بنجاح!', {
-                      body: `شكراً لتسوقك من متجر LC، تم تسليم طلبك رقم #${refNum} بنجاح. نسعد بخدمتك دائماً.`,
-                      type: 'order_delivered',
-                      orderId: o.id
-                    }).catch(() => {});
-                  } else if (o.status === 'rejected') {
-                    sendDeviceNotification('⚠️ تحديث بخصوص طلبك', {
-                      body: `تم إلغاء الطلب رقم #${refNum}. يرجى مراجعة قائمة طلباتي لمزيد من التفاصيل.`,
-                      type: 'order_cancelled',
-                      orderId: o.id
-                    }).catch(() => {});
-                  }
-                }
+        if (adminActive) {
+          flushPendingProductOps().catch(console.warn);
+        } else {
+          // Regular Storefront Shopper: check catalog_meta (1 tiny read) and only fetch catalog if changed or uncached
+          smartSyncStorefrontCatalog(false).catch(console.warn);
+        }
+      })
+      .catch(() => {
+        if (isDisposed) return;
+        if (adminActive) {
+          flushPendingProductOps().catch(console.warn);
+        } else {
+          smartSyncStorefrontCatalog(false).catch(console.warn);
+        }
+      });
+
+    if (adminActive) {
+      // Full Real-Time Sync strictly for Admin / Staff devices
+      unsubProducts = subscribeToProducts((remoteProducts) => {
+        applyRemoteProducts(remoteProducts);
+      });
+
+      // Boot fallback for iPhone Chrome / Safari WKWebView if WebChannel onSnapshot stalls
+      bootFallbackTimer = setTimeout(() => {
+        if (!hasReceivedServerProductsRef.current) {
+          fetchProductsFromServer()
+            .then((remoteProducts) => {
+              if (remoteProducts && !hasReceivedServerProductsRef.current) {
+                applyRemoteProducts(remoteProducts);
+              } else {
+                setIsLoadingCatalog(false);
               }
+            })
+            .catch(() => {
+              setIsLoadingCatalog(false);
             });
+        }
+      }, 1800);
+
+      unsubLists = subscribeToProductLists((remoteLists) => {
+        if (Array.isArray(remoteLists)) {
+          setProductLists(remoteLists);
+          idbSet('lc_product_lists', remoteLists).catch(() => {});
+          try {
+            localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
+          } catch (e) {
+            console.warn(e);
           }
-
-          localStorage.setItem('lc_notified_orders_set', JSON.stringify(Array.from(notifiedIds).slice(-100)));
-        } catch {
-          // Ignore cache errors
         }
-      }
-    });
+      });
 
+      unsubOrders = subscribeToOrders((remoteOrders, changes, isInitial) => {
+        handleOrdersSnapshot(remoteOrders, changes, isInitial);
+      });
 
-    const unsubCategories = subscribeToStoreCategories((remoteCats) => {
-      if (remoteCats && remoteCats.length > 0) {
-        setStoreCategories(remoteCats);
-        try {
-          localStorage.setItem('lc_master_categories', JSON.stringify(remoteCats));
-        } catch (e) {
-          console.warn(e);
+      unsubCategories = subscribeToStoreCategories((remoteCats) => {
+        if (remoteCats && remoteCats.length > 0) {
+          setStoreCategories(remoteCats);
+          try {
+            localStorage.setItem('lc_master_categories', JSON.stringify(remoteCats));
+          } catch (e) {
+            console.warn(e);
+          }
         }
-      }
-    });
+      });
 
-    const unsubFreeShipping = subscribeToFreeShippingConfig((remoteConfig) => {
-      if (remoteConfig && typeof remoteConfig.enabled === 'boolean') {
-        setFreeShippingConfig(remoteConfig);
-        try {
-          localStorage.setItem('lc_free_shipping_config', JSON.stringify(remoteConfig));
-        } catch (e) {
-          console.warn(e);
+      unsubFreeShipping = subscribeToFreeShippingConfig((remoteConfig) => {
+        if (remoteConfig && typeof remoteConfig.enabled === 'boolean') {
+          setFreeShippingConfig(remoteConfig);
+          try {
+            localStorage.setItem('lc_free_shipping_config', JSON.stringify(remoteConfig));
+          } catch (e) {
+            console.warn(e);
+          }
         }
-      }
-    });
-
-    const unsubPin = subscribeToAdminPin((cloudPin) => {
-      if (cloudPin && cloudPin.trim()) {
-        localStorage.setItem('lc_admin_pin', cloudPin.trim());
-      }
-    });
-
-    // Auto-seed cloud PIN from localStorage if the cloud document doesn't exist yet
-    const localPin = localStorage.getItem('lc_admin_pin');
-    getAdminPinFromFirestore().then((cloudPin) => {
-      if (!cloudPin && localPin && localPin.trim()) {
-        saveAdminPinToFirestore(localPin.trim()).catch(console.warn);
-      } else if (cloudPin) {
-        localStorage.setItem('lc_admin_pin', cloudPin.trim());
-      }
-    });
+      });
+    } else if (user?.id) {
+      // Logged-in customer: listen ONLY to their own orders (max 50), zero reads of other customers' orders
+      unsubOrders = subscribeToCustomerOrders(user.id, (remoteOrders, changes, isInitial) => {
+        handleOrdersSnapshot(remoteOrders, changes, isInitial);
+      });
+    }
 
     const handleQuotaExceededEvent = () => {
-      console.warn('Quota exceeded event caught! Immediately unsubscribing all Firestore snapshot listeners to prevent SDK retries.');
+      console.warn('Quota exceeded event caught! Immediately unsubscribing all Firestore snapshot listeners.');
       try {
         unsubProducts();
         unsubLists();
         unsubOrders();
         unsubCategories();
         unsubFreeShipping();
-        unsubPin();
       } catch (e) {
         console.warn('Error unsubscribing on quota exceeded:', e);
       }
@@ -695,10 +978,16 @@ export default function App() {
 
       if (document.visibilityState === 'visible') {
         const hiddenDuration = lastHiddenAtRef.current > 0 ? Date.now() - lastHiddenAtRef.current : 0;
+        const hasPendingOps =
+          Object.keys(pendingSavesRef.current).length > 0 || pendingDeletesRef.current.length > 0;
 
-        // Re-pull fresh data from Firestore server when returning to app (critical on iPhone/iOS Safari PWA)
-        if (hiddenDuration > 5000) {
-          syncAllFromServer().catch(console.warn);
+        if (isAdminSessionActive()) {
+          if (hasPendingOps || hiddenDuration > 120000 || !hasReceivedServerProductsRef.current) {
+            syncAllFromServer().catch(console.warn);
+          }
+        } else if (hiddenDuration > 120000 || !hasReceivedServerProductsRef.current) {
+          // Checks only 1 tiny catalog_meta doc unless admin updated products
+          smartSyncStorefrontCatalog(false).catch(console.warn);
         }
 
         // Reshuffle storefront display order if user was away for > 1 minute
@@ -736,32 +1025,43 @@ export default function App() {
     };
 
     const handleOnlineSync = () => {
-      syncAllFromServer().catch(console.warn);
+      if (isAdminSessionActive()) {
+        syncAllFromServer().catch(console.warn);
+      } else {
+        smartSyncStorefrontCatalog(false).catch(console.warn);
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('online', handleOnlineSync);
 
     return () => {
+      isDisposed = true;
+      if (bootFallbackTimer) clearTimeout(bootFallbackTimer);
       unsubProducts();
       unsubLists();
       unsubOrders();
       unsubCategories();
       unsubFreeShipping();
-      unsubPin();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnlineSync);
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
-  }, [applyRemoteProducts, flushPendingProductOps, refreshShuffleSeed, syncAllFromServer]);
+  }, [
+    currentView,
+    user?.id,
+    applyRemoteProducts,
+    flushPendingProductOps,
+    handleOrdersSnapshot,
+    isAdminSessionActive,
+    refreshShuffleSeed,
+    smartSyncStorefrontCatalog,
+    syncAllFromServer,
+  ]);
 
-  // Sync to LocalStorage safely as fallback cache
+  // Sync to IndexedDB (unlimited) + LocalStorage (only when < 1.8MB) cleanly
   useEffect(() => {
-    try {
-      localStorage.setItem('lc_real_products', JSON.stringify(products));
-    } catch (e) {
-      console.warn('Could not persist products to localStorage:', e);
-    }
+    persistProductsToLocalCaches(products);
   }, [products]);
 
   useEffect(() => {
@@ -1147,20 +1447,22 @@ export default function App() {
 
   // Admin Portal Actions
   const handleAddProduct = async (newProduct: Product, targetListIds?: string[]) => {
-    // 1. Track as pending save and clear from pending deletes
-    writePendingProductDeletes(readPendingProductDeletes().filter((id) => id !== newProduct.id));
-    const pendingSaves = readPendingProductSaves();
-    pendingSaves[newProduct.id] = newProduct;
-    writePendingProductSaves(pendingSaves);
+    // 1. Fit product cleanly under Firestore's 1MB document limit before persisting anywhere
+    const preparedProduct = await fitProductForFirestore(newProduct);
 
-    // 2. Instantly update products state and persist to localStorage
+    // 2. Track in memory + IndexedDB pending save queue so 5MB localStorage limit never drops new products
+    pendingDeletesRef.current = pendingDeletesRef.current.filter((id) => id !== preparedProduct.id);
+    writePendingProductDeletes(pendingDeletesRef.current);
+    pendingSavesRef.current = {
+      ...pendingSavesRef.current,
+      [preparedProduct.id]: preparedProduct,
+    };
+    writePendingProductSaves(pendingSavesRef.current);
+
+    // 3. Instantly update products state and persist to IndexedDB
     setProducts((prev) => {
-      const updated = [newProduct, ...prev.filter((p) => p && p.id !== newProduct.id)];
-      try {
-        localStorage.setItem('lc_real_products', JSON.stringify(updated));
-      } catch (e) {
-        console.warn('Could not persist products to localStorage:', e);
-      }
+      const updated = [preparedProduct, ...prev.filter((p) => p && p.id !== preparedProduct.id)];
+      persistProductsToLocalCaches(updated);
       return updated;
     });
 
@@ -1169,10 +1471,10 @@ export default function App() {
         const updatedLists = prev.map((list) => {
           if (targetListIds.includes(list.id)) {
             const listCats = list.categories || [];
-            const hasCat = newProduct.categoryLabel && listCats.includes(newProduct.categoryLabel);
-            const updatedCats = newProduct.categoryLabel && !hasCat ? [...listCats, newProduct.categoryLabel] : listCats;
-            const updatedIds = !list.productIds.includes(newProduct.id)
-              ? [...list.productIds, newProduct.id]
+            const hasCat = preparedProduct.categoryLabel && listCats.includes(preparedProduct.categoryLabel);
+            const updatedCats = preparedProduct.categoryLabel && !hasCat ? [...listCats, preparedProduct.categoryLabel] : listCats;
+            const updatedIds = !list.productIds.includes(preparedProduct.id)
+              ? [...list.productIds, preparedProduct.id]
               : list.productIds;
             const updated = { ...list, categories: updatedCats, productIds: updatedIds };
             saveProductListToFirestore(updated).catch(console.warn);
@@ -1186,50 +1488,63 @@ export default function App() {
         return updatedLists;
       });
     }
-    showToast(`تم نشر "${newProduct.name}" في المتجر بنجاح`);
+    showToast(`تم نشر "${preparedProduct.name}" في المتجر بنجاح`);
 
-    // 3. Sync to Firestore
+    // 4. Sync to Firestore
     try {
-      await saveProductToFirestore(newProduct);
-      const latestSaves = readPendingProductSaves();
-      delete latestSaves[newProduct.id];
-      writePendingProductSaves(latestSaves);
+      await saveProductToFirestore(preparedProduct);
+      const nextSaves = { ...pendingSavesRef.current };
+      delete nextSaves[preparedProduct.id];
+      pendingSavesRef.current = nextSaves;
+      writePendingProductSaves(nextSaves);
     } catch (e) {
       console.warn('Firebase product save error:', e);
       const msg = e instanceof Error ? e.message.toLowerCase() : '';
       if (msg.includes('exceeds the maximum') || msg.includes('invalid-argument') || msg.includes('too large')) {
-        const latestSaves = readPendingProductSaves();
-        delete latestSaves[newProduct.id];
-        writePendingProductSaves(latestSaves);
-        showToast('تعذر رفع الصور للسحابة لكبر حجمها — قلل عدد الصور وحاول مجدداً');
+        const nextSaves = { ...pendingSavesRef.current };
+        delete nextSaves[preparedProduct.id];
+        pendingSavesRef.current = nextSaves;
+        writePendingProductSaves(nextSaves);
+        showToast('تعذر رفع المنتج للسحابة لكبر حجم الصور — قلل عدد الصور وحاول مجدداً');
+      } else if (msg.includes('permission')) {
+        showToast('تعذر الحفظ بالسحابة بسبب صلاحيات أو طول اسم المنتج (أقل من 200 حرف)');
       }
     }
   };
 
   const handleUpdateProduct = async (updated: Product, targetListIds?: string[]) => {
-    writePendingProductDeletes(readPendingProductDeletes().filter((id) => id !== updated.id));
-    const pendingSaves = readPendingProductSaves();
-    pendingSaves[updated.id] = updated;
-    writePendingProductSaves(pendingSaves);
+    const preparedProduct = await fitProductForFirestore(updated);
 
-    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    pendingDeletesRef.current = pendingDeletesRef.current.filter((id) => id !== preparedProduct.id);
+    writePendingProductDeletes(pendingDeletesRef.current);
+    pendingSavesRef.current = {
+      ...pendingSavesRef.current,
+      [preparedProduct.id]: preparedProduct,
+    };
+    writePendingProductSaves(pendingSavesRef.current);
+
+    setProducts((prev) => {
+      const next = prev.map((p) => (p.id === preparedProduct.id ? preparedProduct : p));
+      persistProductsToLocalCaches(next);
+      return next;
+    });
     if (targetListIds) {
       setProductLists((prev) =>
         prev.map((list) => {
           const shouldInclude = targetListIds.includes(list.id);
           const listCats = list.categories || [];
-          const hasCat = updated.categoryLabel && listCats.includes(updated.categoryLabel);
+          const hasCat = preparedProduct.categoryLabel && listCats.includes(preparedProduct.categoryLabel);
           
           if (shouldInclude) {
-            const updatedCats = updated.categoryLabel && !hasCat ? [...listCats, updated.categoryLabel] : listCats;
-            const updatedIds = !list.productIds.includes(updated.id) ? [...list.productIds, updated.id] : list.productIds;
+            const updatedCats = preparedProduct.categoryLabel && !hasCat ? [...listCats, preparedProduct.categoryLabel] : listCats;
+            const updatedIds = !list.productIds.includes(preparedProduct.id) ? [...list.productIds, preparedProduct.id] : list.productIds;
             const updatedList = { ...list, categories: updatedCats, productIds: updatedIds };
             saveProductListToFirestore(updatedList).catch(console.warn);
             return updatedList;
           } else {
-            const isCurrentlyIncluded = list.productIds.includes(updated.id);
+            const isCurrentlyIncluded = list.productIds.includes(preparedProduct.id);
             if (isCurrentlyIncluded) {
-              const updatedList = { ...list, productIds: list.productIds.filter((id) => id !== updated.id) };
+              const updatedList = { ...list, productIds: list.productIds.filter((id) => id !== preparedProduct.id) };
               saveProductListToFirestore(updatedList).catch(console.warn);
               return updatedList;
             }
@@ -1238,21 +1553,23 @@ export default function App() {
         })
       );
     }
-    showToast(`تم حفظ تعديلات "${updated.name}"`);
+    showToast(`تم حفظ تعديلات "${preparedProduct.name}"`);
 
     // Sync to Firestore
     try {
-      await saveProductToFirestore(updated);
-      const latestSaves = readPendingProductSaves();
-      delete latestSaves[updated.id];
-      writePendingProductSaves(latestSaves);
+      await saveProductToFirestore(preparedProduct);
+      const nextSaves = { ...pendingSavesRef.current };
+      delete nextSaves[preparedProduct.id];
+      pendingSavesRef.current = nextSaves;
+      writePendingProductSaves(nextSaves);
     } catch (e) {
       console.warn('Firebase product update error:', e);
       const msg = e instanceof Error ? e.message.toLowerCase() : '';
       if (msg.includes('exceeds the maximum') || msg.includes('invalid-argument') || msg.includes('too large')) {
-        const latestSaves = readPendingProductSaves();
-        delete latestSaves[updated.id];
-        writePendingProductSaves(latestSaves);
+        const nextSaves = { ...pendingSavesRef.current };
+        delete nextSaves[preparedProduct.id];
+        pendingSavesRef.current = nextSaves;
+        writePendingProductSaves(nextSaves);
         showToast('تعذر حفظ التعديل بالسحابة لكبر حجم الصور — قلل عدد الصور وحاول مجدداً');
       }
     }
@@ -1260,17 +1577,22 @@ export default function App() {
 
   const handleDeleteProduct = async (productId: string) => {
     // 1. Remove any pending save for this product and queue pending delete until server confirms
-    const pendingSaves = readPendingProductSaves();
-    if (pendingSaves[productId]) {
-      delete pendingSaves[productId];
-      writePendingProductSaves(pendingSaves);
+    if (pendingSavesRef.current[productId]) {
+      const nextSaves = { ...pendingSavesRef.current };
+      delete nextSaves[productId];
+      pendingSavesRef.current = nextSaves;
+      writePendingProductSaves(nextSaves);
     }
-    const pendingDeletes = readPendingProductDeletes();
-    if (!pendingDeletes.includes(productId)) {
-      writePendingProductDeletes([...pendingDeletes, productId]);
+    if (!pendingDeletesRef.current.includes(productId)) {
+      pendingDeletesRef.current = [...pendingDeletesRef.current, productId];
+      writePendingProductDeletes(pendingDeletesRef.current);
     }
 
-    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    setProducts((prev) => {
+      const next = prev.filter((p) => p.id !== productId);
+      persistProductsToLocalCaches(next);
+      return next;
+    });
     setSelectedProduct((prev) => (prev && prev.id === productId ? null : prev));
     setCart((prev) => prev.filter((c) => c?.product?.id !== productId));
     setProductLists((prev) =>
@@ -1291,7 +1613,8 @@ export default function App() {
     // 2. Delete from Firestore and clear from pending delete queue once confirmed
     try {
       await deleteProductFromFirestore(productId);
-      writePendingProductDeletes(readPendingProductDeletes().filter((id) => id !== productId));
+      pendingDeletesRef.current = pendingDeletesRef.current.filter((id) => id !== productId);
+      writePendingProductDeletes(pendingDeletesRef.current);
     } catch (e) {
       console.warn('Firebase product delete error:', e);
     }
@@ -1414,11 +1737,7 @@ export default function App() {
         return updatedProd;
       });
 
-      try {
-        localStorage.setItem('lc_real_products', JSON.stringify(nextProducts));
-      } catch (e) {
-        console.warn('Could not persist updated stock to localStorage:', e);
-      }
+      persistProductsToLocalCaches(nextProducts);
 
       return nextProducts;
     });
@@ -1664,6 +1983,10 @@ export default function App() {
         onOpenMyOrders={() => setIsMyOrdersOpen(true)}
         onOpenNotifications={() => setIsNotificationCenterOpen(true)}
         onLogout={handleLogout}
+        onOpenAdmin={() => {
+          window.location.hash = '#admin';
+          setCurrentView('admin');
+        }}
         onToast={showToast}
       />
 
@@ -1886,7 +2209,7 @@ export default function App() {
           </motion.div>
         )}
 
-        {/* Product Grid / Clean Store Waiting State */}
+        {/* Product Grid / Clean Store Waiting or Loading State */}
         {filteredProducts.length === 0 ? (
           <motion.div
             key="empty-state"
@@ -1902,14 +2225,35 @@ export default function App() {
             
             <div className="max-w-md mx-auto space-y-1.5">
               <h3 className="text-base font-bold text-neutral-900">
-                {products.length === 0 ? 'المتجر قيد التجهيز والتحديث' : 'لا توجد منتجات مطابقة لهذا البحث'}
+                {isLoadingCatalog && products.length === 0
+                  ? 'جاري تحميل معروضات المتجر...'
+                  : products.length === 0
+                  ? 'المتجر قيد التجهيز والتحديث'
+                  : 'لا توجد منتجات مطابقة لهذا البحث'}
               </h3>
               <p className="text-xs text-neutral-500 leading-relaxed">
-                {products.length === 0
-                  ? 'أهلاً بكم في متجر LC! يتم حالياً تجهيز وإدراج الدفعة الجديدة من المنتجات والبضائع المميزة. ترقبوا الإطلاق الرسمي قريباً.'
+                {isLoadingCatalog && products.length === 0
+                  ? 'يرجى الانتظار لحظات ريثما يتم جلب المنتجات من السحابة.'
+                  : products.length === 0
+                  ? 'أهلاً بكم في متجر LC! إذا تأخر ظهور المنتجات على الشبكة يمكنك الضغط على زر التحديث بالأسفل.'
                   : 'يمكنك مسح البحث أو اختيار تصنيف آخر لعرض باقي المعروضات.'}
               </p>
             </div>
+
+            {products.length === 0 && !isLoadingCatalog && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLoadingCatalog(true);
+                    syncAllFromServer().finally(() => setIsLoadingCatalog(false));
+                  }}
+                  className="px-4 py-2 text-xs font-extrabold text-black gold-gradient-bg rounded-xl shadow-sm cursor-pointer"
+                >
+                  تحديث وجلب المنتجات الآن
+                </button>
+              </div>
+            )}
 
             <div className="pt-1 flex flex-wrap justify-center gap-2 text-[11px] text-neutral-600">
               <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF7EF] border border-[#D4AF37]/30">

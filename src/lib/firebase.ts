@@ -15,7 +15,10 @@ import {
   getDocs,
   query,
   where,
-  getDoc
+  limit,
+  getDoc,
+  persistentLocalCache,
+  persistentMultipleTabManager
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Product, ProductList, Order, User, AdminStaffMember, FreeShippingConfig } from '../types';
@@ -51,19 +54,33 @@ try {
 // Initialize Firebase App
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// CRITICAL: The app will use the explicit databaseId from config with auto-detect long polling
-// to avoid WebChannel 10-second connection timeouts on mobile/proxy networks.
+const isIOSDevice =
+  typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+// CRITICAL: On iOS (Safari & iPhone Chrome WKWebView), WebChannel streams frequently hang on mobile/VPN networks.
+// Force long-polling on iOS and auto-detect elsewhere, always binding the explicit firestoreDatabaseId.
+// Also enable persistentLocalCache when available to eliminate redundant repeat reads across sessions.
 export const db = (() => {
+  const transportOpts = isIOSDevice
+    ? { experimentalForceLongPolling: true }
+    : { experimentalAutoDetectLongPolling: true };
   try {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        ...transportOpts,
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    try {
+      return initializeFirestore(app, transportOpts, firebaseConfig.firestoreDatabaseId);
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
   }
 })();
 export const auth = getAuth(app);
@@ -116,18 +133,19 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
   console.error('Firestore Error: ', JSON.stringify(errInfo));
 
-  // Check if error is related to Firestore Daily Quota Limits (resource-exhausted / quota exceeded)
+  // Check strictly for Firestore Daily Quota Limits (resource-exhausted / quota exceeded)
+  // Avoid matching payload-size errors like "exceeds the maximum allowed size"
   const isQuota = 
-    lowerMsg.includes('quota') || 
+    lowerMsg.includes('quota exceeded') ||
+    lowerMsg.includes('quota metric') ||
     lowerMsg.includes('resource-exhausted') ||
-    lowerMsg.includes('resource_exhausted') ||
-    lowerMsg.includes('limit exceeded');
+    lowerMsg.includes('resource_exhausted');
 
   if (isQuota) {
     setQuotaExceededInSession();
     try {
       window.dispatchEvent(new CustomEvent('firestore-quota-exceeded', { detail: errInfo }));
-    } catch (e) {
+    } catch {
       // Ignore in non-browser environments
     }
   }
@@ -159,11 +177,8 @@ export function setQuotaExceededInSession() {
 export async function testConnection(): Promise<boolean> {
   try {
     const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 1200));
-    const check = getDoc(doc(db, 'test', 'connection'))
-      .then(() => {
-        console.log('Firebase Firestore Connected Successfully!');
-        return true;
-      })
+    const check = getDocFromServer(doc(db, 'test', 'connection'))
+      .then(() => true)
       .catch((error) => {
         if (error instanceof Error && error.message.includes('the client is offline')) {
           console.warn('Firebase client offline, caching enabled.');
@@ -173,6 +188,170 @@ export async function testConnection(): Promise<boolean> {
     return await Promise.race([check, timeout]);
   } catch {
     return true;
+  }
+}
+
+// ================= DIRECT HTTPS REST FALLBACK (FOR iOS CHROME / RESTRICTED NETWORKS) =================
+
+function decodeFirestoreRestValue(val: any): any {
+  if (!val || typeof val !== 'object') return null;
+  if ('nullValue' in val) return null;
+  if ('stringValue' in val) return val.stringValue;
+  if ('booleanValue' in val) return val.booleanValue;
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('timestampValue' in val) return val.timestampValue;
+  if ('arrayValue' in val) {
+    const arr = val.arrayValue?.values;
+    return Array.isArray(arr) ? arr.map(decodeFirestoreRestValue) : [];
+  }
+  if ('mapValue' in val) {
+    const fields = val.mapValue?.fields || {};
+    const out: Record<string, any> = {};
+    for (const k of Object.keys(fields)) {
+      out[k] = decodeFirestoreRestValue(fields[k]);
+    }
+    return out;
+  }
+  return null;
+}
+
+async function fetchCollectionViaRest<T>(collectionName: string, pageSize = 250): Promise<T[] | null> {
+  if (typeof fetch === 'undefined') return null;
+  try {
+    const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
+    const projectId = encodeURIComponent(firebaseConfig.projectId);
+    const apiKey = encodeURIComponent(firebaseConfig.apiKey || '');
+    const results: T[] = [];
+    let pageToken: string | undefined = undefined;
+    let safetyPages = 0;
+
+    do {
+      safetyPages += 1;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const tokenParam: string = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+      const url: string = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${collectionName}?pageSize=${pageSize}&key=${apiKey}${tokenParam}`;
+
+      const res: Response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        if (res.status === 429) {
+          setQuotaExceededInSession();
+        }
+        return null;
+      }
+
+      const json: {
+        documents?: Array<{ name?: string; fields?: Record<string, any> }>;
+        nextPageToken?: string;
+      } = await res.json();
+      if (Array.isArray(json.documents)) {
+        for (const docItem of json.documents) {
+          if (!docItem || typeof docItem.name !== 'string') continue;
+          const docId = docItem.name.split('/').pop() || '';
+          const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields || {} } }) || {};
+          results.push({ id: docId, ...decoded } as T);
+        }
+      }
+      pageToken = typeof json.nextPageToken === 'string' ? json.nextPageToken : undefined;
+    } while (pageToken && safetyPages < 4);
+
+    return results;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchDocumentViaRest<T>(collectionName: string, docId: string): Promise<T | null> {
+  if (typeof fetch === 'undefined') return null;
+  try {
+    const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
+    const projectId = encodeURIComponent(firebaseConfig.projectId);
+    const apiKey = encodeURIComponent(firebaseConfig.apiKey || '');
+    const col = encodeURIComponent(collectionName);
+    const id = encodeURIComponent(docId);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${col}/${id}?key=${apiKey}`;
+
+    const res: Response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      if (res.status === 429) {
+        setQuotaExceededInSession();
+      }
+      return null;
+    }
+
+    const docItem: { name?: string; fields?: Record<string, any> } = await res.json();
+    if (!docItem || !docItem.fields) return null;
+    const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields } }) || {};
+    return { id: docId, ...decoded } as T;
+  } catch {
+    return null;
+  }
+}
+
+// ================= CATALOG VERSION GATE (QUOTA PROTECTION) =================
+
+export interface CatalogMeta {
+  version: number;
+  updatedAt: string;
+}
+
+export async function fetchCatalogMetaFromServer(): Promise<CatalogMeta | null> {
+  if (isQuotaExceededInSession()) return null;
+  const docRef = doc(db, 'settings', 'catalog_meta');
+  try {
+    const sdkFetch = async (): Promise<CatalogMeta | null> => {
+      const snap = await getDocFromServer(docRef);
+      if (!snap.exists()) return null;
+      const data = snap.data();
+      if (data && typeof data.version === 'number') {
+        return {
+          version: data.version,
+          updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : '',
+        };
+      }
+      return null;
+    };
+
+    const meta = await Promise.race([
+      sdkFetch().catch(() => undefined),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
+    ]);
+
+    if (meta !== undefined) {
+      return meta;
+    }
+
+    const restMeta = await fetchDocumentViaRest<CatalogMeta>('settings', 'catalog_meta');
+    if (restMeta && typeof restMeta.version === 'number') {
+      return restMeta;
+    }
+    return null;
+  } catch {
+    return await fetchDocumentViaRest<CatalogMeta>('settings', 'catalog_meta');
+  }
+}
+
+export async function bumpCatalogMetaVersion(): Promise<void> {
+  if (isQuotaExceededInSession()) return;
+  try {
+    const docRef = doc(db, 'settings', 'catalog_meta');
+    await setDoc(
+      docRef,
+      {
+        version: Date.now(),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch {
+    // Non-blocking optimization metadata
   }
 }
 
@@ -186,9 +365,9 @@ export function subscribeToProducts(
     console.warn('Skipping subscribeToProducts: Firestore quota exceeded.');
     return () => {};
   }
-  const colRef = collection(db, 'products');
+  const q = query(collection(db, 'products'), limit(250));
   return onSnapshot(
-    colRef,
+    q,
     (snapshot) => {
       const items: Product[] = [];
       snapshot.forEach((docSnap) => {
@@ -211,9 +390,9 @@ export function subscribeToProductLists(
     console.warn('Skipping subscribeToProductLists: Firestore quota exceeded.');
     return () => {};
   }
-  const colRef = collection(db, 'productLists');
+  const q = query(collection(db, 'productLists'), limit(100));
   return onSnapshot(
-    colRef,
+    q,
     (snapshot) => {
       const lists: ProductList[] = [];
       snapshot.forEach((docSnap) => {
@@ -240,11 +419,11 @@ export function subscribeToOrders(
     console.warn('Skipping subscribeToOrders: Firestore quota exceeded.');
     return () => {};
   }
-  const colRef = collection(db, 'orders');
+  const q = query(collection(db, 'orders'), limit(250));
   let isInitial = true;
 
   return onSnapshot(
-    colRef,
+    q,
     (snapshot) => {
       const orders: Order[] = [];
       const changes: { type: 'added' | 'modified' | 'removed'; order: Order }[] = [];
@@ -272,59 +451,169 @@ export function subscribeToOrders(
   );
 }
 
+// Scoped customer-only order listener (avoids reading all store orders for regular shoppers)
+export function subscribeToCustomerOrders(
+  userId: string,
+  onSuccess: (
+    orders: Order[],
+    changes?: { type: 'added' | 'modified' | 'removed'; order: Order }[],
+    isInitial?: boolean
+  ) => void,
+  onError?: (err: unknown) => void
+) {
+  if (!userId || isQuotaExceededInSession()) {
+    return () => {};
+  }
+  const q = query(collection(db, 'orders'), where('userId', '==', userId), limit(50));
+  let isInitial = true;
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const orders: Order[] = [];
+      const changes: { type: 'added' | 'modified' | 'removed'; order: Order }[] = [];
+
+      snapshot.forEach((docSnap) => {
+        orders.push({ id: docSnap.id, ...(docSnap.data() as Omit<Order, 'id'>) });
+      });
+
+      if (!isInitial) {
+        snapshot.docChanges().forEach((change) => {
+          const order = { id: change.doc.id, ...(change.doc.data() as Omit<Order, 'id'>) };
+          changes.push({ type: change.type, order });
+        });
+      }
+
+      orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      onSuccess(orders, changes, isInitial);
+      isInitial = false;
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'orders');
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function fetchCustomerOrdersFromServer(userId: string): Promise<Order[] | null> {
+  if (!userId || isQuotaExceededInSession()) return null;
+  try {
+    const q = query(collection(db, 'orders'), where('userId', '==', userId), limit(50));
+    let snapshot;
+    try {
+      snapshot = await getDocsFromServer(q);
+    } catch {
+      snapshot = await getDocs(q);
+    }
+    const orders: Order[] = [];
+    snapshot.forEach((docSnap) => {
+      orders.push({ id: docSnap.id, ...(docSnap.data() as Omit<Order, 'id'>) });
+    });
+    orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    return orders;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'orders');
+    return null;
+  }
+}
+
 // ================= SERVER-FIRST SYNC HELPERS (iPhone / Android Cross-Device) =================
 
 export async function fetchProductsFromServer(): Promise<Product[] | null> {
   if (isQuotaExceededInSession()) return null;
+  const q = query(collection(db, 'products'), limit(250));
   try {
-    const colRef = collection(db, 'products');
-    let snapshot;
-    try {
-      snapshot = await getDocsFromServer(colRef);
-    } catch {
-      snapshot = await getDocs(colRef);
+    const sdkFetch = async (): Promise<Product[]> => {
+      const snapshot = await getDocsFromServer(q);
+      const items: Product[] = [];
+      snapshot.forEach((docSnap) => {
+        items.push({ id: docSnap.id, ...(docSnap.data() as Omit<Product, 'id'>) });
+      });
+      return items;
+    };
+
+    const items = await Promise.race([
+      sdkFetch().catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
+    ]);
+
+    if (items && Array.isArray(items)) {
+      return items;
     }
-    const items: Product[] = [];
-    snapshot.forEach((docSnap) => {
-      items.push({ id: docSnap.id, ...(docSnap.data() as Omit<Product, 'id'>) });
-    });
-    return items;
+
+    // Fallback to direct HTTPS REST API (critical on iPhone Chrome WKWebView / VPN networks)
+    const restItems = await fetchCollectionViaRest<Product>('products', 250);
+    if (restItems && Array.isArray(restItems)) {
+      return restItems;
+    }
+
+    // Last resort: cached SDK read
+    const cachedSnap = await getDocs(q);
+    if (!cachedSnap.empty) {
+      const cachedItems: Product[] = [];
+      cachedSnap.forEach((docSnap) => {
+        cachedItems.push({ id: docSnap.id, ...(docSnap.data() as Omit<Product, 'id'>) });
+      });
+      return cachedItems;
+    }
+    return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'products');
-    return null;
+    return await fetchCollectionViaRest<Product>('products', 250);
   }
 }
 
 export async function fetchProductListsFromServer(): Promise<ProductList[] | null> {
   if (isQuotaExceededInSession()) return null;
+  const q = query(collection(db, 'productLists'), limit(100));
   try {
-    const colRef = collection(db, 'productLists');
-    let snapshot;
-    try {
-      snapshot = await getDocsFromServer(colRef);
-    } catch {
-      snapshot = await getDocs(colRef);
+    const sdkFetch = async (): Promise<ProductList[]> => {
+      const snapshot = await getDocsFromServer(q);
+      const lists: ProductList[] = [];
+      snapshot.forEach((docSnap) => {
+        lists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
+      });
+      return lists;
+    };
+
+    const lists = await Promise.race([
+      sdkFetch().catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
+    ]);
+
+    if (lists && Array.isArray(lists)) {
+      return lists;
     }
-    const lists: ProductList[] = [];
-    snapshot.forEach((docSnap) => {
-      lists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
-    });
-    return lists;
+
+    const restLists = await fetchCollectionViaRest<ProductList>('productLists', 100);
+    if (restLists && Array.isArray(restLists)) {
+      return restLists;
+    }
+
+    const cachedSnap = await getDocs(q);
+    if (!cachedSnap.empty) {
+      const cachedLists: ProductList[] = [];
+      cachedSnap.forEach((docSnap) => {
+        cachedLists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
+      });
+      return cachedLists;
+    }
+    return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'productLists');
-    return null;
+    return await fetchCollectionViaRest<ProductList>('productLists', 100);
   }
 }
 
 export async function fetchOrdersFromServer(): Promise<Order[] | null> {
   if (isQuotaExceededInSession()) return null;
   try {
-    const colRef = collection(db, 'orders');
+    const q = query(collection(db, 'orders'), limit(250));
     let snapshot;
     try {
-      snapshot = await getDocsFromServer(colRef);
+      snapshot = await getDocsFromServer(q);
     } catch {
-      snapshot = await getDocs(colRef);
+      snapshot = await getDocs(q);
     }
     const orders: Order[] = [];
     snapshot.forEach((docSnap) => {
@@ -348,6 +637,7 @@ export async function saveProductToFirestore(product: Product) {
   try {
     const docRef = doc(db, 'products', product.id);
     await setDoc(docRef, sanitizeDocData(product));
+    bumpCatalogMetaVersion();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `products/${product.id}`);
     throw error;
@@ -362,6 +652,7 @@ export async function deleteProductFromFirestore(productId: string) {
   try {
     const docRef = doc(db, 'products', productId);
     await deleteDoc(docRef);
+    bumpCatalogMetaVersion();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `products/${productId}`);
     throw error;
@@ -376,6 +667,7 @@ export async function saveProductListToFirestore(list: ProductList) {
   try {
     const docRef = doc(db, 'productLists', list.id);
     await setDoc(docRef, sanitizeDocData(list), { merge: true });
+    bumpCatalogMetaVersion();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `productLists/${list.id}`);
     throw error;
@@ -390,6 +682,7 @@ export async function deleteProductListFromFirestore(listId: string) {
   try {
     const docRef = doc(db, 'productLists', listId);
     await deleteDoc(docRef);
+    bumpCatalogMetaVersion();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `productLists/${listId}`);
     throw error;
@@ -866,8 +1159,35 @@ export async function saveStoreCategoriesToFirestore(categories: string[]): Prom
       categories, 
       updatedAt: new Date().toISOString() 
     }, { merge: true });
+    bumpCatalogMetaVersion();
   } catch (error) {
     console.warn('Error saving categories to Firestore:', error);
+  }
+}
+
+export async function fetchStoreCategoriesFromServer(): Promise<string[] | null> {
+  if (isQuotaExceededInSession()) return null;
+  const docRef = doc(db, 'settings', 'store_categories');
+  try {
+    const sdkFetch = async (): Promise<string[] | null> => {
+      const snap = await getDocFromServer(docRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data && Array.isArray(data.categories)) return data.categories;
+      }
+      return null;
+    };
+    const res = await Promise.race([
+      sdkFetch().catch(() => undefined),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
+    ]);
+    if (res !== undefined) return res;
+
+    const rest = await fetchDocumentViaRest<{ categories?: string[] }>('settings', 'store_categories');
+    return rest && Array.isArray(rest.categories) ? rest.categories : null;
+  } catch {
+    const rest = await fetchDocumentViaRest<{ categories?: string[] }>('settings', 'store_categories');
+    return rest && Array.isArray(rest.categories) ? rest.categories : null;
   }
 }
 
@@ -927,8 +1247,55 @@ export async function saveFreeShippingConfigToFirestore(config: FreeShippingConf
       minOrderAmountIQD: Math.max(1000, Math.floor(Number(config.minOrderAmountIQD) || 50000)),
       updatedAt: new Date().toISOString()
     }, { merge: true });
+    bumpCatalogMetaVersion();
   } catch (error) {
     console.warn('Error saving free shipping config to Firestore:', error);
+  }
+}
+
+export async function fetchFreeShippingConfigFromServer(): Promise<FreeShippingConfig | null> {
+  if (isQuotaExceededInSession()) return null;
+  const docRef = doc(db, 'settings', 'free_shipping');
+  try {
+    const sdkFetch = async (): Promise<FreeShippingConfig | null> => {
+      const snap = await getDocFromServer(docRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data && typeof data.enabled === 'boolean') {
+          const rawAmount = typeof data.minOrderAmountIQD === 'number' ? data.minOrderAmountIQD : 50000;
+          return {
+            enabled: data.enabled,
+            minOrderAmountIQD: Math.max(1000, Math.floor(rawAmount)),
+          };
+        }
+      }
+      return null;
+    };
+    const res = await Promise.race([
+      sdkFetch().catch(() => undefined),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
+    ]);
+    if (res !== undefined) return res;
+
+    const rest = await fetchDocumentViaRest<{ enabled?: boolean; minOrderAmountIQD?: number }>('settings', 'free_shipping');
+    if (rest && typeof rest.enabled === 'boolean') {
+      const rawAmount = typeof rest.minOrderAmountIQD === 'number' ? rest.minOrderAmountIQD : 50000;
+      return {
+        enabled: rest.enabled,
+        minOrderAmountIQD: Math.max(1000, Math.floor(rawAmount)),
+      };
+    }
+    return null;
+  } catch {
+    const rest = await fetchDocumentViaRest<{ enabled?: boolean; minOrderAmountIQD?: number }>('settings', 'free_shipping');
+    if (rest && typeof rest.enabled === 'boolean') {
+      const rawAmount = typeof rest.minOrderAmountIQD === 'number' ? rest.minOrderAmountIQD : 50000;
+      return {
+        enabled: rest.enabled,
+        minOrderAmountIQD: Math.max(1000, Math.floor(rawAmount)),
+      };
+    }
+    return null;
   }
 }
 

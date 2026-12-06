@@ -226,6 +226,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return [];
   });
   const [userSearchTerm, setUserSearchTerm] = useState('');
+  const [productSearchTerm, setProductSearchTerm] = useState('');
   const [userFilterTab, setUserFilterTab] = useState<'all' | 'active' | 'blocked'>('all');
   const [blockingUser, setBlockingUser] = useState<UserAccountData | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
@@ -266,10 +267,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // Real-time subscribe to registered users & Admin PIN across all devices
+  // Real-time subscribe to Admin PIN & Staff across devices (only while in Admin Portal)
   useEffect(() => {
-    const unsubUsers = subscribeToUsers((users) => {
-      setRegisteredUsers(users);
+    const localPin = localStorage.getItem('lc_admin_pin');
+    getAdminPinFromFirestore().then((cloudPin) => {
+      if (!cloudPin && localPin && localPin.trim()) {
+        saveAdminPinToFirestore(localPin.trim()).catch(console.warn);
+      } else if (cloudPin) {
+        setAdminPin(cloudPin.trim());
+        localStorage.setItem('lc_admin_pin', cloudPin.trim());
+      }
     });
 
     const unsubPin = subscribeToAdminPin((cloudPin) => {
@@ -307,9 +314,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     });
 
     const handleQuotaExceededEvent = () => {
-      console.warn('Admin Quota exceeded event caught! Immediately unsubscribing all Firestore snapshot listeners in AdminPortal.');
       try {
-        unsubUsers();
         unsubPin();
         unsubStaff();
       } catch (e) {
@@ -319,12 +324,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     window.addEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
 
     return () => {
-      unsubUsers();
       unsubPin();
       unsubStaff();
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
   }, []);
+
+  // Only subscribe to all registered customer accounts after admin PIN is verified
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const unsubUsers = subscribeToUsers((users) => {
+      setRegisteredUsers(users);
+    });
+
+    const handleQuotaExceededEvent = () => {
+      try {
+        unsubUsers();
+      } catch (e) {
+        console.warn('Error unsubscribing AdminPortal users on quota exceeded:', e);
+      }
+    };
+    window.addEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
+
+    return () => {
+      unsubUsers();
+      window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
+    };
+  }, [isAuthenticated]);
 
   // Edit Product Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -2453,6 +2480,54 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </button>
             </div>
 
+            {/* Admin Product Search Bar (Always right at top of Products tab) */}
+            {products.length > 0 && (() => {
+              const q = productSearchTerm.trim().toLowerCase();
+              const matchedCount = q
+                ? products.filter((p) => {
+                    if (!p) return false;
+                    return (
+                      (p.name || '').toLowerCase().includes(q) ||
+                      (p.categoryLabel || '').toLowerCase().includes(q) ||
+                      (p.shortDesc || '').toLowerCase().includes(q) ||
+                      (p.description || '').toLowerCase().includes(q)
+                    );
+                  }).length
+                : products.length;
+
+              return (
+                <div className="bg-white border border-[#D4AF37]/40 rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-[#B38728] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={productSearchTerm}
+                      onChange={(e) => setProductSearchTerm(e.target.value)}
+                      placeholder="ابحث عن منتج بالاسم أو القسم أو المواصفات..."
+                      className="w-full pr-9 pl-8 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-900 placeholder-neutral-400 outline-none text-base sm:text-xs text-right transition-colors"
+                    />
+                    {productSearchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setProductSearchTerm('')}
+                        aria-label="مسح البحث"
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-800 p-1 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between sm:justify-end gap-2 text-[11px] font-bold text-[#7A5912] shrink-0 px-1">
+                    <span>
+                      {q
+                        ? `نتائج البحث: ${matchedCount} من أصل ${products.length} منتج`
+                        : `إجمالي المنتجات: ${products.length} منتج`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Dedicated Marquee Strip Management Box */}
             {products.length > 0 && (
               <div className="bg-white border border-[#D4AF37]/40 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
@@ -2550,17 +2625,51 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
             )}
 
-            {products.length === 0 ? (
-              <div className="py-16 text-center space-y-3 bg-white border border-[#D4AF37]/30 rounded-2xl shadow-sm">
-                <Package className="w-12 h-12 text-[#B38728] mx-auto" />
-                <h4 className="text-base font-bold text-neutral-900">لا توجد أي منتجات معروضة بعد</h4>
-                <p className="text-xs text-neutral-500">
-                  انقر على زر "إضافة منتج جديد" لعرض أول سلعة تبيعها في متجر LC مع تحديد الكمية المتوفرة بالمخزون
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {products.map((p) => {
+            {(() => {
+              const q = productSearchTerm.trim().toLowerCase();
+              const filteredAdminProducts = q
+                ? products.filter((p) => {
+                    if (!p) return false;
+                    return (
+                      (p.name || '').toLowerCase().includes(q) ||
+                      (p.categoryLabel || '').toLowerCase().includes(q) ||
+                      (p.shortDesc || '').toLowerCase().includes(q) ||
+                      (p.description || '').toLowerCase().includes(q)
+                    );
+                  })
+                : products;
+
+              if (products.length === 0) {
+                return (
+                  <div className="py-16 text-center space-y-3 bg-white border border-[#D4AF37]/30 rounded-2xl shadow-sm">
+                    <Package className="w-12 h-12 text-[#B38728] mx-auto" />
+                    <h4 className="text-base font-bold text-neutral-900">لا توجد أي منتجات معروضة بعد</h4>
+                    <p className="text-xs text-neutral-500">
+                      انقر على زر "إضافة منتج جديد" لعرض أول سلعة تبيعها في متجر LC مع تحديد الكمية المتوفرة بالمخزون
+                    </p>
+                  </div>
+                );
+              }
+
+              if (filteredAdminProducts.length === 0) {
+                return (
+                  <div className="py-12 text-center space-y-3 bg-white border border-[#D4AF37]/30 rounded-2xl shadow-sm">
+                    <Search className="w-10 h-10 text-[#B38728] mx-auto" />
+                    <h4 className="text-sm font-bold text-neutral-900">لا توجد منتجات مطابقة لبحثك "{productSearchTerm}"</h4>
+                    <button
+                      type="button"
+                      onClick={() => setProductSearchTerm('')}
+                      className="px-4 py-2 text-xs font-bold text-black gold-gradient-bg rounded-lg cursor-pointer"
+                    >
+                      عرض جميع المنتجات ({products.length})
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredAdminProducts.map((p) => {
                   const imageCount = p.images?.length || 1;
                   const currentStock = typeof p.stockCount === 'number' ? Math.max(0, p.stockCount) : (p.inStock === false ? 0 : 10);
                   const isOut = currentStock <= 0;
@@ -2804,8 +2913,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </div>
                   );
                 })}
-              </div>
-            )}
+                </div>
+              );
+            })()}
           </div>
         )}
 

@@ -8,7 +8,8 @@ import {
   ChevronDown, 
   Package, 
   Smartphone, 
-  Sparkles
+  Sparkles,
+  Lock
 } from 'lucide-react';
 import { User } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -25,6 +26,7 @@ interface NavbarProps {
   onOpenNotifications?: () => void;
   unreadNotificationsCount?: number;
   onLogout: () => void;
+  onOpenAdmin?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -37,6 +39,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenNotifications,
   unreadNotificationsCount = 0,
   onLogout,
+  onOpenAdmin,
   onToast
 }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -114,8 +117,25 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* 3. Primary Actions (Left in RTL): Clean, Spaced, Uncluttered */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           
+          {/* Fixed Always-Visible Admin Portal Button */}
+          {onOpenAdmin && (
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+              type="button"
+              onClick={onOpenAdmin}
+              aria-label="مركز الإدارة"
+              title="الدخول إلى مركز الإدارة ولوحة التحكم"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-br from-[#FDF8EA] to-[#F7EED3] border border-[#D4AF37]/60 hover:border-[#B8860B] text-[#7A5912] hover:text-black text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer shadow-xs shrink-0"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#B8860B]" />
+              <span>الإدارة</span>
+            </motion.button>
+          )}
+
           {/* App Install Button (Visible on tablet/desktop, compact) */}
           <div className="hidden sm:block">
             <PWAInstallButton variant="navbar" onToast={onToast} />
