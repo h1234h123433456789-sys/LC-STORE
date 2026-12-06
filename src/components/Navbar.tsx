@@ -7,17 +7,18 @@ import {
   Bell, 
   ChevronDown, 
   Package, 
-  Smartphone, 
   Sparkles,
-  Lock
+  Lock,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { User } from '../types';
-import { PWAInstallButton } from './PWAInstallButton';
-import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface NavbarProps {
   user: User | null;
   cartCount: number;
+  siteTheme?: 'dark' | 'light';
+  onToggleTheme?: () => void;
   currency?: 'IQD' | 'USD';
   onToggleCurrency?: () => void;
   onOpenCart: () => void;
@@ -33,6 +34,8 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   user,
   cartCount,
+  siteTheme = 'dark',
+  onToggleTheme,
   onOpenCart,
   onOpenAuth,
   onOpenMyOrders,
@@ -44,8 +47,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const { isInstalled, install } = usePWAInstall();
-
   // Close dropdown menu when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -60,18 +61,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isUserMenuOpen]);
-
-  const handleInstallClick = async () => {
-    try {
-      setIsUserMenuOpen(false);
-      const installed = await install();
-      if (installed && onToast) {
-        onToast('تم بدء تثبيت تطبيق LC على هاتفك بنجاح!');
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#0A0A0E]/95 border-b border-[#D4AF37]/30 shadow-xs">
@@ -138,6 +127,42 @@ export const Navbar: React.FC<NavbarProps> = ({
 
 
 
+          {/* Theme Toggle Button (Moon / Sun) */}
+          {onToggleTheme && (
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="تبديل مظهر المتجر"
+              className="relative p-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#E8C96D] hover:text-[#7A5912] transition-colors cursor-pointer shadow-xs flex items-center justify-center shrink-0"
+              title={siteTheme === 'light' ? 'التحويل للوضع الليلي (الأسود)' : 'التحويل للوضع النهاري (الأبيض)'}
+            >
+              {siteTheme === 'light' ? (
+                <Moon className="w-4 h-4 text-[#8A6412]" />
+              ) : (
+                <Sun className="w-4 h-4 text-[#E8C96D]" />
+              )}
+            </motion.button>
+          )}
+
+          {/* Direct Quick "طلباتي" Button in Navbar when user is logged in */}
+          {user && onOpenMyOrders && (
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+              type="button"
+              onClick={onOpenMyOrders}
+              aria-label="طلباتي السابقة"
+              className="relative p-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#E8C96D] hover:text-[#7A5912] transition-colors cursor-pointer shadow-xs flex items-center justify-center shrink-0"
+              title="طلباتي السابقة وتتبع الشحن"
+            >
+              <Package className="w-4 h-4" />
+            </motion.button>
+          )}
+
           {/* Notification Bell Button */}
           {onOpenNotifications && (
             <motion.button
@@ -147,7 +172,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenNotifications}
               aria-label="التنبيهات والإشعارات"
-              className="relative p-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#E8C96D] hover:text-[#7A5912] transition-colors cursor-pointer shadow-xs"
+              className="relative p-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#E8C96D] hover:text-[#7A5912] transition-colors cursor-pointer shadow-xs shrink-0"
               title="مركز الإشعارات والتنبيهات"
             >
               <Bell className="w-4 h-4" />
@@ -238,7 +263,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     )}
 
-
+                    {/* Theme Switcher Button with Orders and Notifications */}
+                    {onToggleTheme && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleTheme();
+                        }}
+                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-neutral-300 hover:text-neutral-950 hover:bg-[#09090B] rounded-xl transition-colors cursor-pointer text-right"
+                      >
+                        <div className="flex items-center gap-2">
+                          {siteTheme === 'light' ? (
+                            <Moon className="w-3.5 h-3.5 text-[#8A6412]" />
+                          ) : (
+                            <Sun className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          )}
+                          <span>مظهر المتجر: {siteTheme === 'light' ? 'الوضع الأبيض' : 'الوضع الأسود'}</span>
+                        </div>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/35 font-bold">
+                          {siteTheme === 'light' ? '🌙 أسود' : '☀️ أبيض'}
+                        </span>
+                      </button>
+                    )}
 
                     <div className="h-[1px] bg-[#D4AF37]/20 my-1" />
 

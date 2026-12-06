@@ -7,14 +7,15 @@
     -webkit-overflow-scrolling: touch;
   }
   body {
-    background-color: #FAF8F5;
-    color: #171717;
+    background-color: #09090B;
+    color: #F5F5F5;
     font-family: 'Cairo', 'Alexandria', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     user-select: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -254,5 +255,239 @@ header, nav {
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 248, 245, 0.98) 100%);
   box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.12), inset 0 1px 0 0 rgba(212, 175, 55, 0.25);
 }
+
+/* ==========================================================================
+   PEARL WHITE & ROYAL GOLD LIGHT THEME (html.theme-light / .theme-light)
+   ========================================================================== */
+html.theme-light,
+html.theme-light body,
+.theme-light,
+body.theme-light {
+  background-color: #FAF8F5 !important;
+  color: #171717 !important;
+}
+
+html.theme-light ::-webkit-scrollbar-track,
+.theme-light ::-webkit-scrollbar-track {
+  background: #F4F1EA !important;
+}
+
+/* Backgrounds */
+html.theme-light .bg-\[\#09090B\],
+.theme-light .bg-\[\#09090B\],
+html.theme-light.bg-\[\#09090B\],
+.theme-light.bg-\[\#09090B\] {
+  background-color: #FAF8F5 !important;
+}
+html.theme-light .bg-\[\#0A0A0E\]\/95,
+.theme-light .bg-\[\#0A0A0E\]\/95 {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+html.theme-light .bg-\[\#0A0A0E\]\/90,
+.theme-light .bg-\[\#0A0A0E\]\/90 {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+}
+html.theme-light .bg-\[\#121218\],
+.theme-light .bg-\[\#121218\] {
+  background-color: #FFFFFF !important;
+}
+html.theme-light .bg-\[\#181820\],
+.theme-light .bg-\[\#181820\] {
+  background-color: #F5F1E8 !important;
+}
+html.theme-light .bg-\[\#1C1A13\],
+.theme-light .bg-\[\#1C1A13\] {
+  background-color: #FFF8E6 !important;
+}
+html.theme-light .bg-\[\#1C1A13\]\/60,
+.theme-light .bg-\[\#1C1A13\]\/60 {
+  background-color: rgba(255, 248, 230, 0.78) !important;
+}
+html.theme-light .bg-\[\#1C1C24\],
+.theme-light .bg-\[\#1C1C24\] {
+  background-color: #F2EEE5 !important;
+}
+html.theme-light .bg-\[\#22222C\],
+.theme-light .bg-\[\#22222C\] {
+  background-color: #EAE4D7 !important;
+}
+
+/* Status Backgrounds */
+html.theme-light .bg-emerald-950\/60,
+.theme-light .bg-emerald-950\/60 {
+  background-color: #ECFDF5 !important;
+}
+html.theme-light .bg-amber-950\/60,
+.theme-light .bg-amber-950\/60 {
+  background-color: #FFFBEB !important;
+}
+html.theme-light .bg-red-950\/60,
+.theme-light .bg-red-950\/60 {
+  background-color: #FEF2F2 !important;
+}
+html.theme-light .bg-red-950\/60\/40,
+.theme-light .bg-red-950\/60\/40 {
+  background-color: rgba(254, 242, 242, 0.85) !important;
+}
+
+/* Hover Backgrounds */
+html.theme-light .hover\:bg-\[\#09090B\]:hover,
+.theme-light .hover\:bg-\[\#09090B\]:hover {
+  background-color: #FAF8F5 !important;
+}
+html.theme-light .hover\:bg-\[\#121218\]:hover,
+.theme-light .hover\:bg-\[\#121218\]:hover {
+  background-color: #FFFFFF !important;
+}
+html.theme-light .hover\:bg-\[\#1C1A13\]:hover,
+.theme-light .hover\:bg-\[\#1C1A13\]:hover {
+  background-color: #FFF2CF !important;
+}
+html.theme-light .hover\:bg-\[\#1C1C24\]:hover,
+.theme-light .hover\:bg-\[\#1C1C24\]:hover {
+  background-color: #ECE6D8 !important;
+}
+html.theme-light .hover\:bg-\[\#22222C\]:hover,
+.theme-light .hover\:bg-\[\#22222C\]:hover {
+  background-color: #E5DEC9 !important;
+}
+html.theme-light .hover\:bg-\[\#242430\]:hover,
+.theme-light .hover\:bg-\[\#242430\]:hover {
+  background-color: #F7EBCC !important;
+}
+html.theme-light .hover\:bg-emerald-950\/60:hover,
+.theme-light .hover\:bg-emerald-950\/60:hover {
+  background-color: #D1FAE5 !important;
+}
+html.theme-light .hover\:bg-red-950\/60:hover,
+.theme-light .hover\:bg-red-950\/60:hover {
+  background-color: #FEE2E2 !important;
+}
+html.theme-light .hover\:bg-\[\#D4AF37\]:hover,
+.theme-light .hover\:bg-\[\#D4AF37\]:hover {
+  background-color: #D4AF37 !important;
+}
+
+/* Text Colors */
+html.theme-light .text-neutral-100,
+.theme-light .text-neutral-100 {
+  color: #171717 !important;
+}
+html.theme-light .text-neutral-200,
+.theme-light .text-neutral-200 {
+  color: #262626 !important;
+}
+html.theme-light .text-neutral-300,
+.theme-light .text-neutral-300 {
+  color: #404040 !important;
+}
+html.theme-light .text-neutral-400,
+.theme-light .text-neutral-400 {
+  color: #57534E !important;
+}
+html.theme-light .text-\[\#E8C96D\],
+.theme-light .text-\[\#E8C96D\] {
+  color: #8A6412 !important;
+}
+html.theme-light .text-emerald-300,
+.theme-light .text-emerald-300 {
+  color: #047857 !important;
+}
+html.theme-light .text-amber-300,
+.theme-light .text-amber-300 {
+  color: #B45309 !important;
+}
+html.theme-light .text-red-300,
+.theme-light .text-red-300 {
+  color: #B91C1C !important;
+}
+html.theme-light .placeholder-neutral-400::placeholder,
+.theme-light .placeholder-neutral-400::placeholder {
+  color: #78716C !important;
+}
+
+/* Hover Text Colors */
+html.theme-light .hover\:text-neutral-100:hover,
+.theme-light .hover\:text-neutral-100:hover {
+  color: #171717 !important;
+}
+html.theme-light .hover\:text-neutral-200:hover,
+.theme-light .hover\:text-neutral-200:hover {
+  color: #262626 !important;
+}
+html.theme-light .hover\:text-neutral-300:hover,
+.theme-light .hover\:text-neutral-300:hover {
+  color: #404040 !important;
+}
+html.theme-light .hover\:text-neutral-950:hover,
+.theme-light .hover\:text-neutral-950:hover {
+  color: #171717 !important;
+}
+html.theme-light .hover\:text-\[\#E8C96D\]:hover,
+.theme-light .hover\:text-\[\#E8C96D\]:hover {
+  color: #7A5912 !important;
+}
+html.theme-light .hover\:text-emerald-300:hover,
+.theme-light .hover\:text-emerald-300:hover {
+  color: #065F46 !important;
+}
+html.theme-light .hover\:text-red-300:hover,
+.theme-light .hover\:text-red-300:hover {
+  color: #991B1B !important;
+}
+html.theme-light .hover\:text-black:hover,
+.theme-light .hover\:text-black:hover {
+  color: #000000 !important;
+}
+
+/* Group Hover Text */
+html.theme-light .group:hover .group-hover\:text-\[\#E8C96D\],
+.theme-light .group:hover .group-hover\:text-\[\#E8C96D\] {
+  color: #7A5912 !important;
+}
+
+/* Borders */
+html.theme-light .border-neutral-800,
+.theme-light .border-neutral-800 {
+  border-color: #E5DFD3 !important;
+}
+html.theme-light .border-neutral-700,
+.theme-light .border-neutral-700 {
+  border-color: #D6CFC0 !important;
+}
+html.theme-light .border-\[\#D4AF37\]\/20,
+.theme-light .border-\[\#D4AF37\]\/20 {
+  border-color: rgba(180, 140, 30, 0.22) !important;
+}
+html.theme-light .border-\[\#D4AF37\]\/25,
+.theme-light .border-\[\#D4AF37\]\/25 {
+  border-color: rgba(180, 140, 30, 0.26) !important;
+}
+html.theme-light .border-\[\#D4AF37\]\/30,
+.theme-light .border-\[\#D4AF37\]\/30 {
+  border-color: rgba(180, 140, 30, 0.32) !important;
+}
+html.theme-light .border-\[\#D4AF37\]\/35,
+.theme-light .border-\[\#D4AF37\]\/35 {
+  border-color: rgba(180, 140, 30, 0.38) !important;
+}
+html.theme-light .border-\[\#D4AF37\]\/40,
+.theme-light .border-\[\#D4AF37\]\/40 {
+  border-color: rgba(180, 140, 30, 0.44) !important;
+}
+html.theme-light .border-\[\#D4AF37\]\/45,
+.theme-light .border-\[\#D4AF37\]\/45 {
+  border-color: rgba(180, 140, 30, 0.5) !important;
+}
+
+/* Rich Gold Text Gradient on Light Mode */
+html.theme-light .gold-gradient-text,
+.theme-light .gold-gradient-text {
+  background: linear-gradient(135deg, #C69B2D 0%, #9A7217 45%, #6E5008 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+
 
 

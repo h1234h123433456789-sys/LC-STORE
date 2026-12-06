@@ -64,18 +64,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Cairo:wght@300;400;500;600;700;800;900&family=Cinzel:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- PWA Install Prompt Early Interceptor -->
-    <script>
-      window.__pwaInstallPrompt = null;
-      window.addEventListener('beforeinstallprompt', function(e) {
-        e.preventDefault();
-        window.__pwaInstallPrompt = e;
-        window.dispatchEvent(new Event('pwa-prompt-ready'));
-      });
-      window.addEventListener('appinstalled', function() {
-        window.__pwaInstallPrompt = null;
-      });
-    </script>
     <!-- Preloader Fast-Bypass & Dev Preview Cache Self-Heal -->
     <script>
       try {
@@ -101,9 +89,15 @@
     <script>
       try {
         if (localStorage.getItem('lc_site_theme') === 'light') {
+          document.documentElement.classList.add('theme-light');
           var s = document.createElement('style');
-          s.innerHTML = '#lc-preloader { background: #FAF8F5 !important; } #lc-preloader-title { color: #7A5912 !important; } #lc-preloader-img { background: #FFFFFF !important; }';
+          s.innerHTML = 'body { background-color: #FAF8F5 !important; color: #171717 !important; } #lc-preloader { background: #FAF8F5 !important; } #lc-preloader-title { color: #7A5912 !important; } #lc-preloader-img { background: #FFFFFF !important; }';
           document.head.appendChild(s);
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute('content', '#FAF8F5');
+        } else {
+          var metaThemeDark = document.querySelector('meta[name="theme-color"]');
+          if (metaThemeDark) metaThemeDark.setAttribute('content', '#09090B');
         }
       } catch (e) {}
     </script>
@@ -123,6 +117,12 @@
       </div>
     </div>
     <script>
+      try {
+        if (localStorage.getItem('lc_site_theme') === 'light') {
+          var preImg = document.getElementById('lc-preloader-img');
+          if (preImg) preImg.setAttribute('src', '/icon-light.svg');
+        }
+      } catch (e) {}
       setTimeout(function() {
         var el = document.getElementById('lc-preloader');
         if (el) el.remove();

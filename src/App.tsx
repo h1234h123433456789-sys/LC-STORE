@@ -265,9 +265,36 @@ export default function App() {
     }
   });
 
+  useEffect(() => {
+    if (siteTheme === 'light') {
+      document.documentElement.classList.add('theme-light');
+      document.body.classList.add('theme-light');
+      try {
+        localStorage.setItem('lc_site_theme', 'light');
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', '#FAF8F5');
+      } catch {}
+    } else {
+      document.documentElement.classList.remove('theme-light');
+      document.body.classList.remove('theme-light');
+      try {
+        localStorage.setItem('lc_site_theme', 'dark');
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', '#09090B');
+      } catch {}
+    }
+  }, [siteTheme]);
+
   const toggleSiteTheme = useCallback(() => {
     setSiteTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
+      if (next === 'light') {
+        document.documentElement.classList.add('theme-light');
+        document.body.classList.add('theme-light');
+      } else {
+        document.documentElement.classList.remove('theme-light');
+        document.body.classList.remove('theme-light');
+      }
       try {
         localStorage.setItem('lc_site_theme', next);
       } catch {}
@@ -1962,10 +1989,10 @@ export default function App() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="relative min-h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col font-sans selection:bg-[#D4AF37]/25 selection:text-[#7A5912] overflow-x-hidden"
+          className={`relative min-h-[100dvh] ${siteTheme === 'light' ? 'theme-light bg-[#FAF8F5] text-neutral-900' : 'bg-[#09090B] text-neutral-100'} flex flex-col font-sans selection:bg-[#D4AF37]/25 selection:text-[#7A5912] overflow-x-hidden`}
         >
           {/* High-End Brand Luxury Splash Screen Animation */}
-          {!hasPlayedIntro && <SplashScreen onFinish={handleSplashFinish} />}
+          {!hasPlayedIntro && <SplashScreen onFinish={handleSplashFinish} siteTheme={siteTheme} />}
       
       {/* Toast Notification (Top-Center Floating Pill) */}
       <AnimatePresence>
@@ -1993,6 +2020,8 @@ export default function App() {
       <Navbar
         user={user}
         cartCount={totalCartCount}
+        siteTheme={siteTheme}
+        onToggleTheme={toggleSiteTheme}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenAuth={() => {
           setAuthReason(undefined);
@@ -2413,8 +2442,6 @@ export default function App() {
         onClose={() => setIsMyOrdersOpen(false)}
         orders={orders}
         user={user}
-        siteTheme={siteTheme}
-        onToggleTheme={toggleSiteTheme}
         onUpdateUser={(updated) => {
           setUser(updated);
           try {

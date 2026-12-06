@@ -3,18 +3,20 @@ import React, { useEffect, useRef, useState } from 'react';
 interface SplashScreenProps {
   onFinish?: () => void;
   minDuration?: number;
+  siteTheme?: 'dark' | 'light';
 }
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onFinish,
   minDuration = 1000,
+  siteTheme
 }) => {
   const [isClosing, setIsClosing] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
 
-  const isLight = (() => {
+  const isLight = siteTheme ? siteTheme === 'light' : (() => {
     try {
       return localStorage.getItem('lc_site_theme') === 'light';
     } catch {
