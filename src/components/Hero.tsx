@@ -28,7 +28,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
           >
             {/* Top Badges Row */}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#E8C96D] px-2.5 py-1 rounded-full bg-[#14141A] border border-[#D4AF37]/45 shadow-xs">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#E8C96D] px-2.5 py-1 rounded-full bg-[#1C1A13] border border-[#D4AF37]/45 shadow-xs">
                 <Sparkles className="w-3 h-3 text-[#D4AF37]" />
                 <span>المتجر الرسمي المعتمد - LC STORE</span>
               </div>
@@ -40,19 +40,19 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
                   transition={{ delay: 0.1, type: 'spring', stiffness: 280, damping: 22 }}
                   className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300 px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 shadow-xs"
                 >
-                  <Truck className="w-3 h-3 text-emerald-400" />
-                  <span>توصيل مجاني للطلبات فوق <strong className="text-emerald-200 font-mono">{formatPrice(minAmount, 'IQD')}</strong></span>
+                  <Truck className="w-3 h-3 text-emerald-600" />
+                  <span>توصيل مجاني للطلبات فوق <strong className="text-emerald-800 font-mono">{formatPrice(minAmount, 'IQD')}</strong></span>
                 </motion.div>
               )}
             </div>
 
             {/* Dominant Headline & CTA Row */}
             <div className="space-y-1.5">
-              <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold leading-snug text-white tracking-tight">
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold leading-snug text-neutral-100 tracking-tight">
                 أهلاً بكم في متجر <span className="gold-gradient-text font-brand">LC</span>
               </h1>
 
-              <p className="text-[11px] sm:text-xs text-neutral-300 leading-relaxed max-w-xl">
+              <p className="text-[11px] sm:text-xs text-neutral-400 leading-relaxed max-w-xl">
                 منصتك الموثوقة لتسوق أرقى المنتجات المختارة بعناية، مع الشحن السريع لكافة محافظات العراق والدفع نقداً عند الاستلام.
               </p>
             </div>
@@ -64,7 +64,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
                 whileTap={{ scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 400, damping: 20 }}
                 onClick={onExploreClick}
-                className="px-4 py-2 text-xs font-extrabold text-[#09090B] gold-gradient-bg rounded-xl hover:brightness-110 transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 text-xs font-extrabold text-black gold-gradient-bg rounded-xl hover:brightness-110 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <span>{hasProducts ? 'تصفح المعروضات الآن' : 'استعراض المتجر'}</span>
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -78,7 +78,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
                 transition={{ type: 'spring', stiffness: 360, damping: 22 }}
                 className="p-2 sm:p-2.5 rounded-xl bg-[#121218] border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors flex flex-col sm:flex-row items-center text-center sm:text-right gap-1.5 sm:gap-2 shadow-xs"
               >
-                <div className="p-1.5 rounded-lg bg-[#181820] border border-[#D4AF37]/35 text-[#E8C96D] shrink-0">
+                <div className="p-1.5 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/35 text-[#E8C96D] shrink-0">
                   <Banknote className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
@@ -92,7 +92,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
                 transition={{ type: 'spring', stiffness: 360, damping: 22 }}
                 className="p-2 sm:p-2.5 rounded-xl bg-[#121218] border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors flex flex-col sm:flex-row items-center text-center sm:text-right gap-1.5 sm:gap-2 shadow-xs"
               >
-                <div className="p-1.5 rounded-lg bg-[#181820] border border-[#D4AF37]/35 text-[#E8C96D] shrink-0">
+                <div className="p-1.5 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/35 text-[#E8C96D] shrink-0">
                   <Truck className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
@@ -106,7 +106,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
                 transition={{ type: 'spring', stiffness: 360, damping: 22 }}
                 className="p-2 sm:p-2.5 rounded-xl bg-[#121218] border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors flex flex-col sm:flex-row items-center text-center sm:text-right gap-1.5 sm:gap-2 shadow-xs"
               >
-                <div className="p-1.5 rounded-lg bg-[#181820] border border-[#D4AF37]/35 text-[#E8C96D] shrink-0">
+                <div className="p-1.5 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/35 text-[#E8C96D] shrink-0">
                   <ShieldCheck className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
@@ -125,7 +125,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
             transition={{ type: 'spring', stiffness: 250, damping: 24, delay: 0.06 }}
             className="lg:col-span-5 relative flex items-center justify-center lg:justify-end"
           >
-            <div className="relative w-full max-w-[340px] lg:max-w-[320px] rounded-2xl bg-[#121218] border border-[#D4AF37]/45 shadow-[0_14px_38px_rgba(0,0,0,0.55)] p-3.5 sm:p-4 flex flex-col items-center justify-between space-y-2.5 overflow-hidden group">
+            <div className="relative w-full max-w-[340px] lg:max-w-[320px] rounded-2xl bg-[#121218] border border-[#D4AF37]/45 shadow-[0_14px_38px_rgba(212,175,55,0.1)] p-3.5 sm:p-4 flex flex-col items-center justify-between space-y-2.5 overflow-hidden group">
               
               {/* Corner Accents */}
               <div className="absolute top-2.5 right-2.5 w-3 h-3 border-t-2 border-r-2 border-[#D4AF37] rounded-tr-xs" />
@@ -134,25 +134,25 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
               <div className="absolute bottom-2.5 left-2.5 w-3 h-3 border-b-2 border-l-2 border-[#D4AF37] rounded-bl-xs" />
 
               {/* Top Tag */}
-              <div className="text-[9px] font-bold text-[#E8C96D] tracking-[0.24em] uppercase bg-[#181820] px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
+              <div className="text-[9px] font-bold text-[#E8C96D] tracking-[0.24em] uppercase bg-[#1C1A13] px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
                 OFFICIAL STORE
               </div>
 
               {/* Center Iconic LC Emblem (Compact Horizontal/Centered Stage) */}
               <div className="flex items-center gap-3.5 py-0.5">
                 <div className="relative shrink-0 animate-luxury-float">
-                  <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-2xl bg-[#16161E] border-2 border-[#D4AF37] flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.2)] transition-transform duration-300 group-hover:scale-105">
+                  <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-2xl bg-[#09090B] border-2 border-[#D4AF37] flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.16)] transition-transform duration-300 group-hover:scale-105">
                     <span className="text-2xl sm:text-3xl font-brand font-extrabold gold-gradient-text tracking-wider">
                       LC
                     </span>
                   </div>
                   <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#121218] border border-[#D4AF37] flex items-center justify-center shadow-xs">
-                    <Sparkles className="w-2.5 h-2.5 text-[#E8C96D]" />
+                    <Sparkles className="w-2.5 h-2.5 text-[#D4AF37]" />
                   </div>
                 </div>
 
                 <div className="text-right space-y-0.5">
-                  <div className="text-xs sm:text-sm font-extrabold text-white tracking-wide">متجر LC الرسمي</div>
+                  <div className="text-xs sm:text-sm font-extrabold text-neutral-100 tracking-wide">متجر LC الرسمي</div>
                   <div className="text-[10px] text-neutral-400 leading-snug">الأصالة والجودة والالتزام في كل تفصيلة</div>
                 </div>
               </div>

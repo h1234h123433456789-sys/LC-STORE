@@ -147,7 +147,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
       {/* Outer Strip Frame with Luxury Gold Outline */}
       <div 
         dir="ltr"
-        className="relative w-full rounded-xl bg-[#111116] border border-[#D4AF37]/40 shadow-[0_8px_24px_rgba(0,0,0,0.45)] overflow-hidden cursor-grab active:cursor-grabbing select-none p-1.5 sm:p-2 shrink-0"
+        className="relative w-full rounded-xl bg-[#121218] border border-[#D4AF37]/40 shadow-xs overflow-hidden cursor-grab active:cursor-grabbing select-none p-1.5 sm:p-2 shrink-0"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -178,7 +178,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
               <div
                 key={`h1-${product.id}-${idx}`}
                 onClick={() => handleCardClick(product)}
-                className="shrink-0 w-15 h-15 sm:w-18 sm:h-18 rounded-lg bg-[#17171F] border border-[#D4AF37]/30 hover:border-[#D4AF37] p-1 transition-transform duration-200 transform hover:scale-105 shadow-xs flex items-center justify-center cursor-pointer group"
+                className="shrink-0 w-15 h-15 sm:w-18 sm:h-18 rounded-lg bg-[#09090B] border border-[#D4AF37]/30 hover:border-[#D4AF37] p-1 transition-transform duration-200 transform hover:scale-105 shadow-xs flex items-center justify-center cursor-pointer group"
                 title={product.name}
               >
                 <img
@@ -200,7 +200,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
               <div
                 key={`h2-${product.id}-${idx}`}
                 onClick={() => handleCardClick(product)}
-                className="shrink-0 w-15 h-15 sm:w-18 sm:h-18 rounded-lg bg-[#17171F] border border-[#D4AF37]/30 hover:border-[#D4AF37] p-1 transition-transform duration-200 transform hover:scale-105 shadow-xs flex items-center justify-center cursor-pointer group"
+                className="shrink-0 w-15 h-15 sm:w-18 sm:h-18 rounded-lg bg-[#09090B] border border-[#D4AF37]/30 hover:border-[#D4AF37] p-1 transition-transform duration-200 transform hover:scale-105 shadow-xs flex items-center justify-center cursor-pointer group"
                 title={product.name}
               >
                 <img

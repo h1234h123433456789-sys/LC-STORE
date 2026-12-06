@@ -7,8 +7,8 @@
     -webkit-overflow-scrolling: touch;
   }
   body {
-    background-color: #09090B;
-    color: #F5F3EF;
+    background-color: #FAF8F5;
+    color: #171717;
     font-family: 'Cairo', 'Alexandria', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     user-select: auto;
     -webkit-font-smoothing: antialiased;
@@ -30,22 +30,22 @@ header, nav {
 }
 
 .gold-gradient-text {
-  background: linear-gradient(135deg, #FBF0C4 0%, #E8C96D 35%, #D4AF37 70%, #B38728 100%);
+  background: linear-gradient(135deg, #E8C96D 0%, #C69B2D 35%, #9A7217 70%, #6E5008 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .gold-gradient-bg {
-  background: linear-gradient(135deg, #F3E5AB 0%, #D4AF37 50%, #AA771C 100%);
+  background: linear-gradient(135deg, #F3E5AB 0%, #D4AF37 50%, #D4AF37 100%);
 }
 
 .gold-card-glow {
-  box-shadow: 0 8px 28px -6px rgba(0, 0, 0, 0.7), 0 0 18px -6px rgba(212, 175, 55, 0.16);
+  box-shadow: 0 8px 28px -6px rgba(17, 17, 17, 0.08), 0 0 18px -6px rgba(212, 175, 55, 0.16);
 }
 
 .gold-border-glow {
   border-color: rgba(212, 175, 55, 0.45);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 14px rgba(212, 175, 55, 0.12);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06), 0 0 14px rgba(212, 175, 55, 0.14);
 }
 
 .font-brand {
@@ -60,13 +60,13 @@ header, nav {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0D0D11;
+  background: #F4F1EA;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2D271C;
+  background: rgba(212, 175, 55, 0.45);
   border-radius: 9999px;
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  border: 1px solid rgba(139, 105, 20, 0.25);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -251,8 +251,8 @@ header, nav {
 }
 
 .luxury-glass-panel {
-  background: linear-gradient(145deg, rgba(20, 20, 28, 0.92) 0%, rgba(12, 12, 17, 0.96) 100%);
-  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 0 rgba(212, 175, 55, 0.18);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 248, 245, 0.98) 100%);
+  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.12), inset 0 1px 0 0 rgba(212, 175, 55, 0.25);
 }
 
 

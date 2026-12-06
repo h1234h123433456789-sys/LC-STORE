@@ -297,7 +297,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
             <Layers className="w-4 h-4 text-[#D4AF37]" />
             <span>نظام الأقسام والقوائم غير المحدودة</span>
           </div>
-          <h3 className="text-lg font-bold text-white mt-1">
+          <h3 className="text-lg font-bold text-neutral-100 mt-1">
             إدارة الأقسام والقوائم وتوزيعها بكل حرية
           </h3>
           <p className="text-xs text-neutral-400 mt-1 max-w-xl leading-relaxed">
@@ -316,8 +316,8 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       </div>
 
       {successMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200 font-semibold flex items-center gap-2 shadow-sm animate-fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-300 font-semibold flex items-center gap-2 shadow-sm animate-fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
@@ -326,7 +326,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       <div className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D4AF37]/20 pb-3">
           <div>
-            <div className="flex items-center gap-2 text-white font-bold text-sm">
+            <div className="flex items-center gap-2 text-neutral-100 font-bold text-sm">
               <Tag className="w-4 h-4 text-[#D4AF37]" />
               <span>بنك الأقسام والتصنيفات الشامل (غير محدود)</span>
             </div>
@@ -348,7 +348,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
               placeholder="اكتب أسماء الأقسام مفصولة بفارزة (مثال: ساعات، عطور، حقائب، نظارات، إكسسوارات)..."
               value={bulkCategoryInput}
               onChange={(e) => setBulkCategoryInput(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+              className="w-full px-3.5 py-2.5 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 text-xs outline-none"
             />
           </div>
           <button
@@ -369,7 +369,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
               placeholder="ابحث في الأقسام المضافة..."
               value={categorySearchQuery}
               onChange={(e) => setCategorySearchQuery(e.target.value)}
-              className="w-full pr-8 pl-3 py-1.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+              className="w-full pr-8 pl-3 py-1.5 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
             />
             <Search className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 top-3 pointer-events-none" />
           </div>
@@ -377,7 +377,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
 
         {/* Master Categories Grid / Chips */}
         {allCombinedCategories.length === 0 ? (
-          <div className="p-4 bg-[#181820] rounded-xl text-center text-xs text-neutral-400 border border-[#D4AF37]/20">
+          <div className="p-4 bg-[#09090B] rounded-xl text-center text-xs text-neutral-400 border border-[#D4AF37]/20">
             لم تقم بإضافة أقسام بعد. اكتب أول أقسام لمتجرك في الصندوق أعلاه واضغط على "إضافة الأقسام فوراً".
           </div>
         ) : (
@@ -390,7 +390,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
               return (
                 <div
                   key={cat}
-                  className="group relative flex items-center gap-2 px-3 py-1.5 bg-[#181820] hover:bg-[#1F1D15] border border-[#D4AF37]/30 hover:border-[#D4AF37] rounded-xl text-xs font-semibold text-neutral-200 transition-all shadow-xs"
+                  className="group relative flex items-center gap-2 px-3 py-1.5 bg-[#09090B] hover:bg-[#1C1A13] border border-[#D4AF37]/30 hover:border-[#D4AF37] rounded-xl text-xs font-semibold text-neutral-200 transition-all shadow-xs"
                 >
                   <span className="text-[#E8C96D] font-bold">{cat}</span>
                   <span className="text-[10px] text-neutral-400 font-mono">({prodCount} منتج)</span>
@@ -417,17 +417,17 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeleteCategory(cat)}
-                    className="text-neutral-400 hover:text-red-400 transition-colors p-0.5 cursor-pointer"
+                    className="text-neutral-400 hover:text-red-500 transition-colors p-0.5 cursor-pointer"
                     title={`حذف قسم ${cat}`}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
 
                   {isLinkingThis && (
-                    <div className="absolute top-full right-0 mt-1 z-30 w-52 bg-[#14141B] border border-[#D4AF37] rounded-xl p-2 shadow-2xl space-y-1 animate-fade-in text-right">
+                    <div className="absolute top-full right-0 mt-1 z-30 w-52 bg-[#121218] border border-[#D4AF37] rounded-xl p-2 shadow-xl space-y-1 animate-fade-in text-right">
                       <div className="flex items-center justify-between text-[11px] font-bold text-[#E8C96D] pb-1 border-b border-[#D4AF37]/20">
                         <span>ربط قسم: {cat}</span>
-                        <button onClick={() => setLinkingCatName(null)} className="text-neutral-400 hover:text-white cursor-pointer">
+                        <button onClick={() => setLinkingCatName(null)} className="text-neutral-400 hover:text-neutral-100 cursor-pointer">
                           <X className="w-3 h-3" />
                         </button>
                       </div>
@@ -445,8 +445,8 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                                 onClick={() => handleToggleCategoryInList(list, cat)}
                                 className={`w-full text-right px-2 py-1 rounded text-[11px] font-semibold flex items-center justify-between transition-colors cursor-pointer ${
                                   isLinked
-                                    ? 'bg-[#1F1C12] text-[#E8C96D]'
-                                    : 'hover:bg-[#1E1E28] text-neutral-300'
+                                    ? 'bg-[#1C1A13] text-[#E8C96D]'
+                                    : 'hover:bg-[#09090B] text-neutral-300'
                                 }`}
                               >
                                 <span className="truncate">{list.name}</span>
@@ -469,7 +469,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {isCreating && (
         <div className="bg-[#121218] border-2 border-[#D4AF37]/60 rounded-2xl p-5 sm:p-7 space-y-5 animate-fade-in shadow-md">
           <div className="border-b border-[#D4AF37]/20 pb-3">
-            <h4 className="text-base font-bold text-white flex items-center gap-2">
+            <h4 className="text-base font-bold text-neutral-100 flex items-center gap-2">
               <FolderPlus className="w-4 h-4 text-[#D4AF37]" />
               <span>إنشاء قائمة جديدة وربط الأقسام بها (غير محدود)</span>
             </h4>
@@ -482,7 +482,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-neutral-300 font-semibold mb-1.5">
-                  اسم القائمة (مثال: عطور وساعات، هدايا فاخرة) <span className="text-[#E8C96D]">*</span>
+                  اسم القائمة (مثال: عطور وساعات، هدايا فاخرة) <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
                   type="text"
@@ -490,7 +490,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   placeholder="اكتب اسم القائمة..."
                   value={newListName}
                   onChange={(e) => setNewListName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none"
                 />
               </div>
 
@@ -503,14 +503,14 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   placeholder="مثال: تشكيلة فاخرة مختارة بعناية..."
                   value={newListDesc}
                   onChange={(e) => setNewListDesc(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none"
                 />
               </div>
             </div>
 
-            <div className="bg-[#181820] p-4 rounded-xl border border-[#D4AF37]/30 space-y-3">
+            <div className="bg-[#09090B] p-4 rounded-xl border border-[#D4AF37]/30 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-white font-bold flex items-center gap-1.5">
+                <span className="text-neutral-100 font-bold flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>الأقسام المندرجة تحت هذه القائمة ({selectedCategories.length} محددة):</span>
                 </span>
@@ -531,12 +531,12 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                         onClick={() => toggleCategoryInCreation(cat)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#1F1C12] text-[#E8C96D] border-[#D4AF37] shadow-xs'
-                            : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:text-white hover:border-[#D4AF37]/60'
+                            ? 'bg-[#1C1A13] text-[#E8C96D] border-[#D4AF37] shadow-xs'
+                            : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:text-neutral-100 hover:border-[#D4AF37]/60'
                         }`}
                       >
                         <span className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[10px] ${
-                          isSelected ? 'bg-[#D4AF37] text-black font-bold' : 'border border-neutral-500'
+                          isSelected ? 'bg-[#D4AF37] text-black font-bold' : 'border border-neutral-400'
                         }`}>
                           {isSelected ? '✓' : '+'}
                         </span>
@@ -564,13 +564,13 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                       handleAddBulkToCreation();
                     }
                   }}
-                  className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+                  className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddBulkToCreation}
                   disabled={!newCatInput.trim()}
-                  className="px-4 py-2 bg-[#1F1C12] hover:bg-[#2A2516] text-[#E8C96D] text-xs font-bold rounded-lg border border-[#D4AF37]/50 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1"
+                  className="px-4 py-2 bg-[#1C1A13] hover:bg-[#242430] text-[#E8C96D] text-xs font-bold rounded-lg border border-[#D4AF37]/50 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>إضافة</span>
@@ -582,7 +582,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCreating(false)}
-                className="px-4 py-2.5 rounded-xl text-neutral-400 hover:text-white cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-neutral-400 hover:text-neutral-100 cursor-pointer"
               >
                 إلغاء
               </button>
@@ -601,10 +601,10 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {/* ================= LISTS DISPLAY ================= */}
       {lists.length === 0 ? (
         <div className="py-16 text-center space-y-3 bg-[#121218] rounded-2xl border border-[#D4AF37]/30 shadow-xs">
-          <div className="w-12 h-12 rounded-full bg-[#181820] border border-[#D4AF37]/40 flex items-center justify-center mx-auto text-[#E8C96D]">
+          <div className="w-12 h-12 rounded-full bg-[#1C1A13] border border-[#D4AF37]/40 flex items-center justify-center mx-auto text-[#D4AF37]">
             <Layers className="w-6 h-6" />
           </div>
-          <h4 className="text-base font-bold text-white">لا توجد قوائم مخصصة حالياً</h4>
+          <h4 className="text-base font-bold text-neutral-100">لا توجد قوائم مخصصة حالياً</h4>
           <p className="text-xs text-neutral-400 max-w-sm mx-auto leading-relaxed">
             انقر على زر "إنشاء قائمة جديدة" لإنشاء قائمتك الأولى وربط الأقسام بها لتبدو واجهة المتجر مرتبة واحترافية.
           </p>
@@ -624,7 +624,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                 <div className="flex items-start justify-between gap-3 border-b border-[#D4AF37]/20 pb-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h4 className="text-base font-bold text-white">{list.name}</h4>
+                      <h4 className="text-base font-bold text-neutral-100">{list.name}</h4>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40">
                         {listCats.length} أقسام • {listProducts.length} منتجات
                       </span>
@@ -640,7 +640,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleStartEdit(list)}
-                      className="p-1.5 bg-[#181820] hover:bg-[#22222C] text-neutral-300 hover:text-[#E8C96D] border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
+                      className="p-1.5 bg-[#09090B] hover:bg-[#1C1A13] text-neutral-400 hover:text-[#E8C96D] border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
                       title="تعديل اسم ووصف وأقسام القائمة"
                     >
                       <Edit3 className="w-4 h-4" />
@@ -649,7 +649,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => setListToDelete(list)}
-                      className="p-1.5 bg-[#181820] hover:bg-red-950/60 text-neutral-400 hover:text-red-400 border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
+                      className="p-1.5 bg-[#09090B] hover:bg-red-950/60 text-neutral-400 hover:text-red-600 border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
                       title="حذف هذه القائمة"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -678,7 +678,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   </div>
 
                   {isAddingQuickCat && (
-                    <div className="p-2.5 bg-[#181820] rounded-xl border border-[#D4AF37]/45 flex gap-2 animate-fade-in">
+                    <div className="p-2.5 bg-[#09090B] rounded-xl border border-[#D4AF37]/45 flex gap-2 animate-fade-in">
                       <input
                         type="text"
                         autoFocus
@@ -691,7 +691,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                             handleQuickAddCategory(list);
                           }
                         }}
-                        className="flex-1 px-2.5 py-1.5 bg-[#121218] border border-[#D4AF37]/30 rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+                        className="flex-1 px-2.5 py-1.5 bg-[#121218] border border-[#D4AF37]/30 rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
                       />
                       <button
                         type="button"
@@ -705,7 +705,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   )}
 
                   {listCats.length === 0 ? (
-                    <div className="p-3 bg-[#181820] rounded-xl text-center text-neutral-400 text-xs border border-[#D4AF37]/20">
+                    <div className="p-3 bg-[#09090B] rounded-xl text-center text-neutral-400 text-xs border border-[#D4AF37]/20">
                       لم يتم ربط أي أقسام بهذه القائمة بعد. انقر على "إضافة أقسام" لربط أول قسم.
                     </div>
                   ) : (
@@ -715,14 +715,14 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                         return (
                           <div
                             key={cat}
-                            className="group flex items-center gap-1.5 px-2.5 py-1 bg-[#181820] border border-[#D4AF37]/35 rounded-lg text-xs font-bold text-[#E8C96D]"
+                            className="group flex items-center gap-1.5 px-2.5 py-1 bg-[#1C1A13] border border-[#D4AF37]/35 rounded-lg text-xs font-bold text-[#E8C96D]"
                           >
                             <span>{cat}</span>
                             <span className="text-[10px] text-neutral-400 font-mono">({count})</span>
                             <button
                               type="button"
                               onClick={() => handleRemoveCategoryFromList(list, cat)}
-                              className="text-neutral-400 hover:text-red-400 transition-colors p-0.5 cursor-pointer"
+                              className="text-neutral-400 hover:text-red-500 transition-colors p-0.5 cursor-pointer"
                               title={`إزالة قسم ${cat} من هذه القائمة`}
                             >
                               <X className="w-3 h-3" />
@@ -743,7 +743,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                       {listProducts.slice(0, 8).map((p) => (
                         <div
                           key={p.id}
-                          className="relative w-11 h-11 rounded-lg overflow-hidden border border-[#D4AF37]/30 bg-[#181820] shrink-0 p-0.5"
+                          className="relative w-11 h-11 rounded-lg overflow-hidden border border-[#D4AF37]/30 bg-[#09090B] shrink-0 p-0.5"
                           title={`${p.name} - قسم: ${p.categoryLabel}`}
                         >
                           <img
@@ -764,13 +764,13 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
 
                 <div className="pt-2 border-t border-[#D4AF37]/20 flex items-center justify-between text-[11px] text-neutral-400">
                   <span className="flex items-center gap-1 text-emerald-300 font-semibold">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                     <span>تظهر في متجر الزبائن مباشرة</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => handleStartEdit(list)}
-                    className="px-3 py-1 bg-[#181820] hover:bg-[#22222C] text-[#E8C96D] rounded-lg border border-[#D4AF37]/35 font-bold transition-colors cursor-pointer"
+                    className="px-3 py-1 bg-[#1C1A13] hover:bg-[#242430] text-[#E8C96D] rounded-lg border border-[#D4AF37]/35 font-bold transition-colors cursor-pointer"
                   >
                     تعديل الأقسام ({listCats.length})
                   </button>
@@ -784,7 +784,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {/* ================= EDIT LIST MODAL ================= */}
       {editingList && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setEditingList(null)}
         >
           <div 
@@ -792,8 +792,8 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center border-b border-[#D4AF37]/20 pb-3 sticky top-0 bg-[#121218] z-10">
-              <h4 className="text-base font-bold text-white">تعديل اسم وأقسام القائمة</h4>
-              <button onClick={() => setEditingList(null)} className="text-neutral-400 hover:text-white cursor-pointer">
+              <h4 className="text-base font-bold text-neutral-100">تعديل اسم وأقسام القائمة</h4>
+              <button onClick={() => setEditingList(null)} className="text-neutral-400 hover:text-neutral-100 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -806,7 +806,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none"
                 />
               </div>
 
@@ -816,12 +816,12 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   rows={2}
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none resize-none"
+                  className="w-full px-3.5 py-2 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none resize-none"
                 />
               </div>
 
-              <div className="bg-[#181820] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-2.5">
-                <label className="block text-white font-bold">
+              <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-2.5">
+                <label className="block text-neutral-100 font-bold">
                   الأقسام التابعة لهذه القائمة ({editCategories.length} محددة):
                 </label>
 
@@ -837,7 +837,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                           className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                             isIncluded
                               ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold'
-                              : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:text-white'
+                              : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:text-neutral-100'
                           }`}
                         >
                           <span>{isIncluded ? '✓' : '+'}</span>
@@ -860,7 +860,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                         handleAddBulkToEdit();
                       }
                     }}
-                    className="flex-1 px-3 py-1.5 bg-[#121218] border border-[#D4AF37]/30 rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+                    className="flex-1 px-3 py-1.5 bg-[#121218] border border-[#D4AF37]/30 rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
                   />
                   <button
                     type="button"
@@ -877,7 +877,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingList(null)}
-                  className="px-4 py-2 text-neutral-400 hover:text-white cursor-pointer"
+                  className="px-4 py-2 text-neutral-400 hover:text-neutral-100 cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -897,20 +897,20 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {/* ================= DELETE LIST CONFIRMATION MODAL ================= */}
       {listToDelete && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setListToDelete(null)}
         >
           <div 
-            className="w-full max-w-sm bg-[#121218] text-neutral-100 border border-red-500/50 rounded-2xl p-6 space-y-4 text-right shadow-2xl"
+            className="w-full max-w-sm bg-[#121218] text-neutral-100 border border-red-300 rounded-2xl p-6 space-y-4 text-right shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-xl bg-red-950/60 border border-red-500/40 flex items-center justify-center text-red-400 mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-red-950/60 border border-red-500/40 flex items-center justify-center text-red-500 mx-auto">
               <Trash2 className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-1">
-              <h4 className="text-base font-bold text-white">تأكيد حذف القائمة</h4>
-              <p className="text-xs text-neutral-300">
+              <h4 className="text-base font-bold text-neutral-100">تأكيد حذف القائمة</h4>
+              <p className="text-xs text-neutral-400">
                 هل أنت متأكد من حذف قائمة <strong className="text-[#E8C96D]">"{listToDelete.name}"</strong>؟
               </p>
               <p className="text-[11px] text-neutral-400">
@@ -922,7 +922,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
               <button
                 type="button"
                 onClick={() => setListToDelete(null)}
-                className="py-2.5 px-4 text-xs font-semibold text-neutral-200 bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/25 rounded-xl transition-colors cursor-pointer"
+                className="py-2.5 px-4 text-xs font-semibold text-neutral-300 bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/25 rounded-xl transition-colors cursor-pointer"
               >
                 تراجع وإلغاء
               </button>

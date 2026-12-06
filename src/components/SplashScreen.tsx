@@ -63,7 +63,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       {/* Centerpiece Luxury Emblem - Exactly aligned with Android System Splash icon */}
       <div className="relative flex flex-col items-center justify-center z-10 px-4">
         {/* Soft Golden Ambient Halo */}
-        <div className="absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.22)_0%,rgba(212,175,55,0.04)_62%,transparent_100%)] pointer-events-none animate-pulse-glow" />
+        <div className="absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.18)_0%,rgba(212,175,55,0.03)_62%,transparent_100%)] pointer-events-none animate-pulse-glow" />
 
         {/* Squircle Brand Card with 24K Gold Detailing */}
         <div className="relative">
@@ -76,7 +76,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
         {/* Official Brand Typography */}
         <div className="mt-4 flex flex-col items-center text-center select-none z-10">
-          <span className="text-sm sm:text-base font-bold text-[#E8C96D] tracking-wide">
+          <span className="text-sm sm:text-base font-bold text-[#7A5912] tracking-wide">
             متجر LC الرسمي
           </span>
           <span className="text-[10px] sm:text-[11px] font-brand font-semibold text-neutral-400 tracking-[0.28em] mt-0.5 uppercase">
@@ -87,7 +87,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         {/* 24K Gold Molten Progress Bar */}
         <div className="mt-4 w-36 sm:w-40 h-[2.5px] bg-[#D4AF37]/20 rounded-full overflow-hidden relative z-10">
           <div
-            className="absolute top-0 bottom-0 right-0 bg-gradient-to-l from-[#F3E5AB] via-[#D4AF37] to-[#AA771C] rounded-full"
+            className="absolute top-0 bottom-0 right-0 bg-gradient-to-l from-[#F3E5AB] via-[#D4AF37] to-[#D4AF37] rounded-full"
             style={{
               animation: `splashProgress ${minDuration}ms cubic-bezier(0.22, 1, 0.36, 1) forwards`,
             }}
@@ -95,7 +95,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </div>
 
         {/* Instant Skip Hint */}
-        <p className="mt-3.5 text-[11px] text-neutral-500 font-medium tracking-wide z-10">
+        <p className="mt-3.5 text-[11px] text-neutral-400 font-medium tracking-wide z-10">
           انقر في أي مكان للدخول الفوري
         </p>
       </div>

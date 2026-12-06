@@ -78,12 +78,12 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
   return (
     <div 
       dir="rtl"
-      className="fixed inset-0 z-[9999] min-h-screen w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-y-auto selection:bg-[#D4AF37]/30 selection:text-[#F3E5AB] animate-mac-page"
+      className="fixed inset-0 z-[9999] min-h-screen w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-y-auto selection:bg-[#D4AF37]/25 selection:text-[#7A5912] animate-mac-page"
     >
       {/* 1. Luxury Sticky Top Header */}
-      <header className="sticky top-0 z-20 bg-[#0D0D12]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-6 py-3.5 flex items-center justify-between shadow-lg">
+      <header className="sticky top-0 z-20 bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-6 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-neutral-100">
-          <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
+          <div className="w-2.5 h-2.5 rounded-full bg-red-950/600 animate-ping" />
           <span>تنبيه: انقطاع الاتصال بالإنترنت</span>
         </div>
 
@@ -96,7 +96,7 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
       <main className="flex-1 w-full max-w-xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col justify-start space-y-6">
         
         {/* Disconnected Hero Card */}
-        <div className="relative w-full rounded-3xl bg-[#121218] border border-[#D4AF37]/40 shadow-[0_20px_50px_rgba(0,0,0,0.65)] p-6 sm:p-8 text-center space-y-6 overflow-hidden">
+        <div className="relative w-full rounded-3xl bg-[#121218] border border-[#D4AF37]/40 shadow-[0_20px_50px_rgba(0,0,0,0.08)] p-6 sm:p-8 text-center space-y-6 overflow-hidden">
           
           {/* Top Gold Corner Lines */}
           <div className="absolute top-3 right-3 w-4 h-4 border-t-2 border-r-2 border-[#D4AF37]/60" />
@@ -106,33 +106,33 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
 
           {/* Big Disconnected Icon & LC Badge */}
           <div className="space-y-4 pt-1">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#191922] border border-[#D4AF37]/40 text-[#E8C96D] text-xs font-bold">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1A13] border border-[#D4AF37]/40 text-[#E8C96D] text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>متجر LC الرسمي المعتمد</span>
             </div>
 
             <div className="relative inline-block mx-auto">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-red-950/50 border-2 border-red-500/60 flex items-center justify-center shadow-sm mx-auto">
-                <WifiOff className="w-12 h-12 sm:w-14 sm:h-14 text-red-400 animate-pulse" />
+              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-red-950/60 border-2 border-red-300 flex items-center justify-center shadow-sm mx-auto">
+                <WifiOff className="w-12 h-12 sm:w-14 sm:h-14 text-red-500 animate-pulse" />
               </div>
-              <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-[#14141B] border-2 border-red-500 flex items-center justify-center shadow-sm">
-                <ShieldAlert className="w-4 h-4 text-red-400" />
+              <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-[#121218] border-2 border-red-400 flex items-center justify-center shadow-sm">
+                <ShieldAlert className="w-4 h-4 text-red-500" />
               </div>
             </div>
           </div>
 
           {/* Bold Notice Message */}
           <div className="space-y-2.5">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-100 tracking-tight">
               الإنترنت مقطوع لديك
             </h1>
-            <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed max-w-md mx-auto">
               عذراً، لا يمكنك تصفح المتجر أو استعراض المنتجات والأسعار لأنك غير متصل بالإنترنت حالياً. يرجى الاتصال بالشبكة للمتابعة.
             </p>
           </div>
 
           {/* Practical Reconnection Tips */}
-          <div className="bg-[#181820] p-4 rounded-2xl border border-[#D4AF37]/25 text-right space-y-2.5 text-xs text-neutral-300">
+          <div className="bg-[#09090B] p-4 rounded-2xl border border-[#D4AF37]/25 text-right space-y-2.5 text-xs text-neutral-300">
             <div className="font-bold text-[#E8C96D] flex items-center gap-2">
               <WifiHigh className="w-4 h-4 text-[#D4AF37]" />
               <span>خطوات استعادة الاتصال والتصفح:</span>
@@ -149,8 +149,8 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
 
           {/* Error Message if Check Failed */}
           {checkError && (
-            <div className="p-3.5 rounded-2xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs flex items-center gap-2 text-right animate-ios-slide-up">
-              <AlertCircle className="w-5 h-5 shrink-0 text-red-400" />
+            <div className="p-3.5 rounded-2xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs flex items-center gap-2 text-right animate-ios-slide-up">
+              <AlertCircle className="w-5 h-5 shrink-0 text-red-500" />
               <span>{checkError}</span>
             </div>
           )}
@@ -161,7 +161,7 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
               type="button"
               onClick={handleManualRetry}
               disabled={isChecking}
-              className="w-full py-4 px-6 rounded-2xl gold-gradient-bg text-black font-extrabold text-sm sm:text-base hover:brightness-110 active:scale-95 transition-all shadow-[0_6px_25px_rgba(212,175,55,0.35)] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+              className="w-full py-4 px-6 rounded-2xl gold-gradient-bg text-black font-extrabold text-sm sm:text-base hover:brightness-110 active:scale-95 transition-all shadow-[0_6px_25px_rgba(212,175,55,0.3)] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
             >
               <RefreshCw className={`w-5 h-5 ${isChecking ? 'animate-spin' : ''}`} />
               <span>{isChecking ? 'جاري فحص الاتصال وتحديث المتجر...' : 'إعادة المحاولة والاتصال الآن'}</span>
@@ -177,7 +177,7 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
       </main>
 
       {/* 3. Luxury Bottom Footer Bar */}
-      <footer className="w-full bg-[#0C0C10] border-t border-[#D4AF37]/25 py-4 px-6 text-center text-[11px] text-neutral-400">
+      <footer className="w-full bg-[#121218] border-t border-[#D4AF37]/25 py-4 px-6 text-center text-[11px] text-neutral-400">
         جميع الحقوق محفوظة © {new Date().getFullYear()} لمتجر <span className="text-[#E8C96D] font-bold">LC Store</span>
       </footer>
 

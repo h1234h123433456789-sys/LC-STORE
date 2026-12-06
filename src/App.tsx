@@ -1944,7 +1944,7 @@ export default function App() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="relative min-h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col font-sans selection:bg-[#D4AF37]/30 selection:text-[#F3E5AB] overflow-x-hidden"
+          className="relative min-h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col font-sans selection:bg-[#D4AF37]/25 selection:text-[#7A5912] overflow-x-hidden"
         >
           {/* High-End Brand Luxury Splash Screen Animation */}
           {!hasPlayedIntro && <SplashScreen onFinish={handleSplashFinish} />}
@@ -1957,13 +1957,13 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -14, scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-            className="fixed top-16 left-1/2 -translate-x-1/2 z-[110] px-4 py-2.5 rounded-2xl bg-[#14141A]/95 backdrop-blur-md border-2 border-[#D4AF37] text-neutral-100 text-xs font-extrabold shadow-[0_12px_36px_rgba(0,0,0,0.7)] flex items-center gap-2.5 max-w-[92vw]"
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-[110] px-4 py-2.5 rounded-2xl bg-[#0A0A0E]/95 backdrop-blur-md border-2 border-[#D4AF37] text-neutral-100 text-xs font-extrabold shadow-[0_12px_36px_rgba(0,0,0,0.12)] flex items-center gap-2.5 max-w-[92vw]"
           >
             <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span>{toastMessage}</span>
             <button 
               onClick={() => setToastMessage(null)}
-              className="text-neutral-400 hover:text-white p-0.5 cursor-pointer"
+              className="text-neutral-400 hover:text-neutral-200 p-0.5 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -2049,7 +2049,7 @@ export default function App() {
                 className={`relative px-3 py-1.5 text-[11px] font-extrabold rounded-lg whitespace-nowrap cursor-pointer select-none active:scale-95 transition-all duration-150 ${
                   activeListId === 'all'
                     ? 'gold-gradient-bg text-black shadow-xs font-black'
-                    : 'bg-[#181820] text-neutral-300 hover:text-white border border-[#D4AF37]/30 hover:border-[#D4AF37]'
+                    : 'bg-[#09090B] text-neutral-300 hover:text-neutral-950 border border-[#D4AF37]/30 hover:border-[#D4AF37]'
                 }`}
               >
                 <span>كافة المعروضات</span>
@@ -2075,12 +2075,12 @@ export default function App() {
                     className={`relative px-3 py-1.5 text-[11px] font-extrabold rounded-lg whitespace-nowrap flex items-center gap-1.5 cursor-pointer select-none active:scale-95 transition-all duration-150 ${
                       isSelected
                         ? 'gold-gradient-bg text-black shadow-xs font-black'
-                        : 'bg-[#181820] text-neutral-300 hover:text-white border border-[#D4AF37]/30 hover:border-[#D4AF37]'
+                        : 'bg-[#09090B] text-neutral-300 hover:text-neutral-950 border border-[#D4AF37]/30 hover:border-[#D4AF37]'
                     }`}
                   >
                     <span>{list.name}</span>
                     <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-mono ${
-                      isSelected ? 'bg-black/15 text-black font-extrabold' : 'bg-[#22222C] text-[#E8C96D] font-bold'
+                      isSelected ? 'bg-black/15 text-black font-extrabold' : 'bg-[#1C1A13] text-[#E8C96D] font-bold border border-[#D4AF37]/25'
                     }`}>
                       {count}
                     </span>
@@ -2099,10 +2099,10 @@ export default function App() {
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="p-2.5 rounded-xl bg-[#181820] border border-[#D4AF37]/40 flex items-center justify-between text-[11px] shadow-xs overflow-hidden"
+                    className="p-2.5 rounded-xl bg-[#1C1A13] border border-[#D4AF37]/40 flex items-center justify-between text-[11px] shadow-xs overflow-hidden"
                   >
                     <div>
-                      <h3 className="font-extrabold text-white flex items-center gap-1.5">
+                      <h3 className="font-extrabold text-neutral-100 flex items-center gap-1.5">
                         <Sparkles className="w-3 h-3 text-[#D4AF37]" />
                         <span>قائمة: {activeList.name}</span>
                       </h3>
@@ -2116,7 +2116,7 @@ export default function App() {
                         setActiveListId('all');
                         setActiveCategory('all');
                       }}
-                      className="p-1 rounded-lg text-neutral-400 hover:text-white hover:bg-[#23232E] cursor-pointer"
+                      className="p-1 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-[#121218] cursor-pointer"
                       title="الرجوع لكافة المعروضات"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -2147,7 +2147,7 @@ export default function App() {
                       {activeListId !== 'all' ? 'الأقسام التابعة لهذه القائمة:' : 'تصفح حسب القسم:'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 p-1 bg-[#181820] rounded-xl border border-[#D4AF37]/25 overflow-x-auto scrollbar-thin">
+                  <div className="flex items-center gap-1 p-1 bg-[#09090B] rounded-xl border border-[#D4AF37]/25 overflow-x-auto scrollbar-thin">
                     {dynamicCategories.map((cat) => {
                       const isActive = activeCategory === cat.id;
                       return (
@@ -2158,7 +2158,7 @@ export default function App() {
                           className={`relative px-3 py-1.5 text-[11px] font-bold rounded-lg whitespace-nowrap cursor-pointer select-none active:scale-95 transition-all duration-150 ${
                             isActive
                               ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-xs font-extrabold'
-                              : 'bg-transparent text-neutral-300 hover:text-white border border-transparent hover:bg-[#23232E]'
+                              : 'bg-transparent text-neutral-300 hover:text-neutral-950 border border-transparent hover:bg-[#121218]'
                           }`}
                         >
                           <span>{cat.label}</span>
@@ -2182,13 +2182,13 @@ export default function App() {
                     placeholder="ابحث عن اسم أو مواصفات منتج..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pr-8 pl-7 py-1.5 sm:py-2 text-xs bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-right"
+                    className="w-full pr-8 pl-7 py-1.5 sm:py-2 text-xs bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none transition-colors text-right"
                   />
                   <Search className="w-3.5 h-3.5 text-[#D4AF37] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   {searchQuery && (
                     <button
                       onClick={() => setSearchQuery('')}
-                      className="absolute left-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white p-0.5 cursor-pointer"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-200 p-0.5 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -2198,11 +2198,11 @@ export default function App() {
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
-                  className="px-3 py-1.5 sm:py-2 text-xs font-semibold bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none cursor-pointer transition-colors"
+                  className="px-3 py-1.5 sm:py-2 text-xs font-semibold bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none cursor-pointer transition-colors"
                 >
-                  <option value="featured">الترتيب الافتراضي</option>
-                  <option value="price-asc">السعر: من الأقل للأعلى</option>
-                  <option value="price-desc">السعر: من الأعلى للأقل</option>
+                  <option value="featured" className="bg-[#121218] text-neutral-100">الترتيب الافتراضي</option>
+                  <option value="price-asc" className="bg-[#121218] text-neutral-100">السعر: من الأقل للأعلى</option>
+                  <option value="price-desc" className="bg-[#121218] text-neutral-100">السعر: من الأعلى للأقل</option>
                 </select>
               </div>
 
@@ -2218,14 +2218,14 @@ export default function App() {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.22 }}
             style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
-            className="relative z-10 py-12 px-5 text-center space-y-3 bg-[#121218] rounded-2xl border border-[#D4AF37]/35 shadow-md"
+            className="relative z-10 py-12 px-5 text-center space-y-3 bg-[#121218] rounded-2xl border border-[#D4AF37]/35 shadow-sm"
           >
-            <div className="w-13 h-13 rounded-2xl bg-[#191922] border border-[#D4AF37]/45 flex items-center justify-center mx-auto text-[#E8C96D] animate-luxury-float">
+            <div className="w-13 h-13 rounded-2xl bg-[#1C1A13] border border-[#D4AF37]/45 flex items-center justify-center mx-auto text-[#E8C96D] animate-luxury-float">
               <Package className="w-6 h-6" />
             </div>
             
             <div className="max-w-md mx-auto space-y-1.5">
-              <h3 className="text-base font-bold text-white">
+              <h3 className="text-base font-bold text-neutral-100">
                 {isLoadingCatalog && products.length === 0
                   ? 'جاري تحميل معروضات المتجر...'
                   : products.length === 0 && isQuotaExceededInSession()
@@ -2261,11 +2261,11 @@ export default function App() {
             )}
 
             <div className="pt-1 flex flex-wrap justify-center gap-2 text-[11px] text-neutral-300">
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#191922] border border-[#D4AF37]/30">
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#D4AF37]/30">
                 <Clock className="w-3 h-3 text-[#D4AF37]" />
                 <span>إطلاق دفعات جديدة قريباً</span>
               </span>
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#191922] border border-[#D4AF37]/30">
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#D4AF37]/30">
                 <ShieldCheck className="w-3 h-3 text-[#D4AF37]" />
                 <span>توصيل ودفع كاش عند الاستلام</span>
               </span>

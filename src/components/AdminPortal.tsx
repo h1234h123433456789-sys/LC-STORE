@@ -1348,9 +1348,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // If not logged in, render the login screen with Name + PIN & persistent session
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#09090B] text-neutral-100 flex flex-col items-center justify-center p-4 selection:bg-[#D4AF37]/30 selection:text-white">
-        <div className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.75)] p-6 sm:p-8 text-center space-y-6">
-          <div className="w-16 h-16 rounded-2xl bg-[#181820] border-2 border-[#D4AF37] flex items-center justify-center mx-auto text-[#E8C96D] shadow-[0_0_30px_rgba(212,175,55,0.22)]">
+      <div className="min-h-screen bg-[#09090B] text-neutral-100 flex flex-col items-center justify-center p-4 selection:bg-[#D4AF37]/25 selection:text-neutral-100">
+        <div className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-3xl shadow-xl p-6 sm:p-8 text-center space-y-6">
+          <div className="w-16 h-16 rounded-2xl bg-[#1C1A13] border-2 border-[#D4AF37] flex items-center justify-center mx-auto text-[#D4AF37] shadow-[0_6px_25px_rgba(212,175,55,0.2)]">
             <Lock className="w-8 h-8" />
           </div>
 
@@ -1366,15 +1366,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
 
           {lockoutStatus.isLocked ? (
-            <div className="p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200 text-right space-y-2">
-              <div className="flex items-center gap-2 font-bold text-red-300">
-                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+            <div className="p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-300 text-right space-y-2">
+              <div className="flex items-center gap-2 font-bold text-red-800">
+                <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
                 <span>تم إغلاق لوحة التحكم أمنياً!</span>
               </div>
-              <p className="text-[11px] text-red-200/90">
+              <p className="text-[11px] text-red-300">
                 تم رصد عدة محاولات خاطئة متتالية. لحماية المتجر وقاعدة البيانات، تم حظر الدخول مؤقتاً.
               </p>
-              <div className="bg-[#181820] p-2 rounded-lg text-center font-mono font-bold text-[#E8C96D] border border-red-500/40">
+              <div className="bg-[#121218] p-2 rounded-lg text-center font-mono font-bold text-[#E8C96D] border border-red-500/40">
                 الوقت المتبقي لفتح القفل: {lockoutStatus.remainingMinutes} دقيقة ({lockoutStatus.remainingSeconds} ثانية)
               </div>
             </div>
@@ -1389,7 +1389,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <form onSubmit={handleLoginSubmit} className="space-y-4 text-right">
             {/* Staff Name Input */}
             <div>
-              <label className="block text-xs font-semibold text-neutral-200 mb-1.5">
+              <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
                 اسم المدير أو الموظف المسجل <span className="text-[#D4AF37]">*</span>
               </label>
               <div className="relative">
@@ -1402,7 +1402,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="مثال: المدير العام أو اسمك"
                   value={adminNameInput}
                   onChange={(e) => setAdminNameInput(e.target.value)}
-                  className="w-full pr-10 pl-3.5 py-3 bg-[#181820] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-500 text-xs outline-none transition-colors"
+                  className="w-full pr-10 pl-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 text-xs outline-none transition-colors"
                 />
               </div>
             </div>
@@ -1413,7 +1413,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <span className="text-[10px] text-neutral-400 font-mono">
                   المحاولات المتبقية: <strong className="text-[#E8C96D]">{lockoutStatus.attemptsLeft}</strong>
                 </span>
-                <label className="font-semibold text-neutral-200">
+                <label className="font-semibold text-neutral-300">
                   الرمز السري الخاص بك <span className="text-[#D4AF37]">*</span>
                 </label>
               </div>
@@ -1426,7 +1426,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="••••••••"
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
-                  className="w-full pr-10 pl-10 py-3 bg-[#181820] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-500 text-xs outline-none font-mono transition-colors text-right"
+                  className="w-full pr-10 pl-10 py-3 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 text-xs outline-none font-mono transition-colors text-right"
                 />
                 <button
                   type="button"
@@ -1438,8 +1438,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#181820] border border-[#D4AF37]/30 text-[11px] text-neutral-300 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="p-2.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 text-[11px] text-neutral-400 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>يتم حفظ الجلسة على هذا الجهاز تلقائياً ولن يُطلب منك الرمز مجدداً إلا عند تسجيل الخروج.</span>
             </div>
 
@@ -1471,7 +1471,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     <div className="min-h-screen bg-[#09090B] text-neutral-100 flex flex-col font-sans">
       
       {/* Top Admin Header */}
-      <header className="sticky top-0 z-40 bg-[#0A0A0E]/95 border-b border-[#D4AF37]/35 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-[0_4px_20px_rgba(0,0,0,0.65)]">
+      <header className="sticky top-0 z-40 bg-[#0A0A0E]/95 border-b border-[#D4AF37]/35 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2.5">
             <span className="text-2xl font-brand font-extrabold gold-gradient-text">LC</span>
@@ -1488,7 +1488,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             type="button"
             onClick={handleManualRefresh}
             disabled={isManualRefreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#E8C96D] rounded-lg text-xs font-semibold shadow-sm transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#E8C96D] rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50"
             title="تحديث البيانات والطلبات"
           >
             <RotateCcw className={`w-3.5 h-3.5 text-[#D4AF37] ${isManualRefreshing ? 'animate-spin' : ''}`} />
@@ -1500,7 +1500,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <button
             type="button"
             onClick={() => setIsNotificationModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E8C96D] bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-lg transition-all cursor-pointer active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E8C96D] bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-lg transition-all cursor-pointer active:scale-95"
             title="إعدادات وتنبيهات إشعارات الطلبات"
           >
             <Bell className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -1510,7 +1510,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <button
             type="button"
             onClick={onExitAdmin}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E8C96D] bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-lg transition-all cursor-pointer active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E8C96D] bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-lg transition-all cursor-pointer active:scale-95"
             title="معاينة المتجر كما يراه الزبون"
           >
             <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -1520,7 +1520,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <button
             type="button"
             onClick={handleLogoutAdmin}
-            className="px-3 py-1.5 text-xs text-neutral-400 hover:text-red-400 font-semibold transition-colors cursor-pointer active:scale-95"
+            className="px-3 py-1.5 text-xs text-neutral-400 hover:text-red-600 font-semibold transition-colors cursor-pointer active:scale-95"
           >
             قفل اللوحة
           </button>
@@ -1532,27 +1532,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         
         {/* KPI Stats Bar */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-md">
+          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[11px] text-neutral-400 font-semibold block mb-1">طلبات بانتظار موافقتك</span>
-              <span className="text-2xl font-bold text-amber-400 font-mono">{pendingOrders.length}</span>
+              <span className="text-2xl font-bold text-amber-600 font-mono">{pendingOrders.length}</span>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-amber-400">
+            <div className="w-10 h-10 rounded-lg bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-amber-600">
               <Clock className="w-5 h-5" />
             </div>
           </div>
 
-          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-md">
+          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[11px] text-neutral-400 font-semibold block mb-1">طلبات تمت الموافقة عليها</span>
-              <span className="text-2xl font-bold text-emerald-400 font-mono">{approvedOrders.length}</span>
+              <span className="text-2xl font-bold text-emerald-600 font-mono">{approvedOrders.length}</span>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+            <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-600">
               <CheckCircle2 className="w-5 h-5" />
             </div>
           </div>
 
-          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-md">
+          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[11px] text-neutral-400 font-semibold block mb-1">كاش مطلوب استلامه من الزبائن</span>
               <span className="text-base sm:text-lg font-bold text-[#E8C96D] font-mono tabular-nums">
@@ -1564,12 +1564,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
           </div>
 
-          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-md">
+          <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[11px] text-neutral-400 font-semibold block mb-1">المنتجات المعروضة بالمتجر</span>
               <span className="text-2xl font-bold text-neutral-100 font-mono">{products.length}</span>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-[#181820] border border-[#D4AF37]/40 flex items-center justify-center text-[#E8C96D]">
+            <div className="w-10 h-10 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
               <Package className="w-5 h-5" />
             </div>
           </div>
@@ -1577,20 +1577,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
         {/* Tab Switcher Bar - Fully Scrollable and accessible on ALL screens */}
         <div className="border-b border-[#D4AF37]/25 pb-3">
-          <div className="flex items-center gap-2 p-1.5 bg-[#121218] rounded-xl border border-[#D4AF37]/35 overflow-x-auto scrollbar-thin shadow-md">
+          <div className="flex items-center gap-2 p-1.5 bg-[#121218] rounded-xl border border-[#D4AF37]/35 overflow-x-auto scrollbar-thin shadow-sm">
             <button
               type="button"
               onClick={() => setActiveTab('orders')}
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'orders'
                   ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                  : 'text-neutral-300 hover:text-[#F3E5AB] hover:bg-[#181820]'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
               }`}
             >
               <ShoppingBag className={`w-3.5 h-3.5 ${activeTab === 'orders' ? 'text-black' : 'text-[#D4AF37]'}`} />
               <span>إدارة طلبات الزبائن</span>
               {pendingOrders.length > 0 && (
-                <span className="px-1.5 py-0.2 bg-amber-500 text-black text-[10px] font-bold rounded-full">
+                <span className="px-1.5 py-0.2 bg-amber-950/600 text-black text-[10px] font-bold rounded-full">
                   {pendingOrders.length}
                 </span>
               )}
@@ -1603,10 +1603,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'delivered'
                   ? 'bg-emerald-600 text-white border border-emerald-500 shadow-sm'
-                  : 'text-neutral-300 hover:text-emerald-300 hover:bg-emerald-950/50'
+                  : 'text-neutral-400 hover:text-emerald-300 hover:bg-emerald-950/60'
               }`}
             >
-              <CheckCircle2 className={`w-3.5 h-3.5 ${activeTab === 'delivered' ? 'text-white' : 'text-emerald-400'}`} />
+              <CheckCircle2 className={`w-3.5 h-3.5 ${activeTab === 'delivered' ? 'text-white' : 'text-emerald-600'}`} />
               <span>الطلبات المستلمة والأرباح</span>
               <span className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded-full ${
                 activeTab === 'delivered'
@@ -1623,7 +1623,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'products'
                   ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                  : 'text-neutral-300 hover:text-[#F3E5AB] hover:bg-[#181820]'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
               }`}
             >
               <Package className={`w-3.5 h-3.5 ${activeTab === 'products' ? 'text-black' : 'text-[#D4AF37]'}`} />
@@ -1636,7 +1636,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'add'
                   ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                  : 'text-neutral-300 hover:text-[#F3E5AB] hover:bg-[#181820]'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
               }`}
             >
               <Plus className={`w-3.5 h-3.5 ${activeTab === 'add' ? 'text-black' : 'text-[#D4AF37]'}`} />
@@ -1649,7 +1649,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'lists'
                   ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                  : 'text-neutral-300 hover:text-[#F3E5AB] hover:bg-[#181820]'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
               }`}
             >
               <Layers className={`w-3.5 h-3.5 ${activeTab === 'lists' ? 'text-black' : 'text-[#D4AF37]'}`} />
@@ -1662,7 +1662,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'accounts'
                   ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                  : 'text-neutral-300 hover:text-[#F3E5AB] hover:bg-[#181820]'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
               }`}
             >
               <Users className={`w-3.5 h-3.5 ${activeTab === 'accounts' ? 'text-black' : 'text-[#D4AF37]'}`} />
@@ -1680,7 +1680,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                 activeTab === 'staff'
                   ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                  : 'text-neutral-300 hover:text-[#F3E5AB] hover:bg-[#181820]'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
               }`}
             >
               <Users className={`w-3.5 h-3.5 ${activeTab === 'staff' ? 'text-black' : 'text-[#D4AF37]'}`} />
@@ -1692,7 +1692,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {/* Global Toast Notification */}
         {toastMessage && (
           <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl bg-[#121218] border-2 border-[#D4AF37] text-neutral-100 shadow-2xl flex items-center gap-2 text-xs font-bold animate-bounce">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <span>{toastMessage}</span>
           </div>
         )}
@@ -1702,7 +1702,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <div key="tab-orders" className="space-y-4 animate-mac-tab">
 
             {/* Free Shipping Threshold Control Panel (By Order Price in IQD) */}
-            <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-4 sm:p-5 space-y-4 shadow-md">
+            <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#D4AF37]/20">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 rounded-xl bg-[#1C1A13] border border-[#D4AF37]/40 text-[#D4AF37]">
@@ -1716,7 +1716,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           مفعل حالياً 🟢 ({formatPrice(freeShippingConfig?.minOrderAmountIQD || 50000, 'IQD')})
                         </span>
                       ) : (
-                        <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#181820] text-neutral-400 border border-[#D4AF37]/25 font-bold">
+                        <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#09090B] text-neutral-400 border border-[#D4AF37]/25 font-bold">
                           متوقف 🔴
                         </span>
                       )}
@@ -1745,8 +1745,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   }}
                   className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 active:scale-95 ${
                     freeShippingConfig?.enabled
-                      ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/50 hover:bg-emerald-900/60'
-                      : 'bg-[#181820] text-[#E8C96D] border-[#D4AF37]/40 hover:border-[#D4AF37]'
+                      ? 'bg-emerald-950/60 text-emerald-300 border-emerald-300 hover:bg-emerald-100'
+                      : 'bg-[#1C1A13] text-[#E8C96D] border-[#D4AF37]/40 hover:border-[#D4AF37]'
                   }`}
                 >
                   {freeShippingConfig?.enabled ? 'إيقاف العرض المؤقت' : 'تفعيل عرض التوصيل المجاني'}
@@ -1777,7 +1777,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer active:scale-95 font-mono ${
                             isSelected
                               ? 'gold-gradient-bg text-black border-[#D4AF37] shadow-sm'
-                              : 'bg-[#181820] text-neutral-300 border-[#D4AF37]/30 hover:border-[#D4AF37]'
+                              : 'bg-[#09090B] text-neutral-300 border-[#D4AF37]/30 hover:border-[#D4AF37]'
                           }`}
                         >
                           {formatPrice(amount, 'IQD')}
@@ -1786,7 +1786,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     })}
 
                     {/* Custom Price Input in IQD */}
-                    <div className="flex items-center gap-1.5 bg-[#181820] border border-[#D4AF37]/40 rounded-xl px-3 py-1.5">
+                    <div className="flex items-center gap-1.5 bg-[#09090B] border border-[#D4AF37]/40 rounded-xl px-3 py-1.5">
                       <span className="text-[11px] text-[#E8C96D] font-semibold">سعر مخصص:</span>
                       <input
                         type="number"
@@ -1821,7 +1821,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     placeholder="ابحث برقم الطلب #LC... أو اسم الزبون أو رقم هاتفه..."
                     value={orderSearchTerm}
                     onChange={(e) => setOrderSearchTerm(e.target.value)}
-                    className="w-full pr-9 pl-4 py-2 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] transition-colors"
+                    className="w-full pr-9 pl-4 py-2 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] transition-colors"
                   />
                   <Search className="w-4 h-4 text-[#D4AF37] absolute right-3 top-2.5 pointer-events-none" />
                   {orderSearchTerm && (
@@ -1849,13 +1849,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     orderFilter === 'all'
                       ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
-                      : 'bg-[#181820] text-neutral-300 hover:text-[#F3E5AB] border border-[#D4AF37]/25'
+                      : 'bg-[#09090B] text-neutral-300 hover:text-[#E8C96D] border border-[#D4AF37]/25'
                   }`}
                 >
                   <ShoppingBag className={`w-3 h-3 ${orderFilter === 'all' ? 'text-black' : 'text-[#D4AF37]'}`} />
                   <span>كافة الطلبات</span>
                   <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono ${
-                    orderFilter === 'all' ? 'bg-black/15 text-black' : 'bg-[#121218] text-neutral-200'
+                    orderFilter === 'all' ? 'bg-black/15 text-black' : 'bg-[#121218] text-neutral-300'
                   }`}>
                     {orders.length}
                   </span>
@@ -1866,13 +1866,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   onClick={() => setOrderFilter('pending')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     orderFilter === 'pending'
-                      ? 'bg-amber-950/80 text-amber-300 border border-amber-500/60 shadow-sm'
-                      : 'bg-[#181820] text-neutral-300 hover:text-amber-300 border border-[#D4AF37]/25'
+                      ? 'bg-amber-100 text-amber-300 border border-amber-400 shadow-sm'
+                      : 'bg-[#09090B] text-neutral-300 hover:text-amber-300 border border-[#D4AF37]/25'
                   }`}
                 >
-                  <Clock className="w-3 h-3 text-amber-400" />
+                  <Clock className="w-3 h-3 text-amber-600" />
                   <span>بانتظار الموافقة</span>
-                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-950/80 text-amber-300 border border-amber-500/30 font-mono">
+                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-amber-950/60 text-amber-300 border border-amber-500/40 font-mono">
                     {pendingOrders.length}
                   </span>
                 </button>
@@ -1882,13 +1882,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   onClick={() => setOrderFilter('approved')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     orderFilter === 'approved'
-                      ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-500/60 shadow-sm'
-                      : 'bg-[#181820] text-neutral-300 hover:text-emerald-300 border border-[#D4AF37]/25'
+                      ? 'bg-emerald-100 text-emerald-900 border border-emerald-400 shadow-sm'
+                      : 'bg-[#09090B] text-neutral-300 hover:text-emerald-300 border border-[#D4AF37]/25'
                   }`}
                 >
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                   <span>تمت الموافقة</span>
-                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 font-mono">
+                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 font-mono">
                     {approvedOrders.length}
                   </span>
                 </button>
@@ -1898,13 +1898,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   onClick={() => setOrderFilter('delivered')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     orderFilter === 'delivered'
-                      ? 'bg-sky-950/80 text-sky-300 border border-sky-500/60 shadow-sm'
-                      : 'bg-[#181820] text-neutral-300 hover:text-sky-300 border border-[#D4AF37]/25'
+                      ? 'bg-sky-100 text-sky-900 border border-sky-400 shadow-sm'
+                      : 'bg-[#09090B] text-neutral-300 hover:text-sky-700 border border-[#D4AF37]/25'
                   }`}
                 >
-                  <Check className="w-3 h-3 text-sky-400" />
+                  <Check className="w-3 h-3 text-sky-600" />
                   <span>تم التسليم كاش</span>
-                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-sky-950/80 text-sky-300 border border-sky-500/30 font-mono">
+                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-sky-50 text-sky-700 border border-sky-200 font-mono">
                     {deliveredOrders.length}
                   </span>
                 </button>
@@ -1914,13 +1914,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   onClick={() => setOrderFilter('rejected')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     orderFilter === 'rejected'
-                      ? 'bg-red-950/80 text-red-300 border border-red-500/60 shadow-sm'
-                      : 'bg-[#181820] text-neutral-300 hover:text-red-300 border border-[#D4AF37]/25'
+                      ? 'bg-red-100 text-red-900 border border-red-400 shadow-sm'
+                      : 'bg-[#09090B] text-neutral-300 hover:text-red-300 border border-[#D4AF37]/25'
                   }`}
                 >
-                  <XCircle className="w-3 h-3 text-red-400" />
+                  <XCircle className="w-3 h-3 text-red-500" />
                   <span>مرفوضة</span>
-                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-red-950/80 text-red-300 border border-red-500/30 font-mono">
+                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-red-950/60 text-red-300 border border-red-500/40 font-mono">
                     {rejectedOrders.length}
                   </span>
                 </button>
@@ -1941,14 +1941,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 {filteredOrders.map((ord) => (
                   <div
                     key={ord.id}
-                    className={`bg-[#121218] rounded-2xl border p-5 sm:p-6 space-y-4 transition-all shadow-md ${
+                    className={`bg-[#121218] rounded-2xl border p-5 sm:p-6 space-y-4 transition-all shadow-sm ${
                       ord.status === 'pending'
-                        ? 'border-amber-500/50 shadow-[0_4px_20px_rgba(245,158,11,0.12)]'
+                        ? 'border-amber-300 shadow-[0_4px_20px_rgba(245,158,11,0.08)]'
                         : ord.status === 'approved'
-                        ? 'border-emerald-500/50 shadow-[0_4px_20px_rgba(16,185,129,0.12)]'
+                        ? 'border-emerald-300 shadow-[0_4px_20px_rgba(16,185,129,0.08)]'
                         : ord.status === 'delivered'
-                        ? 'border-sky-500/50'
-                        : 'border-neutral-700/60 opacity-85'
+                        ? 'border-sky-300'
+                        : 'border-neutral-800 opacity-85'
                     }`}
                   >
                     {/* Top Row: Order ID, Date, and Status Badge */}
@@ -1957,7 +1957,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <span className="font-mono text-base font-bold text-[#E8C96D] dir-ltr">
                           {ord.orderNumber}
                         </span>
-                        <span className="text-neutral-500">·</span>
+                        <span className="text-neutral-300">·</span>
                         <span className="text-xs text-neutral-400">{formatDateTime(ord.createdAt)}</span>
                       </div>
 
@@ -1965,25 +1965,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <div>
                         {ord.status === 'pending' && (
                           <span className="px-3 py-1 text-xs font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 rounded-full flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-amber-400" />
+                            <Clock className="w-3.5 h-3.5 text-amber-600" />
                             <span>بانتظار موافقتك</span>
                           </span>
                         )}
                         {ord.status === 'approved' && (
                           <span className="px-3 py-1 text-xs font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 rounded-full flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                             <span>تمت الموافقة - جاهز للتوصيل (تم خصم المخزون)</span>
                           </span>
                         )}
                         {ord.status === 'delivered' && (
-                          <span className="px-3 py-1 text-xs font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 rounded-full flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
+                          <span className="px-3 py-1 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-full flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
                             <span>تم التوصيل واستلام الكاش</span>
                           </span>
                         )}
                         {ord.status === 'rejected' && (
                           <span className="px-3 py-1 text-xs font-bold text-red-300 bg-red-950/60 border border-red-500/40 rounded-full flex items-center gap-1.5">
-                            <XCircle className="w-3.5 h-3.5 text-red-400" />
+                            <XCircle className="w-3.5 h-3.5 text-red-500" />
                             <span>طلب مرفوض (الكمية مسترجعة للمخزون)</span>
                           </span>
                         )}
@@ -1994,7 +1994,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                       
                       {/* Customer contact */}
-                      <div className="p-3.5 rounded-xl bg-[#181820] border border-[#D4AF37]/25 space-y-2">
+                      <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2">
                         <div className="font-bold text-neutral-100 text-sm">{ord.customer?.name || 'الزبون'}</div>
                         {ord.customer?.phone && (
                           <div className="flex items-center gap-2 text-neutral-300">
@@ -2015,7 +2015,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       </div>
 
                       {/* Delivery Address */}
-                      <div className="p-3.5 rounded-xl bg-[#181820] border border-[#D4AF37]/25 space-y-2">
+                      <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2">
                         <div className="flex items-center gap-2 text-neutral-100 font-semibold">
                           <MapPin className="w-4 h-4 text-[#D4AF37]" />
                           <span>موقع وعنوان التوصيل:</span>
@@ -2039,7 +2039,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         {(ord.items || []).map((item, idx) => (
                           <div
                             key={`${item?.product?.id || idx}-${item?.selectedOption || ''}`}
-                            className="p-2.5 rounded-lg bg-[#181820] border border-[#D4AF37]/25 flex items-center justify-between gap-2"
+                            className="p-2.5 rounded-lg bg-[#09090B] border border-[#D4AF37]/25 flex items-center justify-between gap-2"
                           >
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
                               <img
@@ -2082,7 +2082,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             + توصيل مجاني 🎉
                           </span>
                         ) : (
-                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-[#181820] text-[#E8C96D] border border-[#D4AF37]/40 font-mono">
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40 font-mono">
                             + 5,000 د.ع توصيل
                           </span>
                         )}
@@ -2164,7 +2164,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                         <button
                           onClick={() => setWaybillOrder(ord)}
-                          className="px-3 py-2 text-xs font-bold text-[#E8C96D] bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/45 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="px-3 py-2 text-xs font-bold text-[#E8C96D] bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
                           title="عرض وطباعة بوليصة التوصيل للمندوب"
                         >
                           <Printer className="w-4 h-4 text-[#D4AF37]" />
@@ -2173,7 +2173,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                         <button
                           onClick={() => onDeleteOrder(ord.id)}
-                          className="p-2 text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
+                          className="p-2 text-neutral-400 hover:text-red-500 transition-colors cursor-pointer"
                           title="حذف سجل الطلب"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -2193,12 +2193,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {activeTab === 'delivered' && (
           <div key="tab-delivered" className="space-y-6 animate-mac-tab text-right">
             
-            {/* Hero Profit Summary Banner (Obsidian Black & Emerald/Gold Accents) */}
-            <div className="relative overflow-hidden rounded-3xl bg-[#121218] border-2 border-emerald-500/45 p-5 sm:p-7 shadow-md">
+            {/* Hero Profit Summary Banner (Pearl White & Emerald/Gold Accents) */}
+            <div className="relative overflow-hidden rounded-3xl bg-[#121218] border-2 border-emerald-300 p-5 sm:p-7 shadow-sm">
               <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
                 <div className="space-y-2 text-right">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-500/40 text-xs font-bold shadow-xs">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                     <span>خزينة أرباح الطلبات المستلمة (كاش فعلي)</span>
                   </div>
 
@@ -2211,9 +2211,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {/* Big Profit Counter Display */}
-                <div className="w-full lg:w-auto p-4 sm:p-5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 text-center space-y-1 shrink-0 shadow-xs">
-                  <span className="text-xs text-emerald-300 font-bold block">مجموع الكاش المستلم:</span>
-                  <div className="text-3xl sm:text-4xl font-black text-emerald-400 font-mono tracking-tight tabular-nums">
+                <div className="w-full lg:w-auto p-4 sm:p-5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-center space-y-1 shrink-0 shadow-xs">
+                  <span className="text-xs text-emerald-800 font-bold block">مجموع الكاش المستلم:</span>
+                  <div className="text-3xl sm:text-4xl font-black text-emerald-300 font-mono tracking-tight tabular-nums">
                     {formatPrice(totalDeliveredProfitIQD, 'IQD')}
                   </div>
                   <div className="text-[11px] text-neutral-400 font-medium">
@@ -2224,17 +2224,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               {/* KPI Mini Stats Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-5 pt-5 border-t border-[#D4AF37]/25">
-                <div className="p-4 rounded-xl bg-[#181820] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
+                <div className="p-4 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
                   <div className="space-y-1">
                     <span className="text-xs text-neutral-400 block font-semibold">عدد الطلبات المستلمة</span>
                     <div className="text-xl font-black text-neutral-100 font-mono">{deliveredOrdersList.length} طلب</div>
                   </div>
-                  <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-600 shrink-0">
                     <Check className="w-5 h-5" />
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#181820] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
+                <div className="p-4 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
                   <div className="space-y-1">
                     <span className="text-xs text-neutral-400 block font-semibold">إجمالي القطع المباعة</span>
                     <div className="text-xl font-black text-[#E8C96D] font-mono">{totalDeliveredItemsCount} قطعة</div>
@@ -2244,12 +2244,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#181820] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
+                <div className="p-4 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
                   <div className="space-y-1">
                     <span className="text-xs text-neutral-400 block font-semibold">متوسط قيمة الطلب</span>
-                    <div className="text-xl font-black text-emerald-400 font-mono">{formatPrice(avgDeliveredOrderIQD, 'IQD')}</div>
+                    <div className="text-xl font-black text-emerald-300 font-mono">{formatPrice(avgDeliveredOrderIQD, 'IQD')}</div>
                   </div>
-                  <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-600 shrink-0">
                     <Banknote className="w-5 h-5" />
                   </div>
                 </div>
@@ -2266,7 +2266,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     placeholder="ابحث برقم الطلب المستلم، اسم الزبون، هاتفه، أو المدينة..."
                     value={deliveredSearchTerm}
                     onChange={(e) => setDeliveredSearchTerm(e.target.value)}
-                    className="w-full pr-9 pl-4 py-2 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full pr-9 pl-4 py-2 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none focus:border-emerald-500 transition-colors"
                   />
                   <Search className="w-4 h-4 text-[#D4AF37] absolute right-3 top-2.5 pointer-events-none" />
                   {deliveredSearchTerm && (
@@ -2285,19 +2285,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   <select
                     value={deliveredSortOrder}
                     onChange={(e) => setDeliveredSortOrder(e.target.value as any)}
-                    className="bg-[#181820] border border-[#D4AF37]/35 rounded-xl px-3 py-2 text-xs text-neutral-100 font-semibold outline-none focus:border-emerald-500 cursor-pointer"
+                    className="bg-[#09090B] border border-[#D4AF37]/35 rounded-xl px-3 py-2 text-xs text-neutral-100 font-semibold outline-none focus:border-emerald-500 cursor-pointer"
                   >
-                    <option value="newest" className="bg-[#181820] text-neutral-100">الأحدث استلاماً</option>
-                    <option value="oldest" className="bg-[#181820] text-neutral-100">الأقدم استلاماً</option>
-                    <option value="highest-price" className="bg-[#181820] text-neutral-100">الأعلى ربحاً وسعراً</option>
+                    <option value="newest" className="bg-[#121218] text-neutral-100">الأحدث استلاماً</option>
+                    <option value="oldest" className="bg-[#121218] text-neutral-100">الأقدم استلاماً</option>
+                    <option value="highest-price" className="bg-[#121218] text-neutral-100">الأعلى ربحاً وسعراً</option>
                   </select>
 
                   <button
                     onClick={() => window.print()}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#181820] hover:bg-emerald-950/50 border border-[#D4AF37]/40 text-xs font-bold text-neutral-200 hover:text-emerald-300 transition-all cursor-pointer shadow-xs"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#09090B] hover:bg-emerald-950/60 border border-[#D4AF37]/40 text-xs font-bold text-neutral-300 hover:text-emerald-300 transition-all cursor-pointer shadow-xs"
                     title="طباعة تقرير المبيعات والأرباح"
                   >
-                    <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                    <Printer className="w-3.5 h-3.5 text-emerald-600" />
                     <span className="hidden sm:inline">طباعة التقرير</span>
                   </button>
                 </div>
@@ -2307,12 +2307,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             {/* Delivered Orders List Cards */}
             {filteredDeliveredOrders.length === 0 ? (
               <div className="py-16 text-center space-y-4 bg-[#121218] border border-[#D4AF37]/35 rounded-3xl p-6 shadow-sm">
-                <div className="w-16 h-16 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center mx-auto text-emerald-400 shadow-xs">
+                <div className="w-16 h-16 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center mx-auto text-emerald-600 shadow-xs">
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <h4 className="text-lg font-bold text-neutral-100">لا توجد طلبات مستلمة بعد</h4>
                 <p className="text-xs sm:text-sm text-neutral-400 max-w-md mx-auto leading-relaxed">
-                  عند وصول طلب جديد وتوصيله للزبون واستلام ثمنه، قم بتحويل حالة الطلب في قسم "إدارة طلبات الزبائن" إلى <strong className="text-emerald-400">"تم التوصيل واستلام الكاش"</strong> لتظهر جميع أرباحه وتفاصيله هنا تلقائياً.
+                  عند وصول طلب جديد وتوصيله للزبون واستلام ثمنه، قم بتحويل حالة الطلب في قسم "إدارة طلبات الزبائن" إلى <strong className="text-emerald-300">"تم التوصيل واستلام الكاش"</strong> لتظهر جميع أرباحه وتفاصيله هنا تلقائياً.
                 </p>
                 <button
                   onClick={() => setActiveTab('orders')}
@@ -2328,7 +2328,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   return (
                     <div
                       key={ord.id}
-                      className="bg-[#121218] rounded-2xl border border-emerald-500/45 p-5 sm:p-6 space-y-4 shadow-sm hover:border-emerald-400 transition-all"
+                      className="bg-[#121218] rounded-2xl border border-emerald-500/40 p-5 sm:p-6 space-y-4 shadow-sm hover:border-emerald-400 transition-all"
                     >
                       {/* Top Bar: Order ID, Delivered Badge & Cash Amount */}
                       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#D4AF37]/20">
@@ -2336,13 +2336,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <span className="font-mono text-base font-bold text-[#E8C96D] dir-ltr">
                             {ord.orderNumber}
                           </span>
-                          <span className="text-neutral-500">·</span>
+                          <span className="text-neutral-300">·</span>
                           <span className="text-xs text-neutral-400">{formatDateTime(ord.createdAt)}</span>
                         </div>
 
                         <div className="flex items-center gap-2">
                           <span className="px-3 py-1 text-xs font-bold text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 rounded-full flex items-center gap-1.5 shadow-xs">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                             <span>تم الاستلام وتحصيل الكاش بنجاح</span>
                           </span>
                         </div>
@@ -2352,7 +2352,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                         
                         {/* Customer contact card */}
-                        <div className="p-3.5 rounded-xl bg-[#181820] border border-[#D4AF37]/25 space-y-2">
+                        <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2">
                           <span className="text-neutral-400 block font-semibold text-[11px]">بيانات المشتري:</span>
                           <div className="font-bold text-neutral-100 text-sm">{ord.customer?.name || 'الزبون'}</div>
                           {ord.customer?.phone && (
@@ -2371,7 +2371,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </div>
 
                         {/* Delivery address */}
-                        <div className="p-3.5 rounded-xl bg-[#181820] border border-[#D4AF37]/25 space-y-1.5">
+                        <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-1.5">
                           <span className="text-neutral-400 block font-semibold text-[11px]">عنوان الاستلام والتوصيل:</span>
                           <div className="flex items-center gap-1.5 text-neutral-100 font-semibold">
                             <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
@@ -2383,12 +2383,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </div>
 
                         {/* Financial profit box */}
-                        <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex flex-col justify-between">
-                          <span className="text-emerald-300 text-[11px] font-bold block">المبلغ المستلم كاش:</span>
-                          <div className="text-2xl font-black text-emerald-400 font-mono tracking-tight my-1">
+                        <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex flex-col justify-between">
+                          <span className="text-emerald-800 text-[11px] font-bold block">المبلغ المستلم كاش:</span>
+                          <div className="text-2xl font-black text-emerald-300 font-mono tracking-tight my-1">
                             {formatPrice(ord.totalUSD, 'IQD')}
                           </div>
-                          <div className="text-[11px] text-neutral-300">
+                          <div className="text-[11px] text-neutral-400">
                             الدفع كاش عند الاستلام ({itemsCount} قطع)
                           </div>
                         </div>
@@ -2396,7 +2396,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       </div>
 
                       {/* Items Purchased in this delivered order */}
-                      <div className="p-3.5 rounded-xl bg-[#181820] border border-[#D4AF37]/25 space-y-2">
+                      <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2">
                         <span className="text-neutral-300 text-xs font-semibold block">
                           المنتجات المستلمة في هذا الطلب:
                         </span>
@@ -2409,7 +2409,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               <img
                                 src={item?.selectedOptionImage || item.product?.image || '/icon.svg'}
                                 alt={item.product?.name}
-                                className="w-10 h-10 object-contain rounded bg-[#181820] p-0.5 border border-[#D4AF37]/30 shrink-0"
+                                className="w-10 h-10 object-contain rounded bg-[#09090B] p-0.5 border border-[#D4AF37]/30 shrink-0"
                               />
                               <div className="min-w-0 flex-1 text-right">
                                 <div className="text-xs font-bold text-neutral-100 flex items-center gap-1.5 flex-wrap">
@@ -2452,7 +2452,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               onUpdateOrderStatus(ord.id, 'approved');
                               showToast(`تم إعادة الطلب #${ord.orderNumber} إلى قائمة الطلبات المعتمدة`);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-[#181820] hover:bg-[#242430] text-neutral-300 hover:text-neutral-100 border border-[#D4AF37]/30 transition cursor-pointer text-[11px]"
+                            className="px-3 py-1.5 rounded-lg bg-[#09090B] hover:bg-[#1C1C24] text-neutral-300 hover:text-neutral-100 border border-[#D4AF37]/30 transition cursor-pointer text-[11px]"
                             title="إعادة تعيين الحالة إذا حدثأ"
                           >
                             إلغاء وضع الاستلام
@@ -2511,7 +2511,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       value={productSearchTerm}
                       onChange={(e) => setProductSearchTerm(e.target.value)}
                       placeholder="ابحث عن منتج بالاسم أو القسم أو المواصفات..."
-                      className="w-full pr-9 pl-8 py-2.5 bg-[#181820] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-500 outline-none text-base sm:text-xs text-right transition-colors"
+                      className="w-full pr-9 pl-8 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none text-base sm:text-xs text-right transition-colors"
                     />
                     {productSearchTerm && (
                       <button
@@ -2611,13 +2611,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         className={`p-2 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center gap-1.5 ${
                           isSelected
                             ? 'bg-[#1C1A13] border-[#D4AF37] shadow-[0_0_12px_rgba(212,175,55,0.2)]'
-                            : 'bg-[#181820] border-[#D4AF37]/25 opacity-75 hover:opacity-100 hover:border-[#D4AF37]/50'
+                            : 'bg-[#09090B] border-[#D4AF37]/25 opacity-75 hover:opacity-100 hover:border-[#D4AF37]/50'
                         }`}
                       >
                         <div className="relative w-12 h-12 bg-[#121218] rounded-lg overflow-hidden border border-[#D4AF37]/30 p-1 flex items-center justify-center">
                           <img src={p.image} alt="" className="w-full h-full object-contain" />
                           <span className={`absolute top-0.5 right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                            isSelected ? 'bg-[#D4AF37] text-black' : 'bg-[#252530] text-neutral-400'
+                            isSelected ? 'bg-[#D4AF37] text-black' : 'bg-[#22222C] text-neutral-400'
                           }`}>
                             {isSelected ? '✓' : ''}
                           </span>
@@ -2691,7 +2691,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <img
                             src={p.image}
                             alt={p.name}
-                            className="w-16 h-16 object-contain rounded-lg border border-[#D4AF37]/35 bg-[#181820] p-1"
+                            className="w-16 h-16 object-contain rounded-lg border border-[#D4AF37]/35 bg-[#09090B] p-1"
                           />
                           {imageCount > 1 && (
                             <span className="absolute -bottom-1 -right-1 px-1.5 py-0.2 bg-[#D4AF37] text-black text-[9px] font-bold rounded-full">
@@ -2717,7 +2717,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         const prodVariants = getProductVariants(p);
                         if (prodVariants.length > 0) {
                           return (
-                            <div className="p-2.5 rounded-xl bg-[#181820] border border-[#D4AF37]/35 space-y-2">
+                            <div className="p-2.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 space-y-2">
                               <div className="flex items-center justify-between">
                                 <span className="text-[10px] font-bold text-[#E8C96D]">
                                   {p.customOptionLabel?.trim() || 'مخزون وصور الخانات / الألوان'}:
@@ -2737,10 +2737,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                         <img
                                           src={v.image}
                                           alt={v.name}
-                                          className="w-7 h-7 rounded object-contain bg-[#181820] border border-[#D4AF37]/30 shrink-0 p-0.5"
+                                          className="w-7 h-7 rounded object-contain bg-[#09090B] border border-[#D4AF37]/30 shrink-0 p-0.5"
                                         />
                                       ) : (
-                                        <div className="w-7 h-7 rounded bg-[#181820] border border-[#D4AF37]/25 flex items-center justify-center text-[9px] text-neutral-400 shrink-0">
+                                        <div className="w-7 h-7 rounded bg-[#09090B] border border-[#D4AF37]/25 flex items-center justify-center text-[9px] text-neutral-400 shrink-0">
                                           صورة
                                         </div>
                                       )}
@@ -2748,7 +2748,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                         <span className="text-[11px] font-bold text-neutral-100 block truncate">
                                           {v.name}
                                         </span>
-                                        <span className={`text-[9px] font-mono font-bold ${v.stockCount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                        <span className={`text-[9px] font-mono font-bold ${v.stockCount > 0 ? 'text-emerald-300' : 'text-red-600'}`}>
                                           {v.stockCount > 0 ? `${v.stockCount} بالخزين` : 'نفذ (0)'}
                                         </span>
                                       </div>
@@ -2771,7 +2771,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                           });
                                         }}
                                         disabled={v.stockCount <= 0}
-                                        className="w-6 h-6 rounded bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/40 text-neutral-100 font-bold text-xs flex items-center justify-center cursor-pointer disabled:opacity-40"
+                                        className="w-6 h-6 rounded bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/40 text-neutral-100 font-bold text-xs flex items-center justify-center cursor-pointer disabled:opacity-40"
                                       >
                                         -
                                       </button>
@@ -2793,7 +2793,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                             inStock: nextTotal > 0
                                           });
                                         }}
-                                        className="w-6 h-6 rounded bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-xs flex items-center justify-center cursor-pointer"
+                                        className="w-6 h-6 rounded bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-xs flex items-center justify-center cursor-pointer"
                                       >
                                         +
                                       </button>
@@ -2808,15 +2808,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         return (
                           <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
                             isOut
-                              ? 'bg-red-950/50 border-red-500/40'
+                              ? 'bg-red-950/60 border-red-500/40'
                               : currentStock <= 3
-                              ? 'bg-amber-950/50 border-amber-500/40'
-                              : 'bg-[#181820] border-[#D4AF37]/35'
+                              ? 'bg-amber-950/60 border-amber-500/40'
+                              : 'bg-[#09090B] border-[#D4AF37]/35'
                           }`}>
                             <div className="text-xs">
                               <span className="text-neutral-400 text-[11px] block">المخزون المتوفر:</span>
                               {isOut ? (
-                                <span className="font-bold text-red-400 text-xs">نفذ من المخزون (0 قطعة)</span>
+                                <span className="font-bold text-red-600 text-xs">نفذ من المخزون (0 قطعة)</span>
                               ) : (
                                 <span className="font-extrabold text-[#E8C96D] font-mono text-xs">
                                   {currentStock} قطعة متوفرة
@@ -2892,7 +2892,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
                             p.isFeaturedInStrip
                               ? 'bg-[#1C1A13] text-[#E8C96D] border-[#D4AF37] shadow-sm'
-                              : 'bg-[#181820] text-neutral-300 border-[#D4AF37]/30 hover:text-neutral-100'
+                              : 'bg-[#09090B] text-neutral-400 border-[#D4AF37]/30 hover:text-neutral-100'
                           }`}
                           title="تحديد ظهور هذا المنتج في الشريط المتحرك التفاعلي"
                         >
@@ -2903,14 +2903,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => openEditProductModal(p)}
-                            className="p-1.5 text-neutral-300 hover:text-[#E8C96D] bg-[#181820] border border-[#D4AF37]/30 rounded-md cursor-pointer"
+                            className="p-1.5 text-neutral-400 hover:text-[#E8C96D] bg-[#09090B] border border-[#D4AF37]/30 rounded-md cursor-pointer"
                             title="تعديل تفاصيل وسعر ومخزون المنتج"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => onDeleteProduct(p.id)}
-                            className="p-1.5 text-neutral-300 hover:text-red-400 bg-[#181820] border border-[#D4AF37]/30 rounded-md cursor-pointer"
+                            className="p-1.5 text-neutral-400 hover:text-red-500 bg-[#09090B] border border-[#D4AF37]/30 rounded-md cursor-pointer"
                             title="حذف المنتج من المتجر"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -2928,11 +2928,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
         {/* ================= TAB 3: ADD NEW PRODUCT (ORGANIZED & CLEAN) ================= */}
         {activeTab === 'add' && (
-          <div key="tab-add" className="max-w-3xl mx-auto bg-[#121218] border border-[#D4AF37]/45 rounded-3xl p-6 sm:p-8 space-y-6 animate-mac-tab shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#D4AF37]/25 pb-4">
+          <div key="tab-add" className="max-w-3xl mx-auto bg-[#121218] border border-[#D4AF37]/40 rounded-3xl p-6 sm:p-8 space-y-6 animate-mac-tab shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#D4AF37]/20 pb-4">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-neutral-100 flex items-center gap-2">
-                  <span className="p-2 rounded-xl bg-[#1C1A13] text-[#D4AF37] border border-[#D4AF37]/35">
+                  <span className="p-2 rounded-xl bg-[#1C1A13] text-[#D4AF37] border border-[#D4AF37]/30">
                     <Plus className="w-5 h-5" />
                   </span>
                   <span>إضافة منتج جديد لمعروضات المتجر</span>
@@ -2945,26 +2945,26 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             {formSuccess && (
               <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-300 font-bold flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400" />
+                <Check className="w-4 h-4 text-emerald-600" />
                 <span>تم نشر وعرض المنتج في المتجر بنجاح!</span>
               </div>
             )}
 
             {imageError && (
               <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-300 font-bold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400" />
+                <AlertCircle className="w-4 h-4 text-red-500" />
                 <span>{imageError}</span>
               </div>
             )}
 
             <form onSubmit={handleAddSubmit} className="space-y-5 text-xs">
-              <div className="bg-[#181820] p-5 rounded-2xl border border-[#D4AF37]/30 space-y-4">
+              <div className="bg-[#09090B] p-5 rounded-2xl border border-[#D4AF37]/25 space-y-4">
                 <div className="flex items-center gap-2 text-[#E8C96D] font-bold text-sm border-b border-[#D4AF37]/20 pb-2">
                   <span>1️⃣ معلومات المنتج الأساسية</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-neutral-200 font-semibold mb-1.5">
+                    <label className="block text-neutral-300 font-semibold mb-1.5">
                       اسم المنتج <span className="text-[#D4AF37]">*</span>
                     </label>
                     <input
@@ -2973,12 +2973,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       placeholder="مثال: ساعة، حقيبة، عطر، جهاز، إلخ..."
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
-                      className="w-full px-3.5 py-3 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-500 outline-none"
+                      className="w-full px-3.5 py-3 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-neutral-200 font-semibold mb-1.5">
+                    <label className="block text-neutral-300 font-semibold mb-1.5">
                       السعر بالدينار العراقي (د.ع) <span className="text-[#D4AF37]">*</span>
                     </label>
                     <input
@@ -2989,7 +2989,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       placeholder="مثال: 25000"
                       value={newPriceInput}
                       onChange={(e) => setNewPriceInput(normalizeDigitsOnly(e.target.value))}
-                      className="w-full px-3.5 py-3 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-500 outline-none font-mono text-base sm:text-xs text-left"
+                      className="w-full px-3.5 py-3 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none font-mono text-base sm:text-xs text-left"
                     />
                     <span className="text-[11px] text-[#E8C96D] mt-1.5 block font-bold">
                       يظهر للزبون: {(Number(newPriceInput) || 0).toLocaleString('en-US')} د.ع
@@ -2998,7 +2998,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#181820] p-4 rounded-xl border border-[#D4AF37]/35 space-y-3">
+              <div className="bg-[#09090B] p-4 rounded-xl border border-[#D4AF37]/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-[#D4AF37]" />
@@ -3024,7 +3024,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                           selectedListIdsForNewProd.length === 0
                             ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold shadow-xs'
-                            : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/30 hover:text-[#F3E5AB]'
+                            : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/30 hover:text-[#E8C96D]'
                         }`}
                       >
                         بدون قائمة محددة (معروضات عامة)
@@ -3041,7 +3041,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                               isSelected
                                 ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold shadow-sm'
-                                : 'bg-[#121218] text-neutral-200 border-[#D4AF37]/30 hover:text-[#F3E5AB] hover:border-[#D4AF37]'
+                                : 'bg-[#121218] text-neutral-200 border-[#D4AF37]/30 hover:text-[#E8C96D] hover:border-[#D4AF37]'
                             }`}
                           >
                             <span>{isSelected ? '✓' : ''}</span>
@@ -3061,7 +3061,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {/* 2. Choose Category or Enter New Category */}
-                <div className="space-y-1.5 pt-2 border-t border-[#D4AF37]/25">
+                <div className="space-y-1.5 pt-2 border-t border-[#D4AF37]/20">
                   <label className="block text-neutral-300 font-semibold text-[11px]">
                     2. القسم أو التصنيف لهذا المنتج:
                   </label>
@@ -3113,7 +3113,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                               newCategory === cat
                                 ? 'bg-[#D4AF37] text-black font-bold border-[#D4AF37]'
-                                : 'bg-[#181820] text-[#E8C96D] border-[#D4AF37]/35 hover:border-[#D4AF37]'
+                                : 'bg-[#1C1A13] text-[#E8C96D] border-[#D4AF37]/35 hover:border-[#D4AF37]'
                             }`}
                           >
                             {cat}
@@ -3129,7 +3129,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       placeholder="أو اكتب اسم قسم جديد (مثال: ساعات، عطور، ملابس، حقائب...)"
                       value={newCategory}
                       onChange={(e) => setNewCategory(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none"
+                      className="w-full px-3.5 py-2.5 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none"
                     />
                   </div>
                   <span className="text-[10px] text-neutral-400 block">
@@ -3138,7 +3138,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {/* Quick Add New List Inline */}
-                <div className="pt-2 border-t border-[#D4AF37]/25">
+                <div className="pt-2 border-t border-[#D4AF37]/20">
                   {isAddingQuickList ? (
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
@@ -3153,7 +3153,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             handleCreateQuickList();
                           }
                         }}
-                        className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/50 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+                        className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/50 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
                       />
                       <div className="flex gap-2">
                         <button
@@ -3171,7 +3171,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             setIsAddingQuickList(false);
                             setQuickListNameInput('');
                           }}
-                          className="px-3 py-2 bg-[#22222C] hover:bg-[#2E2E3A] text-neutral-200 text-xs rounded-lg transition-colors cursor-pointer"
+                          className="px-3 py-2 bg-[#1C1C24] hover:bg-[#22222C] text-neutral-300 text-xs rounded-lg transition-colors cursor-pointer"
                         >
                           إلغاء
                         </button>
@@ -3181,7 +3181,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsAddingQuickList(true)}
-                      className="text-xs text-[#E8C96D] hover:text-[#F3E5AB] flex items-center gap-1.5 transition-colors cursor-pointer py-1 font-bold"
+                      className="text-xs text-[#E8C96D] hover:text-[#D4AF37] flex items-center gap-1.5 transition-colors cursor-pointer py-1 font-bold"
                     >
                       <Plus className="w-3.5 h-3.5 text-[#D4AF37]" />
                       <span>+ إنشاء قائمة جديدة وربط هذا المنتج وقسمه بها</span>
@@ -3191,7 +3191,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
 
               {/* Multi-Image Upload & Management */}
-              <div className="bg-[#181820] p-4 rounded-xl border border-[#D4AF37]/35 space-y-3">
+              <div className="bg-[#09090B] p-4 rounded-xl border border-[#D4AF37]/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-neutral-100 font-bold block">
                     صور المنتج (يمكنك رفع عدة صور واضحة) <span className="text-[#D4AF37]">*</span>
@@ -3203,7 +3203,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                 {/* Upload inputs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label className="flex items-center justify-center gap-2 p-3 bg-[#121218] hover:bg-[#1C1C24] border border-dashed border-[#D4AF37]/60 rounded-xl cursor-pointer transition-all">
+                  <label className="flex items-center justify-center gap-2 p-3 bg-[#121218] hover:bg-[#1C1A13] border border-dashed border-[#D4AF37]/60 rounded-xl cursor-pointer transition-all">
                     {isCompressing ? (
                       <Loader2 className="w-4 h-4 text-[#D4AF37] animate-spin" />
                     ) : (
@@ -3230,7 +3230,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       placeholder="أو الصق رابط صورة https://..."
                       value={imageUrlInput}
                       onChange={(e) => setImageUrlInput(e.target.value)}
-                      className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none text-left"
+                      className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none text-left"
                     />
                     <button
                       type="button"
@@ -3244,13 +3244,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                 {/* Thumbnails Gallery of Added Images */}
                 {newImages.length > 0 && (
-                  <div className="pt-2 border-t border-[#D4AF37]/25 space-y-2">
+                  <div className="pt-2 border-t border-[#D4AF37]/20 space-y-2">
                     <span className="text-[11px] text-neutral-400 block">
                       الصور المحددة (الصورة الأولى هي الصورة الرئيسية للغلاف):
                     </span>
                     <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                       {newImages.map((imgUrl, idx) => (
-                        <div key={idx} className="relative group rounded-lg overflow-hidden border border-[#D4AF37]/40 bg-[#121218] aspect-square">
+                        <div key={idx} className="relative group rounded-lg overflow-hidden border border-[#D4AF37]/35 bg-[#121218] aspect-square">
                           <img
                             src={imgUrl}
                             alt={`صورة ${idx + 1}`}
@@ -3277,7 +3277,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
 
               {/* Product Stock / Inventory Quantity Section */}
-              <div className="bg-[#181820] p-4 rounded-xl border border-[#D4AF37]/35 space-y-3">
+              <div className="bg-[#09090B] p-4 rounded-xl border border-[#D4AF37]/30 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Package className="w-4 h-4 text-[#D4AF37]" />
@@ -3285,7 +3285,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       الكمية المتوفرة في المخزون (عدد القطع): <span className="text-[#D4AF37]">*</span>
                     </label>
                   </div>
-                  <span className="text-[11px] font-bold text-[#E8C96D] bg-[#121218] border border-[#D4AF37]/40 px-2.5 py-0.5 rounded-full">
+                  <span className="text-[11px] font-bold text-[#E8C96D] bg-[#121218] border border-[#D4AF37]/35 px-2.5 py-0.5 rounded-full">
                     {newVariantOptions.length > 0
                       ? `مجموع مخزون الخانات (${newVariantOptions.reduce((s, v) => s + v.stockCount, 0)} قطعة)`
                       : newStockCount > 0
@@ -3295,7 +3295,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {newVariantOptions.length > 0 ? (
-                  <div className="p-3 rounded-xl bg-[#121218] border border-[#D4AF37]/40 text-xs text-[#E8C96D] font-bold flex items-center justify-between">
+                  <div className="p-3 rounded-xl bg-[#121218] border border-[#D4AF37]/35 text-xs text-[#E8C96D] font-bold flex items-center justify-between">
                     <span>تم تفعيل المخزون المستقل لكل لون/خانة بالأسفل:</span>
                     <span className="font-mono text-sm text-neutral-100">
                       الإجمالي: {newVariantOptions.reduce((s, v) => s + v.stockCount, 0)} قطعة
@@ -3312,7 +3312,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => setNewStockCount((prev) => Math.max(0, (Number(prev) || 0) - 1))}
-                          className="w-9 h-9 rounded-xl bg-[#121218] hover:bg-[#22222C] border border-[#D4AF37]/40 text-neutral-100 font-bold text-base flex items-center justify-center cursor-pointer"
+                          className="w-9 h-9 rounded-xl bg-[#121218] hover:bg-[#1C1C24] border border-[#D4AF37]/40 text-neutral-100 font-bold text-base flex items-center justify-center cursor-pointer"
                         >
                           -
                         </button>
@@ -3328,7 +3328,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => setNewStockCount((prev) => (Number(prev) || 0) + 1)}
-                          className="w-9 h-9 rounded-xl bg-[#121218] hover:bg-[#22222C] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-base flex items-center justify-center cursor-pointer"
+                          className="w-9 h-9 rounded-xl bg-[#121218] hover:bg-[#1C1A13] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-base flex items-center justify-center cursor-pointer"
                         >
                           +
                         </button>
@@ -3358,7 +3358,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
 
               {/* Custom Product Options / Fields with Per-Option Stock & Linked Image */}
-              <div className="bg-[#181820] p-4 rounded-xl border border-[#D4AF37]/45 space-y-3.5">
+              <div className="bg-[#09090B] p-4 rounded-xl border border-[#D4AF37]/40 space-y-3.5">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <Sliders className="w-4 h-4 text-[#D4AF37]" />
@@ -3387,7 +3387,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       placeholder="مثال: اللون المطلوب / النوع"
                       value={newCustomOptionLabel}
                       onChange={(e) => setNewCustomOptionLabel(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+                      className="w-full px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
                     />
                   </div>
 
@@ -3406,7 +3406,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           handleAddNewOptionItems(newOptionInput);
                         }
                       }}
-                      className="w-full px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none"
+                      className="w-full px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none"
                     />
                   </div>
 
@@ -3435,7 +3435,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {newVariantOptions.length > 0 && (
-                  <div className="pt-3 border-t border-[#D4AF37]/25 space-y-2.5">
+                  <div className="pt-3 border-t border-[#D4AF37]/20 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-neutral-200 font-bold">
                         الخانات المضافة (حدد مخزون وصورة كل خانة):
@@ -3443,7 +3443,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <button
                         type="button"
                         onClick={() => setNewVariantOptions([])}
-                        className="text-[10px] text-red-400 hover:underline font-bold cursor-pointer"
+                        className="text-[10px] text-red-600 hover:underline font-bold cursor-pointer"
                       >
                         مسح جميع الخانات
                       </button>
@@ -3453,12 +3453,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       {newVariantOptions.map((opt, idx) => (
                         <div
                           key={opt.name}
-                          className="p-3 rounded-xl bg-[#121218] border border-[#D4AF37]/45 shadow-2xs space-y-2.5"
+                          className="p-3 rounded-xl bg-[#121218] border border-[#D4AF37]/40 shadow-2xs space-y-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             {/* Option Image Preview & Name */}
                             <div className="flex items-center gap-2.5">
-                              <div className="w-12 h-12 rounded-lg border border-[#D4AF37]/40 bg-[#181820] flex items-center justify-center overflow-hidden shrink-0 p-1">
+                              <div className="w-12 h-12 rounded-lg border border-[#D4AF37]/35 bg-[#09090B] flex items-center justify-center overflow-hidden shrink-0 p-1">
                                 {opt.image ? (
                                   <img src={opt.image} alt={opt.name} className="w-full h-full object-contain" />
                                 ) : (
@@ -3486,7 +3486,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                             {/* Stock Controls & Delete for this Option */}
                             <div className="flex items-center gap-2">
-                              <div className="flex items-center gap-1 bg-[#181820] px-2 py-1 rounded-lg border border-[#D4AF37]/35">
+                              <div className="flex items-center gap-1 bg-[#09090B] px-2 py-1 rounded-lg border border-[#D4AF37]/30">
                                 <span className="text-[10px] font-bold text-[#E8C96D] ml-1">المخزون:</span>
                                 <button
                                   type="button"
@@ -3497,7 +3497,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                       )
                                     )
                                   }
-                                  className="w-6 h-6 rounded bg-[#121218] border border-[#D4AF37]/40 text-neutral-100 font-bold text-xs flex items-center justify-center cursor-pointer"
+                                  className="w-6 h-6 rounded bg-[#121218] border border-[#D4AF37]/35 text-neutral-100 font-bold text-xs flex items-center justify-center cursor-pointer"
                                 >
                                   -
                                 </button>
@@ -3511,7 +3511,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                       prev.map((item, i) => (i === idx ? { ...item, stockCount: val } : item))
                                     );
                                   }}
-                                  className="w-12 h-6 text-center bg-[#121218] border border-[#D4AF37]/40 rounded font-mono font-bold text-xs text-neutral-100 outline-none"
+                                  className="w-12 h-6 text-center bg-[#121218] border border-[#D4AF37]/35 rounded font-mono font-bold text-xs text-neutral-100 outline-none"
                                 />
                                 <button
                                   type="button"
@@ -3522,7 +3522,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                       )
                                     )
                                   }
-                                  className="w-6 h-6 rounded bg-[#121218] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-xs flex items-center justify-center cursor-pointer"
+                                  className="w-6 h-6 rounded bg-[#121218] border border-[#D4AF37]/35 text-[#E8C96D] font-bold text-xs flex items-center justify-center cursor-pointer"
                                 >
                                   +
                                 </button>
@@ -3533,7 +3533,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 onClick={() =>
                                   setNewVariantOptions((prev) => prev.filter((_, i) => i !== idx))
                                 }
-                                className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/40 transition-colors cursor-pointer"
+                                className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-600 text-red-600 hover:text-white border border-red-500/40 transition-colors cursor-pointer"
                                 title="حذف هذه الخانة"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -3544,7 +3544,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           {/* Link Image Bar: Upload directly OR pick from uploaded product images */}
                           <div className="pt-2 border-t border-[#D4AF37]/20 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <label className="px-2.5 py-1 rounded-lg bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-[11px] cursor-pointer flex items-center gap-1.5 transition-colors">
+                              <label className="px-2.5 py-1 rounded-lg bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-[11px] cursor-pointer flex items-center gap-1.5 transition-colors">
                                 <Upload className="w-3 h-3 text-[#D4AF37]" />
                                 <span>رفع صورة خاصة لـ ({opt.name})</span>
                                 <input
@@ -3573,7 +3573,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                             )
                                           )
                                         }
-                                        className={`w-8 h-8 rounded-lg overflow-hidden border-2 transition-all cursor-pointer p-0.5 bg-[#181820] ${
+                                        className={`w-8 h-8 rounded-lg overflow-hidden border-2 transition-all cursor-pointer p-0.5 bg-[#09090B] ${
                                           isLinked
                                             ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40 scale-105'
                                             : 'border-neutral-700 opacity-70 hover:opacity-100'
@@ -3597,7 +3597,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               {/* Description */}
               <div>
-                <label className="block text-neutral-200 font-bold mb-1.5">
+                <label className="block text-neutral-300 font-bold mb-1.5">
                   وصف ومواصفات المنتج للزبائن
                 </label>
                 <textarea
@@ -3605,12 +3605,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="اكتب مواصفات المنتج، الألوان، أو مميزات الخامة..."
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#181820] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none resize-none"
                 />
               </div>
 
               {/* Featured in Marquee Strip Checkbox */}
-              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#181820] border border-[#D4AF37]/35 hover:border-[#D4AF37] cursor-pointer transition-all">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] cursor-pointer transition-all">
                 <input
                   type="checkbox"
                   checked={newIsFeaturedInStrip}
@@ -3656,39 +3656,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <div key="tab-accounts" className="space-y-5 text-right animate-mac-tab">
             {/* Top Overview Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-xs">
+              <div className="bg-[#121218] border border-[#D4AF37]/30 p-4 rounded-xl flex items-center justify-between shadow-xs">
                 <div>
                   <span className="text-[11px] text-neutral-400 font-semibold block mb-1">إجمالي الحسابات المسجلة</span>
                   <span className="text-2xl font-bold text-neutral-100 font-mono">{registeredUsers.length}</span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-[#181820] border border-[#D4AF37]/35 flex items-center justify-center text-[#D4AF37]">
+                <div className="w-10 h-10 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/35 flex items-center justify-center text-[#D4AF37]">
                   <Users className="w-5 h-5" />
                 </div>
               </div>
 
-              <div className="bg-[#121218] border border-emerald-500/35 p-4 rounded-xl flex items-center justify-between shadow-xs">
+              <div className="bg-[#121218] border border-emerald-500/40 p-4 rounded-xl flex items-center justify-between shadow-xs">
                 <div>
                   <span className="text-[11px] text-neutral-400 font-semibold block mb-1">حسابات نشطة ومتاحة للشراء</span>
-                  <span className="text-2xl font-bold text-emerald-400 font-mono">{activeUsersList.length}</span>
+                  <span className="text-2xl font-bold text-emerald-300 font-mono">{activeUsersList.length}</span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-600">
                   <UserCheck className="w-5 h-5" />
                 </div>
               </div>
 
-              <div className="bg-[#121218] border border-red-500/35 p-4 rounded-xl flex items-center justify-between shadow-xs">
+              <div className="bg-[#121218] border border-red-500/40 p-4 rounded-xl flex items-center justify-between shadow-xs">
                 <div>
                   <span className="text-[11px] text-neutral-400 font-semibold block mb-1">حسابات محظورة من الطلب</span>
-                  <span className="text-2xl font-bold text-red-400 font-mono">{blockedUsersList.length}</span>
+                  <span className="text-2xl font-bold text-red-600 font-mono">{blockedUsersList.length}</span>
                 </div>
-                <div className="w-10 h-10 rounded-lg bg-red-950/60 border border-red-500/40 flex items-center justify-center text-red-400">
+                <div className="w-10 h-10 rounded-lg bg-red-950/60 border border-red-500/40 flex items-center justify-center text-red-500">
                   <Ban className="w-5 h-5" />
                 </div>
               </div>
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-4 space-y-3 shadow-xs">
+            <div className="bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-4 space-y-3 shadow-xs">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 {/* Search in customers */}
                 <div className="relative flex-1 max-w-md">
@@ -3697,7 +3697,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     placeholder="ابحث بالاسم، أو رقم الهاتف، أو البريد الإلكتروني..."
                     value={userSearchTerm}
                     onChange={(e) => setUserSearchTerm(e.target.value)}
-                    className="w-full pr-9 pl-4 py-2 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37]"
+                    className="w-full pr-9 pl-4 py-2 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37]"
                   />
                   <Search className="w-4 h-4 text-[#D4AF37] absolute right-3 top-2.5 pointer-events-none" />
                   {userSearchTerm && (
@@ -3711,14 +3711,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {/* Sub-tabs: All / Active / Blocked */}
-                <div className="flex items-center gap-1 bg-[#181820] p-1 rounded-xl border border-[#D4AF37]/25 self-start sm:self-auto">
+                <div className="flex items-center gap-1 bg-[#09090B] p-1 rounded-xl border border-[#D4AF37]/25 self-start sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setUserFilterTab('all')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       userFilterTab === 'all'
                         ? 'gold-gradient-bg text-black shadow-xs'
-                        : 'text-neutral-300 hover:text-[#F3E5AB]'
+                        : 'text-neutral-400 hover:text-[#E8C96D]'
                     }`}
                   >
                     الكل ({registeredUsers.length})
@@ -3729,7 +3729,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       userFilterTab === 'active'
                         ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-neutral-300 hover:text-emerald-300'
+                        : 'text-neutral-400 hover:text-emerald-300'
                     }`}
                   >
                     النشطة ({activeUsersList.length})
@@ -3740,7 +3740,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       userFilterTab === 'blocked'
                         ? 'bg-red-600 text-white shadow-xs'
-                        : 'text-neutral-300 hover:text-red-300'
+                        : 'text-neutral-400 hover:text-red-300'
                     }`}
                   >
                     المحظورين ({blockedUsersList.length})
@@ -3751,7 +3751,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             {/* Users List */}
             {filteredUsers.length === 0 ? (
-              <div className="py-14 text-center space-y-3 bg-[#121218] border border-[#D4AF37]/35 rounded-2xl shadow-xs">
+              <div className="py-14 text-center space-y-3 bg-[#121218] border border-[#D4AF37]/30 rounded-2xl shadow-xs">
                 <Users className="w-12 h-12 text-[#D4AF37] mx-auto" />
                 <h4 className="text-base font-bold text-neutral-100">لا توجد حسابات مطابقة للبحث</h4>
                 <p className="text-xs text-neutral-400">
@@ -3770,10 +3770,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   return (
                     <div
                       key={usr.id}
-                      className={`bg-[#121218] rounded-2xl border p-4 sm:p-5 space-y-3.5 transition-all shadow-xs ${
+                      className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 transition-all shadow-xs ${
                         usr.isBlocked
-                          ? 'border-red-500/50 bg-red-950/20'
-                          : 'border-[#D4AF37]/35 hover:border-[#D4AF37]'
+                          ? 'border-red-300 bg-red-950/60/40'
+                          : 'bg-[#121218] border-[#D4AF37]/30 hover:border-[#D4AF37]'
                       }`}
                     >
                       {/* Customer Card Header */}
@@ -3782,7 +3782,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-sm ${
                             usr.isBlocked
                               ? 'bg-red-950/60 border border-red-500/40 text-red-300'
-                              : 'bg-[#181820] border border-[#D4AF37]/45 text-[#E8C96D]'
+                              : 'bg-[#1C1A13] border border-[#D4AF37]/40 text-[#E8C96D]'
                           }`}>
                             {usr.name ? usr.name.slice(0, 2).toUpperCase() : 'LC'}
                           </div>
@@ -3802,13 +3802,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           </div>
                         </div>
 
-                        <span className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-[#181820] text-[#E8C96D] border border-[#D4AF37]/30 font-mono">
+                        <span className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/30 font-mono">
                           {customerOrdersCount} {customerOrdersCount === 1 ? 'طلب' : 'طلبات'}
                         </span>
                       </div>
 
                       {/* Customer Info Box */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-[#181820] p-3 rounded-xl border border-[#D4AF37]/25">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/20">
                         <div className="flex items-center gap-2 text-neutral-300">
                           <Phone className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                           <span className="font-mono dir-ltr font-bold text-neutral-100">{usr.phone}</span>
@@ -3821,10 +3821,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                       {/* Block Reason Note if blocked */}
                       {usr.isBlocked && usr.blockReason && (
-                        <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs flex items-start gap-2">
-                          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                        <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs flex items-start gap-2">
+                          <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-bold block text-[11px] text-red-300">سبب الحظر:</span>
+                            <span className="font-bold block text-[11px] text-red-800">سبب الحظر:</span>
                             <span className="text-xs">{usr.blockReason}</span>
                           </div>
                         </div>
@@ -3836,7 +3836,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleUnblockUser(usr)}
-                            className="flex-1 py-2 px-3 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="flex-1 py-2 px-3 rounded-lg bg-emerald-950/60 hover:bg-emerald-100 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-4 h-4" />
                             <span>فك الحظر واستعادة الحساب</span>
@@ -3848,7 +3848,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               setBlockingUser(usr);
                               setBlockReasonInput('عدم الجدية وتكرار إلغاء الطلبات عند التسليم');
                             }}
-                            className="flex-1 py-2 px-3 rounded-lg bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-500/40 hover:border-red-400 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="flex-1 py-2 px-3 rounded-lg bg-red-950/60 hover:bg-red-100 text-red-300 border border-red-500/40 hover:border-red-300 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Ban className="w-4 h-4" />
                             <span>حظر هذا الحساب من الطلب</span>
@@ -3882,11 +3882,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <div key="tab-staff" className="space-y-6 animate-mac-tab text-right">
             
             {/* Header with Title and Add Button */}
-            <div className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+            <div className="bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-bold text-neutral-100">فريق إدارة وموظفي متجر LC</h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/35">
                     {staffMembers.length} موظف ومدير
                   </span>
                 </div>
@@ -3905,7 +3905,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     setSelfPinError(null);
                     setIsSelfChangePinOpen(true);
                   }}
-                  className="py-2.5 px-4 rounded-xl bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/50 text-[#E8C96D] font-bold text-xs active:scale-95 transition-all shadow-xs flex items-center gap-2 cursor-pointer shrink-0"
+                  className="py-2.5 px-4 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs active:scale-95 transition-all shadow-xs flex items-center gap-2 cursor-pointer shrink-0"
                 >
                   <KeyRound className="w-4 h-4 text-[#D4AF37]" />
                   <span>تغيير رمز حسابي الحالي 🔑</span>
@@ -3931,7 +3931,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
 
             {/* Active Session & Device Push Notifications Info Box */}
-            <div className="bg-[#121218] border border-[#D4AF37]/45 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+            <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
               <div className="space-y-1 text-right">
                 <div className="flex items-center gap-2 flex-wrap">
                   <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
@@ -3957,7 +3957,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     setSelfPinError(null);
                     setIsSelfChangePinOpen(true);
                   }}
-                  className="px-3.5 py-2 bg-[#181820] border border-[#D4AF37]/50 text-[#E8C96D] hover:bg-[#22222C] active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                  className="px-3.5 py-2 bg-[#1C1A13] border border-[#D4AF37]/45 text-[#E8C96D] hover:bg-[#242430] active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
                 >
                   <KeyRound className="w-4 h-4 text-[#D4AF37]" />
                   <span>تغيير رمزي السري</span>
@@ -3977,7 +3977,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       alert('يرجى السماح بالإشعارات من إعدادات المتصفح');
                     }
                   }}
-                  className="px-3.5 py-2 bg-[#181820] border border-[#D4AF37]/40 text-neutral-200 hover:text-[#F3E5AB] active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                  className="px-3.5 py-2 bg-[#09090B] border border-[#D4AF37]/35 text-neutral-300 hover:text-[#E8C96D] hover:bg-[#1C1A13] active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
                 >
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>اختبار رنة الإشعار</span>
@@ -3999,12 +3999,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     className={`p-5 rounded-2xl border transition-all flex flex-col justify-between space-y-4 bg-[#121218] ${
                       isCurrent
                         ? 'border-2 border-[#D4AF37] shadow-md'
-                        : 'border-[#D4AF37]/35 hover:border-[#D4AF37] shadow-xs'
+                        : 'border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-xs'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-[#181820] border border-[#D4AF37]/50 flex items-center justify-center text-lg font-bold text-[#E8C96D] shadow-xs shrink-0">
+                        <div className="w-12 h-12 rounded-2xl bg-[#1C1A13] border border-[#D4AF37]/45 flex items-center justify-center text-lg font-bold text-[#E8C96D] shadow-xs shrink-0">
                           {member.name.charAt(0).toUpperCase()}
                         </div>
                         <div>
@@ -4036,7 +4036,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               setIsSelfChangePinOpen(true);
                             }}
                             title="تغيير الرمز السري لحسابي"
-                            className="px-2.5 py-1.5 rounded-xl bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/50 text-[#E8C96D] text-xs font-bold transition-all cursor-pointer flex items-center gap-1 active:scale-95 shadow-xs"
+                            className="px-2.5 py-1.5 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] text-xs font-bold transition-all cursor-pointer flex items-center gap-1 active:scale-95 shadow-xs"
                           >
                             <KeyRound className="w-3.5 h-3.5 text-[#D4AF37]" />
                             <span>تغيير رمزي</span>
@@ -4055,7 +4055,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 setAdminResetPinError(null);
                               }}
                               title="تغيير وإعادة تعيين رمز هذا الموظف"
-                              className="p-2 rounded-xl bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#E8C96D] transition-all cursor-pointer active:scale-95 shadow-xs"
+                              className="p-2 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#E8C96D] transition-all cursor-pointer active:scale-95 shadow-xs"
                             >
                               <KeyRound className="w-4 h-4 text-[#D4AF37]" />
                             </button>
@@ -4064,7 +4064,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               type="button"
                               onClick={() => setStaffToDelete(member)}
                               title="حذف هذا الموظف"
-                              className="p-2 rounded-xl bg-red-950/60 border border-red-500/40 text-red-400 hover:bg-red-600 hover:text-white transition-all cursor-pointer active:scale-95"
+                              className="p-2 rounded-xl bg-red-950/60 border border-red-500/40 text-red-600 hover:bg-red-600 hover:text-white transition-all cursor-pointer active:scale-95"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -4102,14 +4102,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Add New Staff Member */}
       {isAddStaffModalOpen && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
           onClick={() => setIsAddStaffModalOpen(false)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/50 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/25">
+            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20">
               <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-[#D4AF37]" />
                 <span>إضافة مدير أو موظف جديد للإدارة</span>
@@ -4124,7 +4124,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             <form onSubmit={handleAddNewStaff} className="space-y-3.5 text-xs text-right">
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   اسم الموظف / المدير <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4133,12 +4133,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="مثال: أحمد حميد"
                   value={newStaffName}
                   onChange={(e) => setNewStaffName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37]"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   الرمز السري للدخول (PIN) <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4148,12 +4148,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أدخل رمز سري من 4 أرقام أو حروف"
                   value={newStaffPin}
                   onChange={(e) => setNewStaffPin(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   تأكيد الرمز السري <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4163,21 +4163,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أعد كتابة الرمز للتأكيد"
                   value={newStaffConfirmPin}
                   onChange={(e) => setNewStaffConfirmPin(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   نوع الصلاحية
                 </label>
                 <select
                   value={newStaffRole}
                   onChange={(e) => setNewStaffRole(e.target.value as 'admin' | 'manager')}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 outline-none focus:border-[#D4AF37]"
                 >
-                  <option value="manager" className="bg-[#181820] text-neutral-100">مشرف مبيعات وتجهيز طلبات</option>
-                  <option value="admin" className="bg-[#181820] text-neutral-100">مدير عام (كامل الصلاحيات)</option>
+                  <option value="manager" className="bg-[#121218] text-neutral-100">مشرف مبيعات وتجهيز طلبات</option>
+                  <option value="admin" className="bg-[#121218] text-neutral-100">مدير عام (كامل الصلاحيات)</option>
                 </select>
               </div>
 
@@ -4185,7 +4185,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddStaffModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -4206,14 +4206,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Confirm Delete Staff Member */}
       {staffToDelete && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setStaffToDelete(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border border-red-500/50 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border border-red-500/40 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-2xl bg-red-950/60 border border-red-500/40 flex items-center justify-center text-red-400 mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-red-950/60 border border-red-500/40 flex items-center justify-center text-red-600 mx-auto">
               <UserMinus className="w-6 h-6" />
             </div>
 
@@ -4230,7 +4230,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setStaffToDelete(null)}
-                className="px-4 py-2.5 rounded-xl bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 text-xs font-semibold cursor-pointer"
               >
                 تراجع
               </button>
@@ -4251,14 +4251,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Employee Self Change PIN (Requires Old PIN) */}
       {isSelfChangePinOpen && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
           onClick={() => setIsSelfChangePinOpen(false)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/50 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/25">
+            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20">
               <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#D4AF37]" />
                 <span>تغيير الرمز السري لحسابي ({currentStaffSession?.name || 'المدير'})</span>
@@ -4276,15 +4276,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </p>
 
             {selfPinError && (
-              <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
                 <span>{selfPinError}</span>
               </div>
             )}
 
             <form onSubmit={handleSelfChangePin} className="space-y-3.5 text-xs text-right">
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   الرمز السري القديم / الحالي <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4293,12 +4293,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أدخل الرمز السري القديم"
                   value={selfOldPin}
                   onChange={(e) => setSelfOldPin(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   الرمز السري الجديد (4 أرقام أو أكثر) <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4308,12 +4308,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أدخل الرمز السري الجديد"
                   value={selfNewPin}
                   onChange={(e) => setSelfNewPin(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   تأكيد الرمز السري الجديد <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4323,7 +4323,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أعد كتابة الرمز الجديد للتأكيد"
                   value={selfConfirmPin}
                   onChange={(e) => setSelfConfirmPin(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
                 />
               </div>
 
@@ -4335,7 +4335,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   onChange={(e) => setShowSelfPins(e.target.checked)}
                   className="rounded accent-[#D4AF37] cursor-pointer"
                 />
-                <label htmlFor="show-self-pins-toggle" className="text-neutral-300 text-[11px] cursor-pointer">
+                <label htmlFor="show-self-pins-toggle" className="text-neutral-400 text-[11px] cursor-pointer">
                   إظهار الأرقام أثناء الكتابة
                 </label>
               </div>
@@ -4344,7 +4344,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSelfChangePinOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -4366,14 +4366,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Main Admin Reset Employee PIN directly */}
       {adminResetMember && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
           onClick={() => setAdminResetMember(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/50 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/25">
+            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20">
               <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#D4AF37]" />
                 <span>تعديل الرمز السري للموظف ({adminResetMember.name})</span>
@@ -4386,20 +4386,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </button>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#181820] border border-[#D4AF37]/35 text-xs text-[#E8C96D]">
+            <div className="p-3 rounded-xl bg-[#1C1A13] border border-[#D4AF37]/35 text-xs text-[#E8C96D]">
               بصفتك المدير العام، يمكنك تعيين رمز سري جديد مباشر لـ <strong>{adminResetMember.name}</strong> ليستخدمه في تسجيل الدخول القادم.
             </div>
 
             {adminResetPinError && (
-              <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-200 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
                 <span>{adminResetPinError}</span>
               </div>
             )}
 
             <form onSubmit={handleAdminResetStaffPin} className="space-y-3.5 text-xs text-right">
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   الرمز السري الجديد للموظف <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4409,12 +4409,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أدخل رمز سري جديد للموظف"
                   value={adminNewPinInput}
                   onChange={(e) => setAdminNewPinInput(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1">
+                <label className="block text-neutral-300 font-bold mb-1">
                   تأكيد الرمز السري الجديد <span className="text-[#D4AF37]">*</span>
                 </label>
                 <input
@@ -4424,7 +4424,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="أعد كتابة الرمز للتأكيد"
                   value={adminConfirmPinInput}
                   onChange={(e) => setAdminConfirmPinInput(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37] font-mono tracking-wider"
                 />
               </div>
 
@@ -4432,7 +4432,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <button
                   type="button"
                   onClick={() => setAdminResetMember(null)}
-                  className="px-4 py-2.5 rounded-xl bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -4454,14 +4454,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Edit Product Modal - Rendered via Portal on document.body so it ALWAYS opens fixed in the center of the user's screen viewport */}
       {editingProduct && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setEditingProduct(null)}
         >
           <div 
-            className="w-full max-w-lg bg-[#121218] border-2 border-[#D4AF37]/60 rounded-2xl p-5 sm:p-6 text-right space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto"
+            className="w-full max-w-lg bg-[#121218] border-2 border-[#D4AF37]/55 rounded-2xl p-5 sm:p-6 text-right space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/25 sticky top-0 bg-[#121218] z-10">
+            <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20 sticky top-0 bg-[#121218] z-10">
               <h3 className="text-sm font-bold text-neutral-100">تعديل بيانات ومخزون وصور المنتج</h3>
               <button
                 onClick={() => setEditingProduct(null)}
@@ -4473,18 +4473,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             <form onSubmit={handleSaveEditProduct} className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-neutral-200 font-semibold mb-1">اسم المنتج</label>
+                <label className="block text-neutral-300 font-semibold mb-1">اسم المنتج</label>
                 <input
                   type="text"
                   required
                   value={editingProduct.name}
                   onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-[#181820] border border-[#D4AF37]/35 rounded-lg text-neutral-100 outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2 bg-[#09090B] border border-[#D4AF37]/35 rounded-lg text-neutral-100 outline-none focus:border-[#D4AF37]"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-semibold mb-1">السعر بالدينار العراقي (د.ع)</label>
+                <label className="block text-neutral-300 font-semibold mb-1">السعر بالدينار العراقي (د.ع)</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -4493,7 +4493,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   placeholder="مثال: 25000"
                   value={editPriceInput}
                   onChange={(e) => setEditPriceInput(normalizeDigitsOnly(e.target.value))}
-                  className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-lg text-neutral-100 font-mono text-base sm:text-xs text-left outline-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-lg text-neutral-100 font-mono text-base sm:text-xs text-left outline-none focus:border-[#D4AF37]"
                 />
                 <span className="text-[10px] text-[#E8C96D] font-bold block mt-1">
                   يظهر للزبون: {(Number(editPriceInput) || 0).toLocaleString('en-US')} د.ع
@@ -4502,8 +4502,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               {/* Lists checklist in edit modal */}
               {productLists && productLists.length > 0 && (
-                <div className="bg-[#181820] p-3 rounded-xl border border-[#D4AF37]/30 space-y-2">
-                  <label className="block text-neutral-200 font-semibold">القوائم والمجموعات لهذا المنتج:</label>
+                <div className="bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/25 space-y-2">
+                  <label className="block text-neutral-300 font-semibold">القوائم والمجموعات لهذا المنتج:</label>
                   <div className="flex flex-wrap gap-1.5">
                     {productLists.map((list) => {
                       const isIncluded = list.productIds.includes(editingProduct.id);
@@ -4527,7 +4527,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                             isIncluded
                               ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold'
-                              : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/30 hover:text-[#F3E5AB]'
+                              : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/30 hover:text-[#E8C96D]'
                           }`}
                         >
                           <span>{isIncluded ? '✓' : '+'}</span>
@@ -4540,11 +4540,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               )}
 
               {/* Edit Images List */}
-              <div className="bg-[#181820] p-3 rounded-xl border border-[#D4AF37]/30 space-y-2.5">
-                <label className="block text-neutral-200 font-semibold">صور المنتج:</label>
+              <div className="bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/25 space-y-2.5">
+                <label className="block text-neutral-300 font-semibold">صور المنتج:</label>
                 
                 <div className="flex gap-2">
-                  <label className="flex-1 py-1.5 px-3 bg-[#121218] hover:bg-[#1C1C24] rounded-lg text-center cursor-pointer text-xs font-semibold text-neutral-100 border border-[#D4AF37]/40 flex items-center justify-center gap-1.5">
+                  <label className="flex-1 py-1.5 px-3 bg-[#121218] hover:bg-[#1C1A13] rounded-lg text-center cursor-pointer text-xs font-semibold text-neutral-100 border border-[#D4AF37]/40 flex items-center justify-center gap-1.5">
                     {isEditCompressing ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D4AF37]" /> : <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />}
                     <span>{isEditCompressing ? 'جاري المعالجة...' : 'رفع صور إضافية'}</span>
                     <input
@@ -4564,7 +4564,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       placeholder="أو رابط صورة https://..."
                       value={editImageUrlInput}
                       onChange={(e) => setEditImageUrlInput(e.target.value)}
-                      className="w-full px-2 py-1 bg-[#121218] border border-[#D4AF37]/35 rounded text-xs text-neutral-100 placeholder-neutral-500"
+                      className="w-full px-2 py-1 bg-[#121218] border border-[#D4AF37]/35 rounded text-xs text-neutral-100 placeholder-neutral-400"
                     />
                     <button
                       type="button"
@@ -4594,12 +4594,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
 
               <div>
-                <label className="block text-neutral-200 font-semibold mb-1">وصف المنتج</label>
+                <label className="block text-neutral-300 font-semibold mb-1">وصف المنتج</label>
                 <textarea
                   rows={2}
                   value={editingProduct.description}
                   onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value, shortDesc: e.target.value })}
-                  className="w-full px-3 py-2 bg-[#181820] border border-[#D4AF37]/35 rounded-lg text-neutral-100 outline-none resize-none focus:border-[#D4AF37]"
+                  className="w-full px-3 py-2 bg-[#09090B] border border-[#D4AF37]/35 rounded-lg text-neutral-100 outline-none resize-none focus:border-[#D4AF37]"
                 />
               </div>
 
@@ -4613,7 +4613,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                 return (
                   <>
-                    <div className="bg-[#181820] p-3.5 rounded-xl border border-[#D4AF37]/35 space-y-2.5">
+                    <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <Package className="w-4 h-4 text-[#D4AF37]" />
@@ -4631,7 +4631,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       </div>
 
                       {editVariants.length > 0 ? (
-                        <div className="p-2.5 rounded-lg bg-[#121218] border border-[#D4AF37]/35 text-[11px] text-[#E8C96D] font-bold flex items-center justify-between">
+                        <div className="p-2.5 rounded-lg bg-[#121218] border border-[#D4AF37]/30 text-[11px] text-[#E8C96D] font-bold flex items-center justify-between">
                           <span>يتم حساب المخزون الكلي تلقائياً من مجموع مخزون الألوان/الخانات بالأسفل</span>
                           <span className="font-mono text-xs text-neutral-100">
                             {editVariants.reduce((s, v) => s + v.stockCount, 0)} قطعة
@@ -4646,7 +4646,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               const next = Math.max(0, cur - 1);
                               setEditingProduct({ ...editingProduct, stockCount: next, inStock: next > 0 });
                             }}
-                            className="w-8 h-8 rounded-lg bg-[#121218] border border-[#D4AF37]/40 text-neutral-100 font-bold flex items-center justify-center cursor-pointer"
+                            className="w-8 h-8 rounded-lg bg-[#121218] border border-[#D4AF37]/35 text-neutral-100 font-bold flex items-center justify-center cursor-pointer"
                           >
                             -
                           </button>
@@ -4659,7 +4659,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               const next = Math.max(0, Math.floor(Number(e.target.value) || 0));
                               setEditingProduct({ ...editingProduct, stockCount: next, inStock: next > 0 });
                             }}
-                            className="w-24 px-3 py-1.5 text-center bg-[#121218] border border-[#D4AF37]/45 rounded-lg text-neutral-100 font-mono font-bold text-xs outline-none"
+                            className="w-24 px-3 py-1.5 text-center bg-[#121218] border border-[#D4AF37]/40 rounded-lg text-neutral-100 font-mono font-bold text-xs outline-none"
                           />
                           <button
                             type="button"
@@ -4668,7 +4668,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               const next = cur + 1;
                               setEditingProduct({ ...editingProduct, stockCount: next, inStock: true });
                             }}
-                            className="w-8 h-8 rounded-lg bg-[#121218] border border-[#D4AF37]/40 text-[#E8C96D] font-bold flex items-center justify-center cursor-pointer"
+                            className="w-8 h-8 rounded-lg bg-[#121218] border border-[#D4AF37]/35 text-[#E8C96D] font-bold flex items-center justify-center cursor-pointer"
                           >
                             +
                           </button>
@@ -4679,7 +4679,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 type="button"
                                 key={qty}
                                 onClick={() => setEditingProduct({ ...editingProduct, stockCount: qty, inStock: qty > 0 })}
-                                className="px-2 py-1 rounded bg-[#121218] border border-[#D4AF37]/30 hover:border-[#D4AF37] text-[10px] font-mono font-bold text-neutral-200 cursor-pointer"
+                                className="px-2 py-1 rounded bg-[#121218] border border-[#D4AF37]/30 hover:border-[#D4AF37] text-[10px] font-mono font-bold text-neutral-300 cursor-pointer"
                               >
                                 {qty}
                               </button>
@@ -4690,7 +4690,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </div>
 
                     {/* Edit Custom Product Options / Variants with Per-Option Stock & Image */}
-                    <div className="bg-[#181820] p-3.5 rounded-xl border border-[#D4AF37]/45 space-y-2.5">
+                    <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/40 space-y-2.5">
                       <div className="flex items-center justify-between flex-wrap gap-1">
                         <div className="flex items-center gap-1.5">
                           <Sliders className="w-4 h-4 text-[#D4AF37]" />
@@ -4719,7 +4719,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               customOptionLabel: e.target.value
                             })
                           }
-                          className="w-full px-3 py-1.5 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none focus:border-[#D4AF37]"
+                          className="w-full px-3 py-1.5 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none focus:border-[#D4AF37]"
                         />
                       </div>
 
@@ -4739,7 +4739,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 handleAddEditOptionItems(editOptionInput);
                               }
                             }}
-                            className="flex-1 px-3 py-1.5 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-500 text-xs outline-none focus:border-[#D4AF37]"
+                            className="flex-1 px-3 py-1.5 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none focus:border-[#D4AF37]"
                           />
                           <input
                             type="number"
@@ -4775,7 +4775,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   customOptions: []
                                 })
                               }
-                              className="text-[10px] text-red-400 hover:underline font-bold cursor-pointer"
+                              className="text-[10px] text-red-600 hover:underline font-bold cursor-pointer"
                             >
                               حذف جميع الخانات
                             </button>
@@ -4785,11 +4785,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             {editVariants.map((opt, idx) => (
                               <div
                                 key={opt.name}
-                                className="p-2.5 rounded-xl bg-[#121218] border border-[#D4AF37]/40 space-y-2"
+                                className="p-2.5 rounded-xl bg-[#121218] border border-[#D4AF37]/35 space-y-2"
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2">
-                                    <div className="w-10 h-10 rounded-lg border border-[#D4AF37]/35 bg-[#181820] flex items-center justify-center overflow-hidden shrink-0 p-0.5">
+                                    <div className="w-10 h-10 rounded-lg border border-[#D4AF37]/30 bg-[#09090B] flex items-center justify-center overflow-hidden shrink-0 p-0.5">
                                       {opt.image ? (
                                         <img src={opt.image} alt={opt.name} className="w-full h-full object-contain" />
                                       ) : (
@@ -4807,7 +4807,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   </div>
 
                                   <div className="flex items-center gap-1.5">
-                                    <div className="flex items-center gap-1 bg-[#181820] px-1.5 py-0.5 rounded-lg border border-[#D4AF37]/35">
+                                    <div className="flex items-center gap-1 bg-[#09090B] px-1.5 py-0.5 rounded-lg border border-[#D4AF37]/30">
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -4823,7 +4823,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                             inStock: total > 0
                                           });
                                         }}
-                                        className="w-5 h-5 rounded bg-[#121218] border border-[#D4AF37]/40 text-neutral-100 font-bold text-xs flex items-center justify-center cursor-pointer"
+                                        className="w-5 h-5 rounded bg-[#121218] border border-[#D4AF37]/35 text-neutral-100 font-bold text-xs flex items-center justify-center cursor-pointer"
                                       >
                                         -
                                       </button>
@@ -4862,7 +4862,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                             inStock: total > 0
                                           });
                                         }}
-                                        className="w-5 h-5 rounded bg-[#121218] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-xs flex items-center justify-center cursor-pointer"
+                                        className="w-5 h-5 rounded bg-[#121218] border border-[#D4AF37]/35 text-[#E8C96D] font-bold text-xs flex items-center justify-center cursor-pointer"
                                       >
                                         +
                                       </button>
@@ -4880,7 +4880,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                           stockCount: next.length > 0 ? total : editingProduct.stockCount
                                         });
                                       }}
-                                      className="p-1 text-red-400 hover:text-red-300 cursor-pointer"
+                                      className="p-1 text-red-500 hover:text-red-300 cursor-pointer"
                                       title="حذف هذه الخانة"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -4890,7 +4890,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                                 {/* Image Picker Row for this option */}
                                 <div className="pt-1.5 border-t border-[#D4AF37]/20 flex items-center gap-2 flex-wrap">
-                                  <label className="px-2 py-1 rounded bg-[#181820] hover:bg-[#22222C] border border-[#D4AF37]/40 text-[#E8C96D] font-bold text-[10px] cursor-pointer flex items-center gap-1">
+                                  <label className="px-2 py-1 rounded bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/35 text-[#E8C96D] font-bold text-[10px] cursor-pointer flex items-center gap-1">
                                     <Upload className="w-3 h-3 text-[#D4AF37]" />
                                     <span>رفع صورة لـ ({opt.name})</span>
                                     <input
@@ -4919,7 +4919,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                                 variantOptions: next
                                               });
                                             }}
-                                            className={`w-7 h-7 rounded overflow-hidden border-2 transition-all cursor-pointer p-0.5 bg-[#181820] ${
+                                            className={`w-7 h-7 rounded overflow-hidden border-2 transition-all cursor-pointer p-0.5 bg-[#09090B] ${
                                               isLinked
                                                 ? 'border-[#D4AF37] scale-105'
                                                 : 'border-neutral-700 opacity-65 hover:opacity-100'
@@ -4943,7 +4943,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               })()}
 
               {/* Edit Featured in Strip Toggle */}
-              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#181820] border border-[#D4AF37]/35 hover:border-[#D4AF37] cursor-pointer transition-all">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] cursor-pointer transition-all">
                 <input
                   type="checkbox"
                   checked={editingProduct.isFeaturedInStrip ?? false}
@@ -4980,46 +4980,46 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Printable Delivery Waybill Modal */}
       {waybillOrder && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
           onClick={() => setWaybillOrder(null)}
         >
           <div 
-            className="w-full max-w-xl bg-white text-black rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl text-right"
+            className="w-full max-w-xl bg-[#121218] text-black rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl text-right"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex justify-between items-center border-b pb-4 border-neutral-300">
+            <div className="flex justify-between items-center border-b pb-4 border-neutral-700">
               <div className="text-left font-mono text-xs">
                 <div>رقم البوليصة: <strong>{waybillOrder.orderNumber}</strong></div>
                 <div>التاريخ: {formatDateTime(waybillOrder.createdAt)}</div>
               </div>
               <div>
                 <div className="text-2xl font-bold font-brand tracking-wider">متجر LC</div>
-                <div className="text-xs text-neutral-600">بوليصة توصيل واستلام كاش (يداً بيد)</div>
+                <div className="text-xs text-neutral-400">بوليصة توصيل واستلام كاش (يداً بيد)</div>
               </div>
             </div>
 
             {/* Customer Details Box */}
-            <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-300 space-y-2 text-xs">
-              <div className="text-sm font-bold text-neutral-900 border-b border-neutral-300 pb-1">
+            <div className="bg-[#181820] p-4 rounded-xl border border-neutral-700 space-y-2 text-xs">
+              <div className="text-sm font-bold text-neutral-100 border-b border-neutral-700 pb-1">
                 بيانات المستلم وعنوان التوصيل:
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <span className="text-neutral-500 block">اسم الزبون:</span>
-                  <span className="font-bold text-sm text-neutral-900">{waybillOrder.customer?.name}</span>
+                  <span className="text-neutral-400 block">اسم الزبون:</span>
+                  <span className="font-bold text-sm text-neutral-100">{waybillOrder.customer?.name}</span>
                 </div>
                 <div>
-                  <span className="text-neutral-500 block">رقم هاتف الزبون:</span>
-                  <span className="font-bold font-mono text-base text-neutral-900 dir-ltr">{waybillOrder.customer?.phone}</span>
+                  <span className="text-neutral-400 block">رقم هاتف الزبون:</span>
+                  <span className="font-bold font-mono text-base text-neutral-100 dir-ltr">{waybillOrder.customer?.phone}</span>
                 </div>
               </div>
               <div>
-                <span className="text-neutral-500 block">عنوان التوصيل الدقيق:</span>
-                <span className="font-semibold text-neutral-800">{waybillOrder.customer?.address}</span>
+                <span className="text-neutral-400 block">عنوان التوصيل الدقيق:</span>
+                <span className="font-semibold text-neutral-200">{waybillOrder.customer?.address}</span>
               </div>
               {waybillOrder.customer?.notes && (
-                <div className="bg-amber-50 border border-amber-200 p-2 rounded text-amber-900 font-medium">
+                <div className="bg-amber-950/60 border border-amber-500/40 p-2 rounded text-amber-300 font-medium">
                   ملاحظات إضافية من الزبون: {waybillOrder.customer.notes}
                 </div>
               )}
@@ -5030,7 +5030,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div className="font-bold border-b pb-1">المنتجات المطلوب تسليمها:</div>
               <table className="w-full text-right text-xs">
                 <thead>
-                  <tr className="border-b text-neutral-600">
+                  <tr className="border-b text-neutral-400">
                     <th className="py-1">المنتج</th>
                     <th className="py-1 text-center">الكمية</th>
                     <th className="py-1 text-left">السعر</th>
@@ -5038,9 +5038,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </thead>
                 <tbody>
                   {(waybillOrder.items || []).map((item, i) => (
-                    <tr key={i} className="border-b border-neutral-200">
+                    <tr key={i} className="border-b border-neutral-800">
                       <td className="py-2 font-medium">
-                        <div className="font-bold text-neutral-900">{item?.product?.name}</div>
+                        <div className="font-bold text-neutral-100">{item?.product?.name}</div>
                         {item?.selectedOption && (
                           <div className="text-[11px] font-bold text-[#7A5912] mt-0.5">
                             {item.selectedOptionLabel || item.product?.customOptionLabel || 'الخانة المحددة'}: {item.selectedOption}
@@ -5056,7 +5056,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
 
             {/* Total to Collect */}
-            <div className="bg-neutral-50 p-4 rounded-xl border-2 border-[#D4AF37] space-y-2">
+            <div className="bg-[#181820] p-4 rounded-xl border-2 border-[#D4AF37] space-y-2">
               {(() => {
                 const isWaybillFreeShipping = waybillOrder.isFreeShipping !== undefined
                   ? waybillOrder.isFreeShipping
@@ -5065,21 +5065,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 return (
                   <>
                     <div className="flex items-center justify-between text-xs border-b border-[#D4AF37]/30 pb-1.5">
-                      <span className="text-neutral-700 font-semibold">أجور التوصيل:</span>
+                      <span className="text-neutral-300 font-semibold">أجور التوصيل:</span>
                       {isWaybillFreeShipping ? (
-                        <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-300">
+                        <span className="font-bold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-300">
                           توصيل مجاني 🎉 (0 د.ع)
                         </span>
                       ) : (
-                        <span className="font-bold font-mono text-neutral-800">5,000 د.ع</span>
+                        <span className="font-bold font-mono text-neutral-200">5,000 د.ع</span>
                       )}
                     </div>
                     <div className="flex justify-between items-center pt-1">
                       <div>
-                        <div className="text-xs text-neutral-800 font-bold">المبلغ الكلي المطلوب استلامه نقداً (كاش):</div>
-                        <div className="text-[11px] text-neutral-500">الدفع نقداً عند الاستلام يداً بيد</div>
+                        <div className="text-xs text-neutral-200 font-bold">المبلغ الكلي المطلوب استلامه نقداً (كاش):</div>
+                        <div className="text-[11px] text-neutral-400">الدفع نقداً عند الاستلام يداً بيد</div>
                       </div>
-                      <div className="text-2xl font-black font-mono text-neutral-900">
+                      <div className="text-2xl font-black font-mono text-neutral-100">
                         {formatPrice(grandTotal, waybillOrder.currency)}
                       </div>
                     </div>
@@ -5092,7 +5092,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <div className="flex justify-between items-center pt-3 border-t">
               <button
                 onClick={() => setWaybillOrder(null)}
-                className="px-4 py-2 text-xs text-neutral-600 hover:text-black font-medium cursor-pointer"
+                className="px-4 py-2 text-xs text-neutral-400 hover:text-black font-medium cursor-pointer"
               >
                 إغلاق
               </button>
@@ -5113,15 +5113,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Block Customer Confirmation Modal */}
       {blockingUser && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setBlockingUser(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border border-red-500/50 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border border-red-500/40 rounded-2xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20">
-              <div className="flex items-center gap-2 text-red-400 font-bold text-sm">
+              <div className="flex items-center gap-2 text-red-600 font-bold text-sm">
                 <Ban className="w-5 h-5" />
                 <span>تأكيد حظر حساب الزبون</span>
               </div>
@@ -5140,7 +5140,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </p>
 
               <div>
-                <label className="block text-neutral-200 font-bold mb-1.5">
+                <label className="block text-neutral-300 font-bold mb-1.5">
                   سبب الحظر (سيظهر للإدارة وملاحظات الحظر):
                 </label>
                 <textarea
@@ -5148,7 +5148,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   value={blockReasonInput}
                   onChange={(e) => setBlockReasonInput(e.target.value)}
                   placeholder="مثال: تكرار عدم استلام الطلبات، رقم غير متاح، إلخ..."
-                  className="w-full p-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 outline-none focus:border-red-500 resize-none"
+                  className="w-full p-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none focus:border-red-500 resize-none"
                 />
               </div>
 
@@ -5179,15 +5179,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Delete User Account Confirmation Modal */}
       {userToDelete && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setUserToDelete(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border border-red-500/50 rounded-3xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border border-red-500/40 rounded-3xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20">
-              <div className="flex items-center gap-2 text-red-400 font-bold text-sm">
+              <div className="flex items-center gap-2 text-red-600 font-bold text-sm">
                 <Trash2 className="w-5 h-5" />
                 <span>تأكيد حذف حساب الزبون نهائياً</span>
               </div>
@@ -5203,7 +5203,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <p className="text-neutral-300 leading-relaxed">
                 أنت على وشك حذف حساب الزبون <strong className="text-neutral-100 font-bold">{userToDelete.name || userToDelete.email || userToDelete.phone}</strong> نهائياً من قاعدة بيانات المتجر.
               </p>
-              <p className="text-[11px] text-red-200 bg-red-950/60 p-2.5 rounded-xl border border-red-500/40 font-semibold">
+              <p className="text-[11px] text-red-300 bg-red-950/60 p-2.5 rounded-xl border border-red-500/40 font-semibold">
                 ⚠️ تحذير: لا يمكن التراجع عن هذه الخطوة بعد إتمامها.
               </p>
             </div>
@@ -5253,17 +5253,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Order Rejection Confirmation Modal */}
       {orderToReject && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           onClick={() => setOrderToReject(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#121218] border-2 border-red-500/50 rounded-3xl p-6 text-right space-y-4 shadow-2xl"
+            className="w-full max-w-md bg-[#121218] border-2 border-red-500/40 rounded-3xl p-6 text-right space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20">
-              <div className="flex items-center gap-2 text-red-400 font-bold text-sm">
-                <AlertTriangle className="w-5 h-5 text-red-400" />
+              <div className="flex items-center gap-2 text-red-600 font-bold text-sm">
+                <AlertTriangle className="w-5 h-5 text-red-500" />
                 <span>تأكيد رفض الطلب وإلغاؤه</span>
               </div>
               <button
@@ -5275,7 +5275,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
 
             {/* Order Details Brief Card */}
-            <div className="p-3.5 rounded-2xl bg-[#181820] border border-[#D4AF37]/30 space-y-2 text-xs">
+            <div className="p-3.5 rounded-2xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-neutral-400">رقم الطلب:</span>
                 <span className="font-mono font-bold text-[#E8C96D] dir-ltr">{orderToReject.orderNumber}</span>
@@ -5286,17 +5286,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-neutral-400">رقم الهاتف:</span>
-                <span className="font-mono text-neutral-200 dir-ltr">{orderToReject.customer?.phone || 'غير محدد'}</span>
+                <span className="font-mono text-neutral-300 dir-ltr">{orderToReject.customer?.phone || 'غير محدد'}</span>
               </div>
               <div className="flex items-center justify-between pt-1 border-t border-[#D4AF37]/20">
                 <span className="text-neutral-400">المبلغ الكلي للطلب:</span>
-                <span className="font-mono font-bold text-red-400 text-sm">{formatPrice(orderToReject.totalUSD, orderToReject.currency)}</span>
+                <span className="font-mono font-bold text-red-600 text-sm">{formatPrice(orderToReject.totalUSD, orderToReject.currency)}</span>
               </div>
             </div>
 
             {/* Rejection Reason Selection */}
             <div className="space-y-2 text-xs">
-              <label className="block text-neutral-200 font-bold">
+              <label className="block text-neutral-300 font-bold">
                 حدد سبب رفض الطلب:
               </label>
               
@@ -5319,12 +5319,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     }}
                     className={`w-full text-right p-2.5 rounded-xl border text-xs font-medium transition-all flex items-center justify-between cursor-pointer ${
                       rejectReason === reason
-                        ? 'bg-red-950/70 text-red-200 border-red-500/60 font-bold shadow-xs'
-                        : 'bg-[#181820] text-neutral-300 border-[#D4AF37]/25 hover:text-neutral-100 hover:border-[#D4AF37]/50'
+                        ? 'bg-red-950/60 text-red-300 border-red-300 font-bold shadow-xs'
+                        : 'bg-[#09090B] text-neutral-300 border-[#D4AF37]/25 hover:text-neutral-100 hover:border-[#D4AF37]/50'
                     }`}
                   >
                     <span>{reason}</span>
-                    {rejectReason === reason && <Check className="w-4 h-4 text-red-400" />}
+                    {rejectReason === reason && <Check className="w-4 h-4 text-red-600" />}
                   </button>
                 ))}
               </div>
@@ -5336,14 +5336,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     placeholder="اكتب سبب الرفض هنا..."
                     value={customRejectReason}
                     onChange={(e) => setCustomRejectReason(e.target.value)}
-                    className="w-full p-2.5 bg-[#181820] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-500 text-xs outline-none focus:border-red-500 resize-none"
+                    className="w-full p-2.5 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-neutral-100 placeholder-neutral-400 text-xs outline-none focus:border-red-500 resize-none"
                   />
                 </div>
               )}
             </div>
 
             {/* Warning Message */}
-            <p className="text-[11px] text-red-200 leading-relaxed bg-red-950/60 p-2.5 rounded-xl border border-red-500/40">
+            <p className="text-[11px] text-red-300 leading-relaxed bg-red-950/60 p-2.5 rounded-xl border border-red-500/40">
               ⚠️ عند تأكيد الرفض، سيتم نقل الطلب إلى قسم <strong>"الطلبات المرفوضة"</strong> وإرجاع الكميات للمخزون تلقائياً.
             </p>
 
@@ -5352,7 +5352,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setOrderToReject(null)}
-                className="px-4 py-2.5 rounded-xl bg-[#181820] hover:bg-[#242430] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 text-xs font-semibold transition cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#09090B] hover:bg-[#1C1C24] border border-[#D4AF37]/30 text-neutral-300 hover:text-neutral-100 text-xs font-semibold transition cursor-pointer"
               >
                 تراجع / إلغاء
               </button>
