@@ -1,8 +1,11 @@
-// Service Worker for LC Boutique PWA (Instant App Shell Launch for Native OS Animation + Push Notifications)
-const CACHE_NAME = 'lc-store-shell-v8';
+// Service Worker for LC Boutique PWA (Production App Shell + Push Notifications)
+const CACHE_NAME = 'lc-store-shell-v10';
+const IS_DEV_HOST =
+  self.location.hostname.startsWith('ais-dev-') ||
+  self.location.hostname === 'localhost' ||
+  self.location.hostname === '127.0.0.1';
+
 const APP_SHELL_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/icon.svg',
   '/pwa-192x192.png',
@@ -13,6 +16,7 @@ const APP_SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  if (IS_DEV_HOST) return;
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(APP_SHELL_ASSETS).catch(() => {});
@@ -22,66 +26,86 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    Promise.all([
-      self.clients.claim(),
-      self.registration.navigationPreload
-        ? self.registration.navigationPreload.enable().catch(() => {})
-        : Promise.resolve(),
-      caches.keys().then((keys) => {
-        return Promise.all(
-          keys.map((key) => {
-            if (key !== CACHE_NAME) {
-              return caches.delete(key);
-            }
-          })
-        );
-      }),
-    ])
+    (async () => {
+      await self.clients.claim();
+
+      const keys = await caches.keys();
+      const deletedAny = keys.some((k) => IS_DEV_HOST || k !== CACHE_NAME);
+      await Promise.all(
+        keys.map((key) => {
+          if (IS_DEV_HOST || key !== CACHE_NAME) {
+            return caches.delete(key);
+          }
+          return Promise.resolve(false);
+        })
+      );
+
+      if (IS_DEV_HOST) {
+        if (deletedAny) {
+          const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+          await Promise.all(
+            clientsList.map((client) =>
+              'navigate' in client ? client.navigate(client.url).catch(() => {}) : Promise.resolve()
+            )
+          );
+        }
+        return;
+      }
+
+      if (self.registration.navigationPreload) {
+        await self.registration.navigationPreload.enable().catch(() => {});
+      }
+    })()
   );
 });
 
-// Instant Stale-While-Revalidate for App Shell so Android/Xiaomi OS Launcher animation never times out
 self.addEventListener('fetch', (event) => {
+  if (IS_DEV_HOST) return;
+
   const { request } = event;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Skip cross-origin requests (Firestore, Google Fonts, external CDNs) and backend API routes
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  // Skip cross-origin requests, Vite dev paths, and backend API routes
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
-  // For HTML navigation requests: respond immediately from cache if available so the OS window animates instantly,
-  // while updating the cache in the background
+  // Network-First with fast fallback to cache for HTML navigation so new deploys never load stale chunk hashes
   if (request.mode === 'navigate') {
     event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
-        const cachedIndex = (await cache.match('/index.html')) || (await cache.match('/'));
-        const networkFetch = (async () => {
-          try {
-            const preloadResponse = await event.preloadResponse;
-            if (preloadResponse && preloadResponse.ok) {
-              cache.put('/index.html', preloadResponse.clone());
-              return preloadResponse;
-            }
-            const freshResponse = await fetch(request);
-            if (freshResponse && freshResponse.ok) {
-              cache.put('/index.html', freshResponse.clone());
-            }
-            return freshResponse;
-          } catch (err) {
-            if (cachedIndex) return cachedIndex;
-            throw err;
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        try {
+          const preloadResponse = await event.preloadResponse;
+          if (preloadResponse && preloadResponse.ok) {
+            cache.put('/index.html', preloadResponse.clone());
+            return preloadResponse;
           }
-        })();
-
-        return cachedIndex || networkFetch;
-      })
+          const networkResponse = await Promise.race([
+            fetch(request),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('nav-timeout')), 2500)),
+          ]);
+          if (networkResponse && networkResponse.ok) {
+            cache.put('/index.html', networkResponse.clone());
+            return networkResponse;
+          }
+        } catch {
+          // Fall through to cached shell when offline or timed out
+        }
+        return (await cache.match('/index.html')) || (await cache.match('/')) || fetch(request);
+      })()
     );
     return;
   }
 
-  // For local static assets (JS, CSS, icons, manifest): Stale-While-Revalidate
+  // Static hashed assets & icons: Stale-While-Revalidate
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(request, { ignoreSearch: true });

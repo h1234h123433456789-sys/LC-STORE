@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface SplashScreenProps {
   onFinish?: () => void;
@@ -11,6 +11,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 }) => {
   const [isClosing, setIsClosing] = useState(false);
   const [isDone, setIsDone] = useState(false);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
 
   useEffect(() => {
     // Cleanly remove any static HTML preloader left behind by index.html
@@ -25,21 +27,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
     const finishTimer = setTimeout(() => {
       setIsDone(true);
-      if (onFinish) onFinish();
+      if (onFinishRef.current) onFinishRef.current();
     }, minDuration + 480);
 
     return () => {
       clearTimeout(exitTimer);
       clearTimeout(finishTimer);
     };
-  }, [minDuration, onFinish]);
+  }, [minDuration]);
 
   const handleSkip = () => {
     if (isClosing) return;
     setIsClosing(true);
     setTimeout(() => {
       setIsDone(true);
-      if (onFinish) onFinish();
+      if (onFinishRef.current) onFinishRef.current();
     }, 240);
   };
 

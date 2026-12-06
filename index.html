@@ -77,7 +77,7 @@
         window.__pwaInstallPrompt = null;
       });
     </script>
-    <!-- Preloader Fast-Bypass: Prevents duplicate splash on refresh -->
+    <!-- Preloader Fast-Bypass & Dev Preview Cache Self-Heal -->
     <script>
       try {
         if (sessionStorage.getItem('lc_has_played_intro') === 'true') {
@@ -86,12 +86,23 @@
           s.innerHTML = '#lc-preloader { display: none !important; }';
           document.head.appendChild(s);
         }
+        var h = window.location.hostname || '';
+        if ((h.indexOf('ais-dev-') === 0 || h === 'localhost' || h === '127.0.0.1') && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(regs) {
+            regs.forEach(function(r) { r.unregister().catch(function(){}); });
+          }).catch(function(){});
+          if ('caches' in window) {
+            caches.keys().then(function(keys) {
+              keys.forEach(function(k) { caches.delete(k).catch(function(){}); });
+            }).catch(function(){});
+          }
+        }
       } catch (e) {}
     </script>
   </head>
   <body class="bg-white text-[#1A1814] antialiased selection:bg-[#D4AF37]/30 selection:text-[#6B4F0E]">
     <!-- Preloader placed outside #root to avoid sudden unmounting flash during React bootstrap -->
-    <div id="lc-preloader" style="position: fixed; inset: 0; width: 100vw; height: 100dvh; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: 'Cairo', system-ui, -apple-system, sans-serif; text-align: center; user-select: none; z-index: 2147483647; overflow: hidden;">
+    <div id="lc-preloader" onclick="this.remove()" style="position: fixed; inset: 0; width: 100vw; height: 100dvh; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: 'Cairo', system-ui, -apple-system, sans-serif; text-align: center; user-select: none; z-index: 2147483647; overflow: hidden; cursor: pointer;">
       <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;">
         <div style="position: absolute; width: 260px; height: 260px; border-radius: 9999px; background: radial-gradient(circle, rgba(212,175,55,0.18) 0%, rgba(212,175,55,0.03) 65%, transparent 100%); pointer-events: none;"></div>
         <img src="/pwa-512x512.png" alt="متجر LC الرسمي" style="width: 152px; height: 152px; border-radius: 34px; box-shadow: 0 16px 40px rgba(184, 134, 11, 0.14); position: relative; z-index: 2;" />
@@ -103,6 +114,12 @@
         <div style="margin-top: 14px; font-size: 11px; color: #A3A3A3; font-weight: 500; position: relative; z-index: 2;">انقر في أي مكان للدخول الفوري</div>
       </div>
     </div>
+    <script>
+      setTimeout(function() {
+        var el = document.getElementById('lc-preloader');
+        if (el) el.remove();
+      }, 4500);
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

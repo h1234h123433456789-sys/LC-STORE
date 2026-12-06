@@ -139,14 +139,21 @@ export default function App() {
     return false;
   });
 
-  const handleSplashFinish = () => {
+  const handleSplashFinish = useCallback(() => {
     setHasPlayedIntro(true);
     try {
       sessionStorage.setItem('lc_has_played_intro', 'true');
     } catch {
       // ignore
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const preloader = document.getElementById('lc-preloader');
+    if (preloader) {
+      preloader.remove();
+    }
+  }, []);
 
   const [isFirebaseConnected, setIsFirebaseConnected] = useState<boolean>(true);
 
