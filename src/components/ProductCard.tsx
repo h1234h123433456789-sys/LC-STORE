@@ -110,7 +110,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Out of stock overlay badge */}
           {isEntireProductOutOfStock && (
-            <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
               <span className="px-3 py-1 rounded-full bg-red-950/60 text-red-300 text-xs font-extrabold shadow-sm border border-red-500/40">
                 نفذت الكمية من المخزون
               </span>
@@ -136,7 +136,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </button>
 
           {/* Quick View Overlay on Desktop Hover */}
-          <div className="absolute inset-0 hidden md:flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white/70 backdrop-blur-[2px] z-20">
+          <div className="absolute inset-0 hidden md:flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/65 backdrop-blur-[2px] z-20">
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
