@@ -91,27 +91,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           delay: Math.min(index * 0.015, 0.08)
         }}
         onClick={() => onQuickView(product)}
-        className="group relative flex flex-col bg-white rounded-2xl border border-[#D4AF37]/35 hover:border-[#D4AF37] transition-colors duration-300 overflow-hidden cursor-pointer shadow-xs hover:shadow-sm"
+        className="group relative flex flex-col bg-[#121218] rounded-2xl border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors duration-300 overflow-hidden cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.45)] hover:shadow-[0_12px_32px_rgba(212,175,55,0.12)]"
       >
         {/* Product Image Stage (Compact & Proportional) */}
-        <div className="relative w-full aspect-[4/3] max-h-[185px] sm:max-h-[200px] bg-white overflow-hidden flex items-center justify-center p-2.5 border-b border-[#D4AF37]/20">
+        <div className="relative w-full aspect-[4/3] max-h-[185px] sm:max-h-[200px] bg-[#15151D] overflow-hidden flex items-center justify-center p-2.5 border-b border-[#D4AF37]/20">
           <img
             src={displayedImage}
             alt={product.name}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className={`w-full h-full object-contain object-center transition-transform duration-500 ease-out group-hover:scale-106 ${isEntireProductOutOfStock ? 'opacity-60 grayscale-[35%]' : ''}`}
+            className={`w-full h-full object-contain object-center transition-transform duration-500 ease-out group-hover:scale-106 ${isEntireProductOutOfStock ? 'opacity-50 grayscale-[45%]' : ''}`}
           />
 
           {/* Top-Right Category Label */}
-          <div className="absolute top-2.5 right-2.5 text-[10px] font-bold tracking-wide text-[#8B6914] bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-md border border-[#D4AF37]/45 shadow-xs">
+          <div className="absolute top-2.5 right-2.5 text-[10px] font-bold tracking-wide text-[#E8C96D] bg-[#111116]/90 backdrop-blur-md px-2 py-0.5 rounded-md border border-[#D4AF37]/40 shadow-xs">
             {product.categoryLabel}
           </div>
 
           {/* Out of stock overlay badge */}
           {isEntireProductOutOfStock && (
-            <div className="absolute inset-0 bg-white/45 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
-              <span className="px-3 py-1 rounded-full bg-red-600 text-white text-xs font-extrabold shadow-md border border-red-400">
+            <div className="absolute inset-0 bg-black/55 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
+              <span className="px-3 py-1 rounded-full bg-red-950/90 text-red-200 text-xs font-extrabold shadow-md border border-red-500/60">
                 نفذت الكمية من المخزون
               </span>
             </div>
@@ -119,8 +119,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Multi-image badge if product has multiple photos */}
           {imagesList.length > 1 && (
-            <div className="absolute bottom-2 right-2.5 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/90 backdrop-blur-md border border-[#D4AF37]/40 text-[9.5px] font-mono text-[#7A5912] font-bold shadow-xs">
-              <Images className="w-2.5 h-2.5 text-[#B8860B]" />
+            <div className="absolute bottom-2 right-2.5 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#111116]/90 backdrop-blur-md border border-[#D4AF37]/40 text-[9.5px] font-mono text-[#E8C96D] font-bold shadow-xs">
+              <Images className="w-2.5 h-2.5 text-[#D4AF37]" />
               <span>{imagesList.length} صور</span>
             </div>
           )}
@@ -129,14 +129,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <button
             type="button"
             onClick={handleOpenLightbox}
-            className="absolute top-2.5 left-2.5 z-10 p-1.5 rounded-lg bg-white/90 hover:bg-[#D4AF37] text-neutral-800 hover:text-black border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all backdrop-blur-md shadow-xs active:scale-90 cursor-pointer"
+            className="absolute top-2.5 left-2.5 z-10 p-1.5 rounded-lg bg-[#111116]/90 hover:bg-[#D4AF37] text-[#E8C96D] hover:text-black border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all backdrop-blur-md shadow-xs active:scale-90 cursor-pointer"
             title="توسيع ومعاينة الصورة كاملة"
           >
             <Maximize2 className="w-3 h-3" />
           </button>
 
           {/* Quick View Overlay on Desktop Hover */}
-          <div className="absolute inset-0 hidden md:flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white/60 backdrop-blur-[1.5px] z-20">
+          <div className="absolute inset-0 hidden md:flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/60 backdrop-blur-[1.5px] z-20">
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -156,10 +156,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               whileTap={{ scale: 0.95 }}
               type="button"
               onClick={handleOpenLightbox}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-neutral-900 bg-white/95 border border-[#D4AF37] rounded-lg hover:bg-[#D4AF37] hover:text-black transition-all shadow-sm cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#E8C96D] bg-[#14141B]/95 border border-[#D4AF37] rounded-lg hover:bg-[#D4AF37] hover:text-black transition-all shadow-sm cursor-pointer"
               title="توسيع الصورة"
             >
-              <Maximize2 className="w-3 h-3 text-[#B8860B]" />
+              <Maximize2 className="w-3 h-3" />
               <span>تكبير</span>
             </motion.button>
           </div>
@@ -170,23 +170,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           
           <div className="space-y-1.5 text-right min-w-0 w-full">
             {/* Metadata Row: Category & Live Stock Availability */}
-            <div className="flex items-center justify-between text-[10px] text-neutral-500 gap-2 min-w-0">
+            <div className="flex items-center justify-between text-[10px] text-neutral-400 gap-2 min-w-0">
               <span className="truncate font-medium">
                 {product.categoryLabel}
               </span>
               {isSelectedOptionOutOfStock ? (
-                <span className="text-[9.5px] text-red-600 font-bold shrink-0 flex items-center gap-1 bg-red-50 px-1.5 py-0.5 rounded border border-red-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" />
+                <span className="text-[9.5px] text-red-300 font-bold shrink-0 flex items-center gap-1 bg-red-950/60 px-1.5 py-0.5 rounded border border-red-500/40">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-400 inline-block" />
                   <span>{activeVariant ? `نفذ (${activeVariant.name})` : 'نفذ من المخزون'}</span>
                 </span>
               ) : stockCount <= 3 ? (
-                <span className="text-[9.5px] text-amber-700 font-bold shrink-0 flex items-center gap-1 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse" />
+                <span className="text-[9.5px] text-amber-300 font-bold shrink-0 flex items-center gap-1 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-500/40">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block animate-pulse" />
                   <span>{activeVariant ? `${activeVariant.name}: متبقي ${stockCount}!` : `متبقي ${stockCount} فقط!`}</span>
                 </span>
               ) : (
-                <span className="text-[9.5px] text-emerald-700 font-bold shrink-0 flex items-center gap-1 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                  <Package className="w-2.5 h-2.5 text-emerald-600" />
+                <span className="text-[9.5px] text-emerald-300 font-bold shrink-0 flex items-center gap-1 bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/40">
+                  <Package className="w-2.5 h-2.5 text-emerald-400" />
                   <span>{activeVariant ? `مخزون ${activeVariant.name}: ${stockCount}` : `المخزون: ${stockCount}`}</span>
                 </span>
               )}
@@ -194,7 +194,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Product Title */}
             <h3 
-              className="text-sm sm:text-[15px] font-extrabold text-neutral-900 group-hover:text-[#8B6914] transition-colors line-clamp-1 leading-snug break-words min-w-0"
+              className="text-sm sm:text-[15px] font-extrabold text-white group-hover:text-[#E8C96D] transition-colors line-clamp-1 leading-snug break-words min-w-0"
               title={product.name}
             >
               {product.name}
@@ -202,7 +202,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Short Description */}
             {product.shortDesc && product.shortDesc.trim() !== product.name.trim() && (
-              <p className="text-[11px] text-neutral-600 line-clamp-1 leading-relaxed break-words min-w-0">
+              <p className="text-[11px] text-neutral-400 line-clamp-1 leading-relaxed break-words min-w-0">
                 {product.shortDesc}
               </p>
             )}
@@ -213,7 +213,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="pt-1 space-y-1"
               >
-                <span className="text-[10px] font-bold text-[#8B6914] block">
+                <span className="text-[10px] font-bold text-[#E8C96D] block">
                   {product.customOptionLabel?.trim() || 'اختر اللون / النوع المطلوب'}:
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -232,8 +232,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                           isSelected
                             ? 'gold-gradient-bg text-black border-[#D4AF37] font-extrabold'
                             : isVarOut
-                            ? 'bg-neutral-100 text-neutral-400 border-neutral-200 line-through'
-                            : 'bg-white text-neutral-700 border-[#D4AF37]/35 hover:border-[#D4AF37]'
+                            ? 'bg-neutral-900 text-neutral-500 border-neutral-800 line-through'
+                            : 'bg-[#191922] text-neutral-200 border-[#D4AF37]/30 hover:border-[#D4AF37]'
                         }`}
                         title={isVarOut ? `${v.name} (نفذ من المخزون)` : `${v.name} (المتوفر: ${v.stockCount})`}
                       >
@@ -241,11 +241,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                           <img
                             src={v.image}
                             alt={v.name}
-                            className="w-3.5 h-3.5 rounded-xs object-contain bg-white border border-black/10 shrink-0"
+                            className="w-3.5 h-3.5 rounded-xs object-contain bg-[#111116] border border-white/10 shrink-0"
                           />
                         )}
                         <span>{v.name}</span>
-                        <span className={`text-[9px] font-mono ${isSelected ? 'text-black/80' : isVarOut ? 'text-red-500' : 'text-[#8B6914]'}`}>
+                        <span className={`text-[9px] font-mono ${isSelected ? 'text-black/80' : isVarOut ? 'text-red-400' : 'text-[#E8C96D]'}`}>
                           ({isVarOut ? 'نفذ' : v.stockCount})
                         </span>
                       </button>
@@ -259,23 +259,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* Pricing & Actions */}
           <div className="pt-2 border-t border-[#D4AF37]/20 space-y-2">
             {/* Compact Delivery notice above price */}
-            <div className="text-[9.5px] text-[#8B6914] font-semibold flex items-center justify-between bg-[#FAF7EF] px-2 py-1 rounded-md border border-[#D4AF37]/25">
+            <div className="text-[9.5px] text-[#E8C96D] font-semibold flex items-center justify-between bg-[#181820] px-2 py-1 rounded-md border border-[#D4AF37]/25">
               <span>التوصيل: 5,000 د.ع</span>
               {isFreeShippingPromoActive ? (
-                <span className="text-[9px] text-emerald-700 font-bold">
+                <span className="text-[9px] text-emerald-300 font-bold">
                   مجاني فوق {formatPrice(freeShippingConfig?.minOrderAmountIQD, 'IQD')}
                 </span>
               ) : (
-                <span className="text-[9px] text-neutral-500">كافة المحافظات</span>
+                <span className="text-[9px] text-neutral-400">كافة المحافظات</span>
               )}
             </div>
 
             {/* Price display */}
             <div className="flex items-baseline justify-between">
-              <span className="text-[11px] text-neutral-600 font-semibold">السعر:</span>
+              <span className="text-[11px] text-neutral-400 font-semibold">السعر:</span>
               <div className="flex items-baseline gap-1.5">
                 {product.originalPriceUSD && (
-                  <span className="text-[11px] text-neutral-400 line-through tabular-nums font-mono">
+                  <span className="text-[11px] text-neutral-500 line-through tabular-nums font-mono">
                     {formatPrice(product.originalPriceUSD, currency)}
                   </span>
                 )}
@@ -299,12 +299,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 }}
                 className={`w-full flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-lg transition-colors ${
                   isSelectedOptionOutOfStock
-                    ? 'bg-neutral-100 text-neutral-400 border border-neutral-200 cursor-not-allowed'
-                    : 'text-[#7A5912] bg-[#FAF7EF] border border-[#D4AF37]/45 hover:border-[#D4AF37] hover:bg-[#F3ECE0] cursor-pointer'
+                    ? 'bg-neutral-900 text-neutral-500 border border-neutral-800 cursor-not-allowed'
+                    : 'text-[#E8C96D] bg-[#1A1812] border border-[#D4AF37]/50 hover:border-[#E8C96D] hover:bg-[#232016] cursor-pointer'
                 }`}
                 title={isSelectedOptionOutOfStock ? 'نفذت الكمية من المخزون' : 'إضافة إلى حقيبة التسوق'}
               >
-                <ShoppingBag className={`w-3 h-3 shrink-0 ${isSelectedOptionOutOfStock ? 'text-neutral-400' : 'text-[#B8860B]'}`} />
+                <ShoppingBag className={`w-3 h-3 shrink-0 ${isSelectedOptionOutOfStock ? 'text-neutral-500' : 'text-[#E8C96D]'}`} />
                 <span className="truncate">{isSelectedOptionOutOfStock ? 'نفذ المخزون' : 'إضافة للسلة'}</span>
               </motion.button>
 
@@ -320,12 +320,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 }}
                 className={`w-full flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-extrabold rounded-lg transition-all ${
                   isSelectedOptionOutOfStock
-                    ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed'
+                    ? 'bg-neutral-900 text-neutral-500 border border-neutral-800 cursor-not-allowed'
                     : 'text-black gold-gradient-bg hover:brightness-110 cursor-pointer'
                 }`}
                 title={isSelectedOptionOutOfStock ? 'نفذت الكمية من المخزون' : 'طلب فوري كاش'}
               >
-                <Zap className={`w-3 h-3 shrink-0 ${isSelectedOptionOutOfStock ? 'text-neutral-400' : 'fill-black'}`} />
+                <Zap className={`w-3 h-3 shrink-0 ${isSelectedOptionOutOfStock ? 'text-neutral-500' : 'fill-black'}`} />
                 <span className="truncate">{isSelectedOptionOutOfStock ? 'غير متوفر' : 'شراء الآن'}</span>
               </motion.button>
             </div>

@@ -147,7 +147,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-[100] w-full h-[100dvh] bg-white overflow-hidden text-right"
+          className="fixed inset-0 z-[100] w-full h-[100dvh] bg-[#09090B] text-neutral-100 overflow-hidden text-right"
         >
           {/* Animated Full-Screen Modal Content Container */}
           <motion.div
@@ -158,24 +158,24 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
             className="relative z-10 w-full h-full flex flex-col overflow-hidden"
           >
             {/* Top Sticky Header Bar */}
-            <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-sm">
+            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.65)]">
               <div className="flex items-center gap-3">
                 <button
                   onClick={onClose}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7EF] hover:bg-[#F3ECE0] border border-[#D4AF37]/45 text-[#7A5912] font-bold text-xs transition-all cursor-pointer active:scale-95"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#14141B] hover:bg-[#1D1D26] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-all cursor-pointer active:scale-95"
                 >
-                  <ArrowRight className="w-4 h-4 text-[#B8860B]" />
+                  <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
                   <span>إغلاق والعودة للمتجر</span>
                 </button>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-[#FAF7EF] border border-[#D4AF37]/40 text-[#B8860B]">
+                <div className="p-2 rounded-xl bg-[#14141B] border border-[#D4AF37]/40 text-[#E8C96D]">
                   <Package className="w-4 h-4" />
                 </div>
-                <h3 className="text-sm sm:text-base font-bold text-neutral-900 flex items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                   <span>طلباتي ومتابعة الشحن</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-[#FAF4E1] text-[#7A5912] font-mono border border-[#D4AF37]/40">
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-[#1C1A13] text-[#E8C96D] font-mono border border-[#D4AF37]/40">
                     {userOrders.length} طلب
                   </span>
                 </h3>
@@ -189,20 +189,20 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
             >
               {/* ================= CUSTOMER PROFILE CARD ================= */}
               {user && (
-                <div className="bg-white border border-[#D4AF37]/35 rounded-2xl p-4 shrink-0 transition-all shadow-sm">
+                <div className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-4 shrink-0 transition-all shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
                   {!isEditingProfile ? (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-xl bg-[#FAF7EF] border border-[#D4AF37]/45 flex items-center justify-center font-bold text-sm text-[#7A5912]">
+                        <div className="w-11 h-11 rounded-xl bg-[#181820] border border-[#D4AF37]/45 flex items-center justify-center font-bold text-sm text-[#E8C96D]">
                           {user?.name ? user.name.slice(0, 2).toUpperCase() : 'LC'}
                         </div>
                         <div>
-                          <h4 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
+                          <h4 className="text-sm font-bold text-white flex items-center gap-2">
                             <span>{user?.name || 'الزبون'}</span>
                           </h4>
-                          <div className="flex items-center gap-3 text-xs text-neutral-500 mt-0.5">
+                          <div className="flex items-center gap-3 text-xs text-neutral-400 mt-0.5">
                             <span className="font-mono dir-ltr">{user?.phone || 'بدون هاتف'}</span>
-                            <span className="text-neutral-300">·</span>
+                            <span className="text-neutral-600">·</span>
                             <span className="font-mono dir-ltr truncate max-w-[180px]">{user?.email || user?.contactValue}</span>
                           </div>
                         </div>
@@ -211,23 +211,23 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                       <button
                         type="button"
                         onClick={handleStartEdit}
-                        className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#7A5912] bg-[#FAF7EF] border border-[#D4AF37]/45 hover:border-[#D4AF37] hover:bg-[#F3ECE0] transition-all flex items-center justify-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                        className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#E8C96D] bg-[#181820] border border-[#D4AF37]/45 hover:border-[#D4AF37] hover:bg-[#22222C] transition-all flex items-center justify-center gap-1.5 cursor-pointer self-start sm:self-auto"
                       >
-                        <Edit3 className="w-3.5 h-3.5 text-[#B8860B]" />
+                        <Edit3 className="w-3.5 h-3.5 text-[#D4AF37]" />
                         <span>تعديل الاسم والهاتف</span>
                       </button>
                     </div>
                   ) : (
                     <form onSubmit={handleSaveProfile} className="space-y-3">
-                      <div className="flex items-center justify-between pb-2 border-b border-[#D4AF37]/20 text-xs font-bold text-[#7A5912]">
+                      <div className="flex items-center justify-between pb-2 border-b border-[#D4AF37]/20 text-xs font-bold text-[#E8C96D]">
                         <div className="flex items-center gap-1.5">
-                          <Edit3 className="w-4 h-4 text-[#B8860B]" />
+                          <Edit3 className="w-4 h-4 text-[#D4AF37]" />
                           <span>تعديل اسم الزبون ورقم الهاتف</span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setIsEditingProfile(false)}
-                          className="text-neutral-500 hover:text-neutral-900"
+                          className="text-neutral-400 hover:text-white cursor-pointer"
                         >
                           إلغاء
                         </button>
@@ -236,17 +236,17 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                       {profileMsg && (
                         <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
                           profileMsg.type === 'success'
-                            ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
-                            : 'bg-red-50 border border-red-200 text-red-700'
+                            ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-200'
+                            : 'bg-red-950/60 border border-red-500/40 text-red-200'
                         }`}>
-                          {profileMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                          {profileMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-red-400" />}
                           <span>{profileMsg.text}</span>
                         </div>
                       )}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] text-neutral-700 font-semibold mb-1">
+                          <label className="block text-[11px] text-neutral-300 font-semibold mb-1">
                             الاسم الكامل:
                           </label>
                           <input
@@ -255,11 +255,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             placeholder="مثال: علي محمد"
-                            className="w-full px-3 py-2 text-xs bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-900 outline-none"
+                            className="w-full px-3 py-2 text-xs bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-neutral-700 font-semibold mb-1">
+                          <label className="block text-[11px] text-neutral-300 font-semibold mb-1">
                             رقم الهاتف (للتوصيل):
                           </label>
                           <input
@@ -269,7 +269,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                             value={editPhone}
                             onChange={(e) => setEditPhone(e.target.value)}
                             placeholder="0770 123 4567"
-                            className="w-full px-3 py-2 text-xs bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-900 outline-none text-right"
+                            className="w-full px-3 py-2 text-xs bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-500 outline-none text-right"
                           />
                         </div>
                       </div>
@@ -278,7 +278,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setIsEditingProfile(false)}
-                          className="px-3 py-1.5 text-xs text-neutral-600 hover:text-neutral-900"
+                          className="px-3 py-1.5 text-xs text-neutral-400 hover:text-white cursor-pointer"
                         >
                           إلغاء
                         </button>
@@ -303,11 +303,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   onClick={() => setFilterTab('all')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     filterTab === 'all'
-                      ? 'bg-[#FAF4E1] text-[#7A5912] border border-[#D4AF37] shadow-xs'
-                      : 'bg-white text-neutral-600 hover:text-neutral-900 border border-[#D4AF37]/30'
+                      ? 'bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37] shadow-xs'
+                      : 'bg-[#121218] text-neutral-300 hover:text-white border border-[#D4AF37]/30'
                   }`}
                 >
-                  <ShoppingBag className="w-3.5 h-3.5 text-[#B8860B]" />
+                  <ShoppingBag className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>كافة الطلبات ({userOrders.length})</span>
                 </button>
 
@@ -316,11 +316,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   onClick={() => setFilterTab('pending')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     filterTab === 'pending'
-                      ? 'bg-amber-50 text-amber-800 border border-amber-400 shadow-xs'
-                      : 'bg-white text-neutral-600 hover:text-neutral-900 border border-[#D4AF37]/30'
+                      ? 'bg-amber-950/60 text-amber-300 border border-amber-500/50 shadow-xs'
+                      : 'bg-[#121218] text-neutral-300 hover:text-white border border-[#D4AF37]/30'
                   }`}
                 >
-                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                  <Clock className="w-3.5 h-3.5 text-amber-400" />
                   <span>بانتظار الموافقة ({pendingCount})</span>
                 </button>
 
@@ -329,11 +329,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   onClick={() => setFilterTab('approved')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     filterTab === 'approved'
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-xs'
-                      : 'bg-white text-neutral-600 hover:text-neutral-900 border border-[#D4AF37]/30'
+                      ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/50 shadow-xs'
+                      : 'bg-[#121218] text-neutral-300 hover:text-white border border-[#D4AF37]/30'
                   }`}
                 >
-                  <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                  <Truck className="w-3.5 h-3.5 text-emerald-400" />
                   <span>تمت الموافقة / جاري الشحن ({approvedCount})</span>
                 </button>
 
@@ -342,11 +342,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   onClick={() => setFilterTab('delivered')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     filterTab === 'delivered'
-                      ? 'bg-sky-50 text-sky-800 border border-sky-400 shadow-xs'
-                      : 'bg-white text-neutral-600 hover:text-neutral-900 border border-[#D4AF37]/30'
+                      ? 'bg-sky-950/60 text-sky-300 border border-sky-500/50 shadow-xs'
+                      : 'bg-[#121218] text-neutral-300 hover:text-white border border-[#D4AF37]/30'
                   }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
                   <span>تم الاستلام بنجاح ({deliveredCount})</span>
                 </button>
 
@@ -355,11 +355,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   onClick={() => setFilterTab('rejected')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     filterTab === 'rejected'
-                      ? 'bg-red-50 text-red-800 border border-red-400 shadow-xs'
-                      : 'bg-white text-neutral-600 hover:text-neutral-900 border border-[#D4AF37]/30'
+                      ? 'bg-red-950/60 text-red-300 border border-red-500/50 shadow-xs'
+                      : 'bg-[#121218] text-neutral-300 hover:text-white border border-[#D4AF37]/30'
                   }`}
                 >
-                  <XCircle className="w-3.5 h-3.5 text-red-600" />
+                  <XCircle className="w-3.5 h-3.5 text-red-400" />
                   <span>مرفوضة / ملغية ({rejectedCount})</span>
                 </button>
               </div>
@@ -374,12 +374,12 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                 className="py-2 space-y-3.5"
               >
                 {filteredOrders.length === 0 ? (
-                  <div className="text-center py-12 space-y-3 bg-white rounded-2xl border border-[#D4AF37]/30 shadow-sm">
-                    <Package className="w-12 h-12 text-[#B8860B]/70 mx-auto" />
-                    <div className="text-sm font-bold text-neutral-900">
+                  <div className="text-center py-12 space-y-3 bg-[#121218] rounded-2xl border border-[#D4AF37]/30 shadow-sm">
+                    <Package className="w-12 h-12 text-[#D4AF37]/70 mx-auto" />
+                    <div className="text-sm font-bold text-white">
                       {filterTab === 'all' ? 'لا توجد طلبات سابقة حتى الآن' : 'لا توجد طلبات في هذه الخانة حالياً'}
                     </div>
-                    <p className="text-xs text-neutral-500 max-w-md mx-auto leading-relaxed px-4">
+                    <p className="text-xs text-neutral-400 max-w-md mx-auto leading-relaxed px-4">
                       {filterTab === 'all'
                         ? 'أي طلب تقوم بإتمامه سيظهر هنا مع التحديث المباشر لحالة الشحن والتوصيل'
                         : 'تتحدث حالة طلباتك تلقائياً عند موافقة الإدارة وشحن المنتج أو تسليمه'}
@@ -393,16 +393,16 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.18, delay: Math.min(idx * 0.03, 0.15) }}
                       style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
-                      className="bg-white border border-[#D4AF37]/35 hover:border-[#D4AF37] rounded-2xl p-4 sm:p-5 space-y-3.5 transition-colors shadow-sm"
+                      className="bg-[#121218] border border-[#D4AF37]/35 hover:border-[#D4AF37] rounded-2xl p-4 sm:p-5 space-y-3.5 transition-colors shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
                     >
                       {/* Order Header */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#D4AF37]/20">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-[#7A5912] text-sm dir-ltr">
+                          <span className="font-mono font-bold text-[#E8C96D] text-sm dir-ltr">
                             {ord.orderNumber}
                           </span>
-                          <span className="text-neutral-300">·</span>
-                          <span className="text-xs text-neutral-500 flex items-center gap-1 font-mono">
+                          <span className="text-neutral-600">·</span>
+                          <span className="text-xs text-neutral-400 flex items-center gap-1 font-mono">
                             <Calendar className="w-3 h-3 text-neutral-400" />
                             <span>{formatDateTime(ord.createdAt)}</span>
                           </span>
@@ -410,58 +410,58 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
 
                         {/* Status Badge */}
                         {ord.status === 'pending' && (
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-300">
-                            <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300 bg-amber-950/60 px-3 py-1 rounded-full border border-amber-500/40">
+                            <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
                             <span>بانتظار موافقة المتجر</span>
                           </div>
                         )}
                         {ord.status === 'approved' && (
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-300">
-                            <Truck className="w-3.5 h-3.5 text-emerald-600" />
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-500/40">
+                            <Truck className="w-3.5 h-3.5 text-emerald-400" />
                             <span>تمت الموافقة - قيد التجهيز والشحن</span>
                           </div>
                         )}
                         {ord.status === 'delivered' && (
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-sky-800 bg-sky-50 px-3 py-1 rounded-full border border-sky-300">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-sky-300 bg-sky-950/60 px-3 py-1 rounded-full border border-sky-500/40">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-400" />
                             <span>تم استلام الطلب والتسليم كاش بنجاح</span>
                           </div>
                         )}
                         {ord.status === 'rejected' && (
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-red-800 bg-red-50 px-3 py-1 rounded-full border border-red-300">
-                            <XCircle className="w-3.5 h-3.5 text-red-600" />
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-red-300 bg-red-950/60 px-3 py-1 rounded-full border border-red-500/40">
+                            <XCircle className="w-3.5 h-3.5 text-red-400" />
                             <span>تم رفض / إلغاء الطلب</span>
                           </div>
                         )}
                       </div>
 
                       {/* Items List */}
-                      <div className="space-y-2.5 bg-[#FAF8F2] p-3 rounded-xl border border-[#D4AF37]/25">
+                      <div className="space-y-2.5 bg-[#181820] p-3 rounded-xl border border-[#D4AF37]/25">
                         {(ord.items || []).map((item, idx) => (
                           <div key={`${item?.product?.id || idx}-${item?.selectedOption || ''}`} className="flex items-center justify-between text-xs">
                             <div className="flex items-center gap-2.5">
                               <img
-                                src={item?.selectedOptionImage || item?.product?.image || 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=400&auto=format&fit=crop'}
+                                src={item?.selectedOptionImage || item?.product?.image || '/icon.svg'}
                                 alt={item?.product?.name || 'منتج'}
-                                className="w-10 h-10 rounded-lg object-contain bg-white p-0.5 border border-[#D4AF37]/30 shrink-0"
+                                className="w-10 h-10 rounded-lg object-contain bg-[#121218] p-0.5 border border-[#D4AF37]/30 shrink-0"
                               />
                               <div>
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-neutral-900 font-bold line-clamp-1 max-w-[260px]">
+                                  <span className="text-white font-bold line-clamp-1 max-w-[260px]">
                                     {item?.product?.name || 'منتج'}
                                   </span>
                                   {item?.selectedOption && (
-                                    <span className="px-2 py-0.5 rounded-md bg-white border border-[#D4AF37]/50 text-[10px] font-extrabold text-[#7A5912]">
+                                    <span className="px-2 py-0.5 rounded-md bg-[#121218] border border-[#D4AF37]/40 text-[10px] font-extrabold text-[#E8C96D]">
                                       {item.selectedOptionLabel || item.product?.customOptionLabel || 'الخانة'}: {item.selectedOption}
                                     </span>
                                   )}
                                 </div>
-                                <span className="text-neutral-500 font-mono text-[11px] block mt-0.5">
+                                <span className="text-neutral-400 font-mono text-[11px] block mt-0.5">
                                   الكمية: × {item?.quantity || 1}
                                 </span>
                               </div>
                             </div>
-                            <span className="text-[#7A5912] font-bold tabular-nums font-mono text-sm">
+                            <span className="text-[#E8C96D] font-bold tabular-nums font-mono text-sm">
                               {formatPrice((item?.product?.priceUSD || 0) * (item?.quantity || 1), ord.currency)}
                             </span>
                           </div>
@@ -469,16 +469,16 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                       </div>
 
                       {/* Customer Address & Shipping Info */}
-                      <div className="pt-2 border-t border-[#D4AF37]/20 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-neutral-600">
+                      <div className="pt-2 border-t border-[#D4AF37]/20 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-neutral-300">
                         {ord.customer?.phone && (
                           <div className="flex items-center gap-1.5">
-                            <Phone className="w-3.5 h-3.5 text-[#B8860B] shrink-0" />
-                            <span>هاتف المستلم: <span className="font-mono dir-ltr text-neutral-900 font-bold">{ord.customer.phone}</span></span>
+                            <Phone className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                            <span>هاتف المستلم: <span className="font-mono dir-ltr text-white font-bold">{ord.customer.phone}</span></span>
                           </div>
                         )}
                         {ord.customer?.address && (
                           <div className="flex items-center gap-1.5 truncate">
-                            <MapPin className="w-3.5 h-3.5 text-[#B8860B] shrink-0" />
+                            <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                             <span className="truncate" title={ord.customer.address}>العنوان: {ord.customer.address}</span>
                           </div>
                         )}
@@ -486,19 +486,19 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
 
                       {/* Admin notes if any */}
                       {ord.adminNotes && (
-                        <div className="p-2.5 rounded-lg bg-[#FAF7EF] border border-[#D4AF37]/35 text-xs text-neutral-700">
-                          <span className="text-[#8B6914] font-bold block text-[11px] mb-0.5">ملاحظات المتجر:</span>
+                        <div className="p-2.5 rounded-lg bg-[#181820] border border-[#D4AF37]/35 text-xs text-neutral-200">
+                          <span className="text-[#E8C96D] font-bold block text-[11px] mb-0.5">ملاحظات المتجر:</span>
                           <span>{ord.adminNotes}</span>
                         </div>
                       )}
 
                       {/* Total & Payment Method */}
                       <div className="pt-2.5 border-t border-[#D4AF37]/20 flex items-center justify-between text-xs">
-                        <span className="text-emerald-700 flex items-center gap-1 font-semibold">
+                        <span className="text-emerald-300 flex items-center gap-1 font-semibold">
                           <Banknote className="w-3.5 h-3.5" />
                           <span>الدفع كاش عند الاستلام بالدينار العراقي</span>
                         </span>
-                        <div className="flex items-center gap-1.5 font-bold text-neutral-900">
+                        <div className="flex items-center gap-1.5 font-bold text-white">
                           <span>المبلغ الكلي:</span>
                           <span className="gold-gradient-text tabular-nums font-bold text-base font-mono">
                             {formatPrice(ord.totalUSD, ord.currency)}
@@ -512,13 +512,13 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
 
               {/* Modal Footer */}
               <div className="pt-4 border-t border-[#D4AF37]/20 flex items-center justify-between shrink-0">
-                <div className="text-xs text-neutral-500">
+                <div className="text-xs text-neutral-400">
                   تحديث البيانات لحظي وسحابي عبر Firebase
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-5 py-2 text-xs font-bold text-[#7A5912] hover:text-neutral-900 bg-white border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-xl transition-colors cursor-pointer active:scale-95"
+                  className="px-5 py-2 text-xs font-bold text-[#E8C96D] hover:text-white bg-[#121218] border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-xl transition-colors cursor-pointer active:scale-95"
                 >
                   إغلاق
                 </button>

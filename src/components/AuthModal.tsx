@@ -148,21 +148,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="fixed inset-0 z-[125] w-full h-[100dvh] bg-white flex flex-col overflow-hidden text-right"
+          className="fixed inset-0 z-[125] w-full h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
         >
           {/* Top Sticky Header Bar */}
-          <header className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-sm">
+          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.65)]">
             <div className="flex items-center gap-3">
               <button
                 onClick={onClose}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF7EF] hover:bg-[#F3ECE0] border border-[#D4AF37]/45 text-[#7A5912] font-bold text-xs transition-all cursor-pointer active:scale-95"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#14141B] hover:bg-[#1D1D26] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-all cursor-pointer active:scale-95"
               >
-                <ArrowRight className="w-4 h-4 text-[#B8860B]" />
+                <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
                 <span>العودة للمتجر</span>
               </button>
             </div>
 
-            <div className="text-sm font-bold text-neutral-900 flex items-center gap-2">
+            <div className="text-sm font-bold text-white flex items-center gap-2">
               <span className="gold-gradient-text tracking-widest font-brand font-extrabold text-base">LC BOUTIQUE</span>
             </div>
           </header>
@@ -174,17 +174,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
               transition={{ type: 'spring', damping: 26, stiffness: 300 }}
-              className="relative w-full max-w-md bg-white border border-[#D4AF37]/45 rounded-2xl shadow-[0_12px_40px_rgba(212,175,55,0.16)] p-5 sm:p-7 my-auto"
+              className="relative w-full max-w-md bg-[#121218] border border-[#D4AF37]/40 rounded-2xl shadow-[0_16px_50px_rgba(0,0,0,0.75)] p-5 sm:p-7 my-auto"
             >
               
               {/* Header */}
               <div className="text-center space-y-1.5 mb-5">
-                <h3 className="text-base sm:text-lg font-bold text-neutral-900">
+                <h3 className="text-base sm:text-lg font-bold text-white">
                   {activeTab === 'register' ? 'إنشاء حساب جديد محمي برمز سري' : 'تسجيل الدخول إلى حسابك'}
                 </h3>
-                <p className="text-xs text-neutral-600 leading-relaxed">
+                <p className="text-xs text-neutral-400 leading-relaxed">
                   {reason ? (
-                    <span className="text-[#8B6914] font-semibold block">{reason}</span>
+                    <span className="text-[#E8C96D] font-semibold block">{reason}</span>
                   ) : (
                     'سجل حسابك لحفظ طلبيتك ومتابعة حالة التوصيل فوراً'
                   )}
@@ -192,7 +192,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
 
               {/* Toggle Tabs */}
-              <div className="flex rounded-xl bg-[#FAF7EF] p-1 border border-[#D4AF37]/30 mb-5 relative">
+              <div className="flex rounded-xl bg-[#181820] p-1 border border-[#D4AF37]/30 mb-5 relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -203,7 +203,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className={`relative flex-1 py-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                     activeTab === 'register'
                       ? 'text-black'
-                      : 'text-neutral-600 hover:text-neutral-900'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   {activeTab === 'register' && (
@@ -226,7 +226,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className={`relative flex-1 py-2 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                     activeTab === 'login'
                       ? 'text-black'
-                      : 'text-neutral-600 hover:text-neutral-900'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   {activeTab === 'login' && (
@@ -246,9 +246,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <motion.div
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold flex items-center gap-2"
+                  className="mb-4 p-3 bg-red-950/60 border border-red-500/40 rounded-xl text-xs text-red-200 font-semibold flex items-center gap-2"
                 >
-                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
                   <span>{error}</span>
                 </motion.div>
               )}
@@ -257,9 +257,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <motion.div
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-700 font-semibold flex items-center gap-2"
+                  className="mb-4 p-3 bg-emerald-950/60 border border-emerald-500/40 rounded-xl text-xs text-emerald-200 font-semibold flex items-center gap-2"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>{successMsg}</span>
                 </motion.div>
               )}
@@ -276,7 +276,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className="space-y-3"
                 >
                   <div>
-                    <label className="block text-xs text-neutral-700 font-semibold mb-1">الاسم الكامل *</label>
+                    <label className="block text-xs text-neutral-300 font-semibold mb-1">الاسم الكامل *</label>
                     <div className="relative">
                       <UserIcon className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -285,13 +285,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder="مثال: علي الحسين"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs text-neutral-700 font-semibold mb-1">رقم الهاتف (للتواصل عند التسليم) *</label>
+                    <label className="block text-xs text-neutral-300 font-semibold mb-1">رقم الهاتف (للتواصل عند التسليم) *</label>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -301,13 +301,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={regPhone}
                         onChange={(e) => setRegPhone(e.target.value)}
                         placeholder="0770XXXXXXX"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-right"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-right"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs text-neutral-700 font-semibold mb-1">البريد الإلكتروني *</label>
+                    <label className="block text-xs text-neutral-300 font-semibold mb-1">البريد الإلكتروني *</label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -322,33 +322,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={regEmail}
                         onChange={(e) => setRegEmail(cleanInvisibleChars(e.target.value))}
                         placeholder="yourname@gmail.com"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-right"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-right"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-xs text-neutral-700 font-semibold mb-1">رمز المرور *</label>
+                      <label className="block text-xs text-neutral-300 font-semibold mb-1">رمز المرور *</label>
                       <input
                         type={showRegPassword ? 'text' : 'password'}
                         required
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
                         placeholder="••••"
-                        className="w-full px-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
+                        className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-center font-mono"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs text-neutral-700 font-semibold mb-1">تأكيد الرمز *</label>
+                      <label className="block text-xs text-neutral-300 font-semibold mb-1">تأكيد الرمز *</label>
                       <input
                         type={showRegPassword ? 'text' : 'password'}
                         required
                         value={regConfirmPassword}
                         onChange={(e) => setRegConfirmPassword(e.target.value)}
                         placeholder="••••"
-                        className="w-full px-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
+                        className="w-full px-3 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-center font-mono"
                       />
                     </div>
                   </div>
@@ -379,7 +379,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className="space-y-4"
                 >
                   <div>
-                    <label className="block text-xs text-neutral-700 font-semibold mb-1">البريد الإلكتروني أو رقم الهاتف</label>
+                    <label className="block text-xs text-neutral-300 font-semibold mb-1">البريد الإلكتروني أو رقم الهاتف</label>
                     <div className="relative">
                       <UserIcon className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -390,13 +390,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={loginIdentifier}
                         onChange={(e) => setLoginIdentifier(e.target.value)}
                         placeholder="بريدك أو رقم هاتفك"
-                        className="w-full pr-9 pl-3 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-right"
+                        className="w-full pr-9 pl-3 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-right"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs text-neutral-700 font-semibold mb-1">رمز المرور السري</label>
+                    <label className="block text-xs text-neutral-300 font-semibold mb-1">رمز المرور السري</label>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -405,12 +405,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
                         placeholder="••••"
-                        className="w-full pr-9 pl-9 py-2.5 bg-[#FAF8F2] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-900 outline-none transition-colors text-center font-mono"
+                        className="w-full pr-9 pl-9 py-2.5 bg-[#181820] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-500 outline-none transition-colors text-center font-mono"
                       />
                       <button
                         type="button"
                         onClick={() => setShowLoginPassword(!showLoginPassword)}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-900"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white cursor-pointer"
                       >
                         {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -434,8 +434,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </motion.form>
               )}
 
-              <div className="mt-5 pt-4 border-t border-[#D4AF37]/20 text-center text-[11px] text-neutral-500 flex items-center justify-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-[#B8860B]" />
+              <div className="mt-5 pt-4 border-t border-[#D4AF37]/20 text-center text-[11px] text-neutral-400 flex items-center justify-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>بياناتك محمية ومحفوظة بأمان بمتجر LC</span>
               </div>
             </motion.div>

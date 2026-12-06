@@ -1109,19 +1109,36 @@ export async function saveAdminStaffToFirestore(members: AdminStaffMember[]): Pr
 }
 
 export async function getAdminStaffFromFirestore(): Promise<AdminStaffMember[] | null> {
+  if (isQuotaExceededInSession()) return null;
+  const docRef = doc(db, 'settings', 'admin_staff');
   try {
-    const docRef = doc(db, 'settings', 'admin_staff');
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-      const data = docSnap.data();
-      if (data && Array.isArray(data.members)) {
-        return data.members;
+    const sdkFetch = async (): Promise<AdminStaffMember[] | null> => {
+      const docSnap = await getDocFromServer(docRef);
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        if (data && Array.isArray(data.members)) {
+          return data.members;
+        }
       }
-    }
-    return null;
+      return null;
+    };
+
+    const res = await Promise.race([
+      sdkFetch().catch((err) => {
+        handleFirestoreError(err, OperationType.GET, 'settings/admin_staff');
+        return undefined;
+      }),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
+    ]);
+
+    if (res !== undefined) return res;
+
+    const rest = await fetchDocumentViaRest<{ members?: AdminStaffMember[] }>('settings', 'admin_staff');
+    return rest && Array.isArray(rest.members) ? rest.members : null;
   } catch (error) {
-    console.warn('Error fetching admin staff from Firestore:', error);
-    return null;
+    handleFirestoreError(error, OperationType.GET, 'settings/admin_staff');
+    const rest = await fetchDocumentViaRest<{ members?: AdminStaffMember[] }>('settings', 'admin_staff');
+    return rest && Array.isArray(rest.members) ? rest.members : null;
   }
 }
 
@@ -1193,19 +1210,36 @@ export async function fetchStoreCategoriesFromServer(): Promise<string[] | null>
 
 // Direct fetch of the current Admin PIN from Firestore
 export async function getAdminPinFromFirestore(): Promise<string | null> {
+  if (isQuotaExceededInSession()) return null;
+  const docRef = doc(db, 'settings', 'admin_security');
   try {
-    const docRef = doc(db, 'settings', 'admin_security');
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-      const data = docSnap.data();
-      if (data && typeof data.pin === 'string' && data.pin.trim()) {
-        return data.pin.trim();
+    const sdkFetch = async (): Promise<string | null> => {
+      const docSnap = await getDocFromServer(docRef);
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        if (data && typeof data.pin === 'string' && data.pin.trim()) {
+          return data.pin.trim();
+        }
       }
-    }
-    return null;
+      return null;
+    };
+
+    const res = await Promise.race([
+      sdkFetch().catch((err) => {
+        handleFirestoreError(err, OperationType.GET, 'settings/admin_security');
+        return undefined;
+      }),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
+    ]);
+
+    if (res !== undefined) return res;
+
+    const rest = await fetchDocumentViaRest<{ pin?: string }>('settings', 'admin_security');
+    return rest && typeof rest.pin === 'string' && rest.pin.trim() ? rest.pin.trim() : null;
   } catch (error) {
-    console.warn('Error fetching admin PIN from Firestore:', error);
-    return null;
+    handleFirestoreError(error, OperationType.GET, 'settings/admin_security');
+    const rest = await fetchDocumentViaRest<{ pin?: string }>('settings', 'admin_security');
+    return rest && typeof rest.pin === 'string' && rest.pin.trim() ? rest.pin.trim() : null;
   }
 }
 

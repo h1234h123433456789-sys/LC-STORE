@@ -74,7 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-white/95 border-b border-[#D4AF37]/30 shadow-[0_4px_20px_rgba(212,175,55,0.08)]">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#0A0A0E]/95 border-b border-[#D4AF37]/30 shadow-[0_4px_24px_rgba(0,0,0,0.65)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
         
         {/* 1. Brand Wordmark (Right in RTL) */}
@@ -100,7 +100,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               e.preventDefault();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="relative py-1 text-[#8B6914] font-bold hover:text-neutral-900 transition-colors after:content-[''] after:absolute after:bottom-0 after:right-0 after:w-full after:h-[2px] after:bg-[#D4AF37] after:rounded-full"
+            className="relative py-1 text-[#E8C96D] font-bold hover:text-[#F3E5AB] transition-colors after:content-[''] after:absolute after:bottom-0 after:right-0 after:w-full after:h-[2px] after:bg-[#D4AF37] after:rounded-full"
           >
             الرئيسية
           </a>
@@ -110,7 +110,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               e.preventDefault();
               document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="relative py-1 text-neutral-600 hover:text-[#8B6914] transition-colors after:content-[''] after:absolute after:bottom-0 after:right-0 after:w-0 hover:after:w-full after:h-[2px] after:bg-[#D4AF37]/70 after:transition-all after:duration-300"
+            className="relative py-1 text-neutral-300 hover:text-[#E8C96D] transition-colors after:content-[''] after:absolute after:bottom-0 after:right-0 after:w-0 hover:after:w-full after:h-[2px] after:bg-[#D4AF37]/70 after:transition-all after:duration-300"
           >
             معروضات المتجر
           </a>
@@ -129,9 +129,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenAdmin}
               aria-label="مركز الإدارة"
               title="الدخول إلى مركز الإدارة ولوحة التحكم"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-br from-[#FDF8EA] to-[#F7EED3] border border-[#D4AF37]/60 hover:border-[#B8860B] text-[#7A5912] hover:text-black text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer shadow-xs shrink-0"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#171510] hover:bg-[#1F1C13] border border-[#D4AF37]/60 hover:border-[#E8C96D] text-[#E8C96D] hover:text-[#F3E5AB] text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer shadow-xs shrink-0"
             >
-              <Lock className="w-3.5 h-3.5 text-[#B8860B]" />
+              <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>الإدارة</span>
             </motion.button>
           )}
@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenNotifications}
               aria-label="التنبيهات والإشعارات"
-              className="relative p-2 rounded-xl bg-[#FAF7EF] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#8B6914] hover:text-neutral-900 transition-colors cursor-pointer shadow-xs"
+              className="relative p-2 rounded-xl bg-[#14141B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-[#E8C96D] hover:text-[#F3E5AB] transition-colors cursor-pointer shadow-xs"
               title="مركز الإشعارات والتنبيهات"
             >
               <Bell className="w-4 h-4" />
@@ -170,16 +170,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 transition={{ type: 'spring', stiffness: 400, damping: 22 }}
                 type="button"
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-neutral-900 bg-[#FAF7EF] border border-[#D4AF37]/50 hover:border-[#D4AF37] rounded-xl transition-colors shadow-xs cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-neutral-100 bg-[#14141B] border border-[#D4AF37]/45 hover:border-[#D4AF37] rounded-xl transition-colors shadow-xs cursor-pointer"
                 title="الملف الشخصي والخيارات"
               >
-                <div className="w-4 h-4 rounded-full bg-[#D4AF37]/25 flex items-center justify-center text-[#9A7217]">
+                <div className="w-4 h-4 rounded-full bg-[#D4AF37]/20 flex items-center justify-center text-[#E8C96D]">
                   <UserIcon className="w-3 h-3" />
                 </div>
                 <span className="max-w-[65px] sm:max-w-[95px] truncate font-bold text-[11px] sm:text-xs">
                   {user.name ? user.name.split(' ')[0] : 'ملفي'}
                 </span>
-                <ChevronDown className={`w-3.5 h-3.5 text-[#B8860B] transition-transform duration-300 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 text-[#E8C96D] transition-transform duration-300 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
               </motion.button>
 
               {/* Floating Luxury User Menu Dropdown */}
@@ -191,16 +191,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                     exit={{ opacity: 0, y: 6, scale: 0.95 }}
                     transition={{ type: 'spring', damping: 25, stiffness: 350 }}
                     dir="rtl"
-                    className="absolute left-0 mt-2 w-56 rounded-2xl bg-white border border-[#D4AF37]/50 shadow-[0_20px_50px_rgba(180,135,28,0.18)] p-2 z-50 text-right space-y-1"
+                    className="absolute left-0 mt-2 w-56 rounded-2xl bg-[#121218] border border-[#D4AF37]/50 shadow-[0_20px_50px_rgba(0,0,0,0.75)] p-2 z-50 text-right space-y-1"
                   >
                     {/* User Info Header */}
-                    <div className="p-2.5 rounded-xl bg-gradient-to-br from-[#FDF9EE] to-[#FAF4E4] border border-[#D4AF37]/35 mb-1 space-y-0.5">
+                    <div className="p-2.5 rounded-xl bg-[#181820] border border-[#D4AF37]/30 mb-1 space-y-0.5">
                       <div className="flex items-center gap-1.5">
                         <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-                        <span className="text-xs font-extrabold text-neutral-900 truncate">{user.name}</span>
+                        <span className="text-xs font-extrabold text-white truncate">{user.name}</span>
                       </div>
                       {user.phone && (
-                        <p className="text-[10px] text-[#8B6914] font-mono font-bold" dir="ltr">
+                        <p className="text-[10px] text-[#E8C96D] font-mono font-bold" dir="ltr">
                           {user.phone}
                         </p>
                       )}
@@ -213,7 +213,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setIsUserMenuOpen(false);
                         onOpenMyOrders();
                       }}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-neutral-700 hover:text-neutral-950 hover:bg-[#FAF7EF] rounded-xl transition-colors cursor-pointer text-right"
+                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-neutral-200 hover:text-white hover:bg-[#1B1B24] rounded-xl transition-colors cursor-pointer text-right"
                     >
                       <Package className="w-3.5 h-3.5 text-[#D4AF37]" />
                       <span>طلباتي السابقة وتتبع الشحن</span>
@@ -227,7 +227,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setIsUserMenuOpen(false);
                           onOpenNotifications();
                         }}
-                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-neutral-700 hover:text-neutral-950 hover:bg-[#FAF7EF] rounded-xl transition-colors cursor-pointer text-right"
+                        className="w-full flex items-center justify-between px-2.5 py-2 text-xs font-semibold text-neutral-200 hover:text-white hover:bg-[#1B1B24] rounded-xl transition-colors cursor-pointer text-right"
                       >
                         <div className="flex items-center gap-2">
                           <Bell className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -246,14 +246,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <button
                         type="button"
                         onClick={handleInstallClick}
-                        className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-[#8B6914] hover:bg-[#FAF4E4] rounded-xl transition-colors cursor-pointer text-right border border-[#D4AF37]/30"
+                        className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-[#E8C96D] hover:bg-[#1B1B24] rounded-xl transition-colors cursor-pointer text-right border border-[#D4AF37]/30"
                       >
                         <Smartphone className="w-3.5 h-3.5 text-[#D4AF37]" />
                         <span>تثبيت تطبيق المتجر على هاتفك</span>
                       </button>
                     )}
 
-                    <div className="h-[1px] bg-[#E8E2D2] my-1" />
+                    <div className="h-[1px] bg-[#D4AF37]/20 my-1" />
 
                     {/* Logout Button */}
                     <button
@@ -262,9 +262,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setIsUserMenuOpen(false);
                         onLogout();
                       }}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl transition-colors cursor-pointer text-right"
+                      className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-red-400 hover:text-red-300 hover:bg-red-950/50 rounded-xl transition-colors cursor-pointer text-right"
                     >
-                      <LogOut className="w-3.5 h-3.5 text-red-500" />
+                      <LogOut className="w-3.5 h-3.5 text-red-400" />
                       <span>تسجيل الخروج من الحساب</span>
                     </button>
                   </motion.div>
@@ -278,10 +278,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               transition={{ type: 'spring', stiffness: 400, damping: 20 }}
               type="button"
               onClick={onOpenAuth}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] sm:text-xs font-bold text-neutral-800 bg-[#FAF7EF] border border-[#D4AF37]/45 hover:border-[#D4AF37] rounded-xl hover:text-black transition-colors shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] sm:text-xs font-bold text-neutral-100 bg-[#14141B] border border-[#D4AF37]/45 hover:border-[#D4AF37] rounded-xl hover:text-[#F3E5AB] transition-colors shadow-xs cursor-pointer"
               title="تسجيل الدخول / فتح الحساب"
             >
-              <UserIcon className="w-3.5 h-3.5 text-[#B8860B]" />
+              <UserIcon className="w-3.5 h-3.5 text-[#E8C96D]" />
               <span className="hidden sm:inline">حسابي / تسجيل الدخول</span>
               <span className="sm:hidden font-bold">دخول</span>
             </motion.button>
@@ -295,9 +295,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label="حقيبة التسوق"
-            className="relative p-2 rounded-xl bg-[#FAF7EF] border border-[#D4AF37]/50 text-[#8B6914] hover:border-[#D4AF37] transition-colors cursor-pointer shadow-[0_0_15px_rgba(212,175,55,0.15)]"
+            className="relative p-2 rounded-xl bg-[#14141B] border border-[#D4AF37]/50 text-[#E8C96D] hover:border-[#E8C96D] transition-colors cursor-pointer shadow-[0_0_15px_rgba(212,175,55,0.16)]"
           >
-            <ShoppingBag className="w-4 h-4 text-[#B8860B]" />
+            <ShoppingBag className="w-4 h-4 text-[#E8C96D]" />
             <AnimatePresence>
               {cartCount > 0 && (
                 <motion.span
