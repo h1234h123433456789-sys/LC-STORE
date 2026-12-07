@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
-import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, getProductVariants } from './types';
+import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants } from './types';
 import { INITIAL_PRODUCTS } from './data/initialProducts';
 import { 
   testConnection, 
@@ -264,11 +264,26 @@ export default function App() {
     return [];
   });
 
-  const [isAdminVerified, setIsAdminVerified] = useState<boolean>(false);
+  const [adminSession, setAdminSession] = useState<AdminAuthSession | null>(null);
+  const isAdminVerified = Boolean(adminSession);
   const isAdminVerifiedRef = useRef<boolean>(false);
   useEffect(() => {
     isAdminVerifiedRef.current = isAdminVerified;
   }, [isAdminVerified]);
+
+  // Restore AES-256-GCM encrypted admin unlock session on page reload until explicitly locked
+  useEffect(() => {
+    let cancelled = false;
+    decryptLocalJson<AdminAuthSession>('lc_admin_unlocked_session')
+      .then((saved) => {
+        if (cancelled || !saved || !saved.staff?.id || !saved.staff?.name) return;
+        setAdminSession((prev) => prev || saved);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [siteTheme, setSiteTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -505,6 +520,78 @@ export default function App() {
       })
     );
     showToast(`تم حذف قسم "${catToDelete}"`);
+  };
+
+  const handleRenameStoreCategory = (oldCat: string, newCat: string) => {
+    const cleanOld = oldCat.trim();
+    const cleanNew = sanitizeInput(newCat.trim(), 100);
+    if (!cleanOld || !cleanNew || cleanOld === cleanNew) return;
+    const oldNorm = cleanOld.toLowerCase();
+
+    setStoreCategories((prev) => {
+      const updated = Array.from(
+        new Set(
+          prev
+            .map((c) => (c.trim().toLowerCase() === oldNorm ? cleanNew : c.trim()))
+            .filter(Boolean)
+        )
+      );
+      if (!updated.includes(cleanNew)) updated.push(cleanNew);
+      try {
+        localStorage.setItem('lc_master_categories', JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      saveStoreCategoriesToFirestore(updated).catch(console.warn);
+      return updated;
+    });
+
+    setProductLists((prev) =>
+      prev.map((l) => {
+        const hasOld = (l.categories || []).some((c) => c.trim().toLowerCase() === oldNorm);
+        if (!hasOld) return l;
+        const updatedCats = Array.from(
+          new Set(
+            (l.categories || []).map((c) => (c.trim().toLowerCase() === oldNorm ? cleanNew : c.trim()))
+          )
+        );
+        const updatedList = { ...l, categories: updatedCats };
+        saveProductListToFirestore(updatedList).catch(console.warn);
+        return updatedList;
+      })
+    );
+
+    const newCatSlug = cleanNew.toLowerCase().replace(/\s+/g, '-');
+    const updatedProductsToSync: Product[] = [];
+    setProducts((prev) => {
+      const next = prev.map((p) => {
+        const pLabel = (p.categoryLabel || '').trim().toLowerCase();
+        const pCat = (p.category || '').trim().toLowerCase();
+        if (pLabel === oldNorm || pCat === oldNorm) {
+          const updatedProd: Product = {
+            ...p,
+            categoryLabel: cleanNew,
+            category: newCatSlug,
+          };
+          updatedProductsToSync.push(updatedProd);
+          return updatedProd;
+        }
+        return p;
+      });
+      persistProductsToLocalCaches(next);
+      return next;
+    });
+
+    if (updatedProductsToSync.length > 0) {
+      setTimeout(() => {
+        updatedProductsToSync.forEach((prod) => {
+          saveProductToFirestore(prod).catch(console.warn);
+        });
+      }, 0);
+    }
+
+    setActiveCategory((prev) => (prev.trim().toLowerCase() === oldNorm ? cleanNew : prev));
+    showToast(`تم تعديل اسم القسم إلى "${cleanNew}" وتحديث المنتجات المرتبطة`);
   };
 
   // Extract all categories in existence (from products, lists, and master pool)
@@ -2039,12 +2126,35 @@ export default function App() {
             onDeleteList={handleDeleteList}
             onAddCategories={handleAddStoreCategories}
             onDeleteCategory={handleDeleteStoreCategory}
+            onRenameCategory={handleRenameStoreCategory}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onDeleteOrder={handleDeleteOrder}
             freeShippingConfig={freeShippingConfig}
             onUpdateFreeShippingConfig={handleUpdateFreeShippingConfig}
             onRefreshData={syncAllFromServer}
-            onAdminAuthChanged={setIsAdminVerified}
+            adminSession={adminSession}
+            onAdminLogin={(session) => {
+              setAdminSession(session);
+              encryptLocalJson('lc_admin_unlocked_session', session).catch(() => {});
+            }}
+            onClearAdminSession={() => {
+              setAdminSession(null);
+              clearEncryptedLocalStorage('lc_admin_unlocked_session');
+            }}
+            onLockAdmin={() => {
+              try {
+                sessionStorage.setItem('lc_has_played_intro', 'true');
+                sessionStorage.setItem('lc_splash_shown', 'true');
+              } catch {
+                // ignore
+              }
+              setAdminSession(null);
+              clearEncryptedLocalStorage('lc_admin_unlocked_session');
+              setHasPlayedIntro(true);
+              refreshShuffleSeed();
+              window.location.hash = '';
+              setCurrentView('store');
+            }}
             onExitAdmin={() => {
               try {
                 sessionStorage.setItem('lc_has_played_intro', 'true');
@@ -2052,7 +2162,6 @@ export default function App() {
               } catch {
                 // ignore
               }
-              setIsAdminVerified(false);
               setHasPlayedIntro(true);
               refreshShuffleSeed();
               window.location.hash = '';

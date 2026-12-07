@@ -50,7 +50,7 @@ import {
   MessageCircle,
   Truck
 } from 'lucide-react';
-import { Product, Order, ProductList, AdminStaffMember, FreeShippingConfig, ProductVariantOption, getProductVariants } from '../types';
+import { Product, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants } from '../types';
 import { formatPrice, formatDateTime, toIQD } from '../utils/formatters';
 import { compressImageFile } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
@@ -101,11 +101,16 @@ interface AdminPortalProps {
   onDeleteList: (listId: string) => void;
   onAddCategories?: (cats: string[]) => void;
   onDeleteCategory?: (cat: string) => void;
+  onRenameCategory?: (oldCat: string, newCat: string) => void;
   onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'delivered') => void;
   onDeleteOrder: (orderId: string) => void;
   freeShippingConfig?: FreeShippingConfig;
   onUpdateFreeShippingConfig?: (config: FreeShippingConfig) => void;
   onRefreshData?: () => Promise<void>;
+  adminSession?: AdminAuthSession | null;
+  onAdminLogin?: (session: AdminAuthSession) => void;
+  onClearAdminSession?: () => void;
+  onLockAdmin?: () => void;
   onAdminAuthChanged?: (isAuthenticated: boolean) => void;
   onExitAdmin: () => void;
 }
@@ -124,11 +129,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onDeleteList,
   onAddCategories,
   onDeleteCategory,
+  onRenameCategory,
   onUpdateOrderStatus,
   onDeleteOrder,
   freeShippingConfig = { enabled: true, minOrderAmountIQD: 50000 },
   onUpdateFreeShippingConfig,
   onRefreshData,
+  adminSession,
+  onAdminLogin,
+  onClearAdminSession,
+  onLockAdmin,
   onAdminAuthChanged,
   onExitAdmin
 }) => {
@@ -145,12 +155,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   }, []);
 
-  // Multi-Staff and Admin Authentication State (in-memory Bearer token only; zero localStorage trust)
+  // Multi-Staff and Admin Authentication State (persisted via encrypted parent session until explicitly locked)
   const [adminPinHash, setAdminPinHash] = useState<string>('');
   const [staffMembers, setStaffMembers] = useState<AdminStaffMember[]>([]);
-  const [currentStaffSession, setCurrentStaffSession] = useState<{ id: string; name: string; role?: string } | null>(null);
-  const [adminBearerToken, setAdminBearerToken] = useState<string | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [currentStaffSession, setCurrentStaffSession] = useState<{ id: string; name: string; role?: string } | null>(
+    () => adminSession?.staff ?? null
+  );
+  const [adminBearerToken, setAdminBearerToken] = useState<string | null>(
+    () => adminSession?.bearerToken ?? null
+  );
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(adminSession));
+
+  // Sync if encrypted adminSession finishes hydrating right after mount
+  useEffect(() => {
+    if (adminSession && !isAuthenticated) {
+      setCurrentStaffSession(adminSession.staff);
+      setAdminBearerToken(adminSession.bearerToken ?? null);
+      setIsAuthenticated(true);
+    }
+  }, [adminSession, isAuthenticated]);
 
   // Cloud & Server Passcode Status
   const [cloudHasPin, setCloudHasPin] = useState<boolean>(false);
@@ -302,6 +325,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             setIsAuthenticated(false);
             setAdminBearerToken(null);
             setCurrentStaffSession(null);
+            onClearAdminSession?.();
           }
         }
       }
@@ -589,8 +613,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
         resetAdminLockout();
         setLockoutStatus({ isLocked: false, remainingMinutes: 0, remainingSeconds: 0, attemptsLeft: 5 });
-        setCurrentStaffSession({ id: 'admin-master', name: enteredName, role: 'admin' });
+        const initialStaffSession = { id: 'admin-master', name: enteredName, role: 'admin' };
+        setCurrentStaffSession(initialStaffSession);
         setIsAuthenticated(true);
+        onAdminLogin?.({
+          staff: initialStaffSession,
+          bearerToken: claimData.token,
+          unlockedAt: new Date().toISOString()
+        });
         setPinInput('');
         setClaimConfirmPin('');
         requestNotificationPermission().catch(console.warn);
@@ -716,6 +746,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         saveAdminStaffToFirestore(updatedStaff).catch(console.warn);
 
         setIsAuthenticated(true);
+        onAdminLogin?.({
+          staff: sessionData,
+          bearerToken: serverToken || null,
+          unlockedAt: new Date().toISOString()
+        });
         setPinInput('');
         requestNotificationPermission().catch(console.warn);
         showToast(`أهلاً بك يا ${matchedMember.name}! تم فتح لوحة التحكم بنجاح.`);
@@ -745,7 +780,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setCurrentStaffSession(null);
     setRegisteredUsers([]);
     onAdminAuthChanged?.(false);
-    onExitAdmin();
+    if (onLockAdmin) {
+      onLockAdmin();
+    } else {
+      onClearAdminSession?.();
+      onExitAdmin();
+    }
   };
 
   // Add New Staff Member
@@ -977,6 +1017,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         setIsAuthenticated(false);
         setAdminBearerToken(null);
         setCurrentStaffSession(null);
+        onClearAdminSession?.();
       }
       setStaffToDelete(null);
     } catch (err) {
@@ -3833,6 +3874,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               onDeleteList={onDeleteList}
               onAddCategories={onAddCategories}
               onDeleteCategory={onDeleteCategory}
+              onRenameCategory={onRenameCategory}
             />
           </div>
         )}

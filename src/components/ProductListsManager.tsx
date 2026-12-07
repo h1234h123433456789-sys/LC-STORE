@@ -22,6 +22,7 @@ interface ProductListsManagerProps {
   onDeleteList: (listId: string) => void;
   onAddCategories?: (cats: string[]) => void;
   onDeleteCategory?: (cat: string) => void;
+  onRenameCategory?: (oldCat: string, newCat: string) => void;
 }
 
 const parseCategoriesInput = (raw: string): string[] => {
@@ -39,7 +40,8 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
   onUpdateList,
   onDeleteList,
   onAddCategories,
-  onDeleteCategory
+  onDeleteCategory,
+  onRenameCategory
 }) => {
   const [localCategories, setLocalCategories] = useState<string[]>([]);
   const [bulkCategoryInput, setBulkCategoryInput] = useState('');
@@ -49,13 +51,21 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
   const [newListName, setNewListName] = useState('');
   const [newListDesc, setNewListDesc] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedNewProductIds, setSelectedNewProductIds] = useState<string[]>([]);
   const [newCatInput, setNewCatInput] = useState('');
+  const [newListProductSearch, setNewListProductSearch] = useState('');
 
   const [editingList, setEditingList] = useState<ProductList | null>(null);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editCategories, setEditCategories] = useState<string[]>([]);
+  const [editProductIds, setEditProductIds] = useState<string[]>([]);
   const [editNewCatInput, setEditNewCatInput] = useState('');
+  const [editListProductSearch, setEditListProductSearch] = useState('');
+
+  const [editingCategory, setEditingCategory] = useState<string | null>(null);
+  const [editCategoryNameInput, setEditCategoryNameInput] = useState('');
+  const [editCategoryListIds, setEditCategoryListIds] = useState<string[]>([]);
 
   const [quickCatListId, setQuickCatListId] = useState<string | null>(null);
   const [quickCatInput, setQuickCatInput] = useState('');
@@ -179,7 +189,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       name: newListName.trim(),
       description: newListDesc.trim() || undefined,
       categories: finalCategories,
-      productIds: [],
+      productIds: selectedNewProductIds,
       createdAt: new Date().toISOString()
     };
 
@@ -192,6 +202,8 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
     setNewListName('');
     setNewListDesc('');
     setSelectedCategories([]);
+    setSelectedNewProductIds([]);
+    setNewListProductSearch('');
     setNewCatInput('');
     setIsCreating(false);
   };
@@ -212,12 +224,20 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
     );
   };
 
+  const toggleProductInCreation = (prodId: string) => {
+    setSelectedNewProductIds((prev) =>
+      prev.includes(prodId) ? prev.filter((id) => id !== prodId) : [...prev, prodId]
+    );
+  };
+
   const handleStartEdit = (list: ProductList) => {
     setEditingList(list);
     setEditName(list.name);
     setEditDesc(list.description || '');
     setEditCategories(list.categories || []);
+    setEditProductIds(list.productIds || []);
     setEditNewCatInput('');
+    setEditListProductSearch('');
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
@@ -231,7 +251,8 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       ...editingList,
       name: editName.trim(),
       description: editDesc.trim() || undefined,
-      categories: finalCategories
+      categories: finalCategories,
+      productIds: editProductIds
     });
 
     if (extraCats.length > 0 && onAddCategories) {
@@ -256,6 +277,64 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
     setEditCategories((prev) =>
       prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
     );
+  };
+
+  const toggleProductInEdit = (prodId: string) => {
+    setEditProductIds((prev) =>
+      prev.includes(prodId) ? prev.filter((id) => id !== prodId) : [...prev, prodId]
+    );
+  };
+
+  const handleStartEditCategory = (catName: string) => {
+    setLinkingCatName(null);
+    setEditingCategory(catName);
+    setEditCategoryNameInput(catName);
+    const linkedIds = getListsWithCategory(catName).map((l) => l.id);
+    setEditCategoryListIds(linkedIds);
+  };
+
+  const handleSaveEditCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCategory) return;
+    const oldName = editingCategory.trim();
+    const newName = editCategoryNameInput.trim();
+    if (!newName) return;
+
+    const oldNorm = oldName.toLowerCase();
+
+    // Update linked lists membership (using final newName directly when linking)
+    lists.forEach((list) => {
+      const currentCats = list.categories || [];
+      const hadCat = currentCats.some((c) => c.trim().toLowerCase() === oldNorm);
+      const shouldHaveCat = editCategoryListIds.includes(list.id);
+
+      if (shouldHaveCat && !hadCat) {
+        onUpdateList({
+          ...list,
+          categories: Array.from(new Set([...currentCats, newName]))
+        });
+      } else if (!shouldHaveCat && hadCat) {
+        onUpdateList({
+          ...list,
+          categories: currentCats.filter((c) => c.trim().toLowerCase() !== oldNorm)
+        });
+      }
+    });
+
+    if (newName !== oldName) {
+      if (onRenameCategory) {
+        onRenameCategory(oldName, newName);
+      } else {
+        setLocalCategories((prev) =>
+          Array.from(new Set(prev.map((c) => (c.trim().toLowerCase() === oldNorm ? newName : c))))
+        );
+      }
+      showSuccess(`تم تعديل قسم "${oldName}" إلى "${newName}" بنجاح!`);
+    } else {
+      showSuccess(`تم تحديث قوائم قسم "${oldName}" بنجاح!`);
+    }
+
+    setEditingCategory(null);
   };
 
   const handleRemoveCategoryFromList = (list: ProductList, categoryToRemove: string) => {
@@ -413,6 +492,15 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                       + ربط بقائمة
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleStartEditCategory(cat)}
+                    className="text-neutral-400 hover:text-[#E8C96D] transition-colors p-0.5 cursor-pointer"
+                    title={`تعديل اسم وقوائم قسم ${cat}`}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
 
                   <button
                     type="button"
@@ -577,6 +665,49 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                 </button>
               </div>
             </div>
+
+            {products.length > 0 && (
+              <div className="bg-[#09090B] p-4 rounded-xl border border-[#D4AF37]/30 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-neutral-100 font-bold">
+                    منتجات مضافة مباشرة للقائمة ({selectedNewProductIds.length} محدد):
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="ابحث عن منتج..."
+                    value={newListProductSearch}
+                    onChange={(e) => setNewListProductSearch(e.target.value)}
+                    className="px-2.5 py-1 bg-[#121218] border border-[#D4AF37]/25 rounded-lg text-neutral-100 placeholder-neutral-400 text-[11px] outline-none sm:w-48"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto scrollbar-thin">
+                  {products
+                    .filter((p) =>
+                      !newListProductSearch.trim() ||
+                      p.name.toLowerCase().includes(newListProductSearch.toLowerCase().trim())
+                    )
+                    .map((p) => {
+                      const isPicked = selectedNewProductIds.includes(p.id);
+                      return (
+                        <button
+                          type="button"
+                          key={p.id}
+                          onClick={() => toggleProductInCreation(p.id)}
+                          className={`flex items-center gap-2 p-1.5 rounded-lg border text-right text-[11px] transition-colors cursor-pointer ${
+                            isPicked
+                              ? 'bg-[#1C1A13] border-[#D4AF37] text-[#E8C96D] font-bold'
+                              : 'bg-[#121218] border-[#D4AF37]/20 text-neutral-300 hover:border-[#D4AF37]/50'
+                          }`}
+                        >
+                          <img src={p.image} alt={p.name} className="w-7 h-7 rounded object-contain bg-[#09090B] shrink-0" />
+                          <span className="truncate flex-1">{p.name}</span>
+                          <span className="px-1">{isPicked ? '✓' : '+'}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end gap-2.5 pt-2">
               <button
@@ -873,6 +1004,49 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                 </div>
               </div>
 
+              {products.length > 0 && (
+                <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <label className="block text-neutral-100 font-bold">
+                      منتجات محددة داخل هذه القائمة ({editProductIds.length} محدد):
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="ابحث عن منتج..."
+                      value={editListProductSearch}
+                      onChange={(e) => setEditListProductSearch(e.target.value)}
+                      className="px-2.5 py-1 bg-[#121218] border border-[#D4AF37]/25 rounded-lg text-neutral-100 placeholder-neutral-400 text-[11px] outline-none sm:w-44"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto scrollbar-thin">
+                    {products
+                      .filter((p) =>
+                        !editListProductSearch.trim() ||
+                        p.name.toLowerCase().includes(editListProductSearch.toLowerCase().trim())
+                      )
+                      .map((p) => {
+                        const isPicked = editProductIds.includes(p.id);
+                        return (
+                          <button
+                            type="button"
+                            key={p.id}
+                            onClick={() => toggleProductInEdit(p.id)}
+                            className={`flex items-center gap-2 p-1.5 rounded-lg border text-right text-[11px] transition-colors cursor-pointer ${
+                              isPicked
+                                ? 'bg-[#1C1A13] border-[#D4AF37] text-[#E8C96D] font-bold'
+                                : 'bg-[#121218] border-[#D4AF37]/20 text-neutral-300 hover:border-[#D4AF37]/50'
+                            }`}
+                          >
+                            <img src={p.image} alt={p.name} className="w-7 h-7 rounded object-contain bg-[#09090B] shrink-0" />
+                            <span className="truncate flex-1">{p.name}</span>
+                            <span className="px-1">{isPicked ? '✓' : '+'}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2 sticky bottom-0 bg-[#121218]">
                 <button
                   type="button"
@@ -886,6 +1060,103 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                   className="px-5 py-2 font-bold text-black gold-gradient-bg rounded-lg hover:brightness-110 cursor-pointer"
                 >
                   حفظ التعديلات
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* ================= EDIT CATEGORY MODAL ================= */}
+      {editingCategory && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          onClick={() => setEditingCategory(null)}
+        >
+          <div
+            className="w-full max-w-md bg-[#121218] text-neutral-100 border border-[#D4AF37]/50 rounded-2xl p-6 space-y-4 text-right shadow-2xl max-h-[88vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center border-b border-[#D4AF37]/20 pb-3">
+              <h4 className="text-base font-bold text-neutral-100 flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-[#D4AF37]" />
+                <span>تعديل القسم</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setEditingCategory(null)}
+                className="text-neutral-400 hover:text-neutral-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditCategory} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-neutral-300 font-semibold mb-1.5">
+                  اسم القسم <span className="text-[#D4AF37]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={editCategoryNameInput}
+                  onChange={(e) => setEditCategoryNameInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none"
+                />
+                <p className="text-[11px] text-neutral-400 mt-1">
+                  سيتم تحديث اسم القسم تلقائياً في ({getCategoryProductCount(editingCategory)}) منتج وفي كافة القوائم المرتبطة.
+                </p>
+              </div>
+
+              <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-2">
+                <label className="block text-neutral-100 font-bold">
+                  ربط هذا القسم بالقوائم ({editCategoryListIds.length}):
+                </label>
+                {lists.length === 0 ? (
+                  <p className="text-[11px] text-neutral-400">لا توجد قوائم منشأة حالياً.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                    {lists.map((list) => {
+                      const isLinked = editCategoryListIds.includes(list.id);
+                      return (
+                        <button
+                          type="button"
+                          key={list.id}
+                          onClick={() =>
+                            setEditCategoryListIds((prev) =>
+                              prev.includes(list.id) ? prev.filter((id) => id !== list.id) : [...prev, list.id]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                            isLinked
+                              ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold'
+                              : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:text-neutral-100'
+                          }`}
+                        >
+                          <span>{isLinked ? '✓' : '+'}</span>
+                          <span>{list.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory(null)}
+                  className="px-4 py-2 text-neutral-400 hover:text-neutral-100 cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 font-bold text-black gold-gradient-bg rounded-lg hover:brightness-110 cursor-pointer"
+                >
+                  حفظ التعديل
                 </button>
               </div>
             </form>

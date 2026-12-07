@@ -134,3 +134,13 @@ export interface AdminStaffMember {
   createdAt: string;
   lastLoginAt?: string;
 }
+
+export interface AdminAuthSession {
+  staff: {
+    id: string;
+    name: string;
+    role?: string;
+  };
+  bearerToken?: string | null;
+  unlockedAt: string;
+}
