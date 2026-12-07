@@ -1,7 +1,9 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import { createServer as createViteServer } from 'vite';
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
+import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -11,24 +13,231 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+// Disable framework signature header and enforce strict JSON payload limits
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '100kb' }));
 
-// In-memory store for OTPs: email -> { otp, name, phone, expiresAt, attempts, createdAt }
-const otpStore = new Map<string, { 
-  otp: string; 
-  name: string; 
-  phone: string; 
-  expiresAt: number; 
+// Global HTTP security headers
+app.use((req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-XSS-Protection', '0');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// ================= SERVER CRYPTOGRAPHIC HELPERS =================
+const SESSION_SECRET =
+  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
+    ? process.env.SESSION_SECRET
+    : crypto.randomBytes(32).toString('hex');
+
+const PASSCODE_STORE_PATH = path.join(__dirname, '.admin-passcode.json');
+
+interface PasscodeRecord {
+  salt: string;
+  hash: string;
+  updatedAt: string;
+}
+
+function escapeHtml(raw: string): string {
+  return String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderControls(raw: string): string {
+  return String(raw).replace(/[\r\n\0]+/g, ' ').trim();
+}
+
+function constantTimeCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    // Perform equal-length dummy comparison to minimize timing leakage
+    crypto.timingSafeEqual(bufA, bufA);
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashPasscodeWithScrypt(passcode: string, existingSalt?: string): { salt: string; hash: string } {
+  const salt = existingSalt || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(passcode, salt, 64).toString('hex');
+  return { salt, hash: derived };
+}
+
+function verifyPasscodeWithScrypt(passcode: string, record: PasscodeRecord): boolean {
+  if (!passcode || !record?.salt || !record?.hash) return false;
+  const { hash } = hashPasscodeWithScrypt(passcode, record.salt);
+  return constantTimeCompare(hash, record.hash);
+}
+
+let memoryPasscodeRecord: PasscodeRecord | null = (() => {
+  if (process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4) {
+    const hashed = hashPasscodeWithScrypt(process.env.ADMIN_PASSCODE.trim());
+    return { ...hashed, updatedAt: new Date().toISOString() };
+  }
+  try {
+    if (fs.existsSync(PASSCODE_STORE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(PASSCODE_STORE_PATH, 'utf8'));
+      if (parsed && typeof parsed.salt === 'string' && typeof parsed.hash === 'string') {
+        return parsed as PasscodeRecord;
+      }
+    }
+  } catch {
+    // ignore corrupt/missing file
+  }
+  return null;
+})();
+
+function persistPasscodeRecord(record: PasscodeRecord): void {
+  memoryPasscodeRecord = record;
+  try {
+    fs.writeFileSync(PASSCODE_STORE_PATH, JSON.stringify(record), { mode: 0o600 });
+  } catch {
+    // Non-fatal in read-only runtimes; remains in memory
+  }
+}
+
+interface AdminSessionPayload {
+  sub: string;
+  role: 'admin' | 'manager';
+  iat: number;
+  exp: number;
+  jti: string;
+}
+
+function signAdminSessionToken(sub: string, role: 'admin' | 'manager' = 'admin'): { token: string; expiresAt: number } {
+  const now = Date.now();
+  const expiresAt = now + 12 * 60 * 60 * 1000; // 12 hours
+  const payload: AdminSessionPayload = {
+    sub,
+    role,
+    iat: now,
+    exp: expiresAt,
+    jti: crypto.randomBytes(12).toString('hex'),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  return { token: `${encoded}.${signature}`, expiresAt };
+}
+
+function verifyAdminSessionToken(token: string): AdminSessionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, providedSig] = parts;
+  if (!encoded || !providedSig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+
+  if (!constantTimeCompare(providedSig, expectedSig)) {
+    return null;
+  }
+
+  try {
+    const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as AdminSessionPayload;
+    if (!decoded || typeof decoded.exp !== 'number' || Date.now() > decoded.exp) {
+      return null;
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+function requireAdminSession(req: Request, res: Response, next: NextFunction) {
+  const token = extractBearerToken(req);
+  const payload = token ? verifyAdminSessionToken(token) : null;
+  if (!payload) {
+    return res.status(401).json({ error: 'غير مصرح: جلسة الإدارة غير صالحة أو منتهية الصلاحية' });
+  }
+  (req as Request & { adminSession?: AdminSessionPayload }).adminSession = payload;
+  next();
+}
+
+// ================= RATE LIMITERS (ANTI-BRUTE-FORCE & ANTI-ABUSE) =================
+const rateLimiterMap = new Map<string, { count: number; resetAt: number }>();
+const adminLoginFailures = new Map<string, { failures: number; lockedUntil: number }>();
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length > 0) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || 'unknown';
+}
+
+function checkRateLimit(bucket: string, maxRequests: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const entry = rateLimiterMap.get(bucket);
+  if (!entry || now >= entry.resetAt) {
+    rateLimiterMap.set(bucket, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (entry.count >= maxRequests) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  entry.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+// Periodic cleanup for expired OTPs and rate limit buckets
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateLimiterMap.entries()) {
+    if (now >= v.resetAt) rateLimiterMap.delete(k);
+  }
+  for (const [k, v] of adminLoginFailures.entries()) {
+    if (v.lockedUntil > 0 && now >= v.lockedUntil) adminLoginFailures.delete(k);
+  }
+  for (const [k, v] of otpStore.entries()) {
+    if (now >= v.expiresAt) otpStore.delete(k);
+  }
+}, 5 * 60 * 1000).unref();
+
+// In-memory store for OTPs: email -> { otp, name, phone, expiresAt, attempts, lastSentAt }
+const otpStore = new Map<string, {
+  otp: string;
+  name: string;
+  phone: string;
+  expiresAt: number;
   attempts: number;
   lastSentAt: number;
 }>();
 
-// Custom runtime email configuration (can also be configured by store owner via Admin settings)
+// Custom runtime email configuration (can also be configured by store owner via authenticated Admin route)
 let customResendKey = process.env.RESEND_API_KEY || '';
 let customBrevoKey = process.env.BREVO_API_KEY || '';
 
+// API: Health check
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true });
+});
+
 // API: Check email provider configuration status
-app.get('/api/email-config-status', (req, res) => {
+app.get('/api/email-config-status', (_req, res) => {
   const hasResend = !!(customResendKey || process.env.RESEND_API_KEY);
   const hasBrevo = !!(customBrevoKey || process.env.BREVO_API_KEY);
   const hasSmtp = !!(process.env.SMTP_HOST || process.env.GMAIL_USER);
@@ -39,14 +248,157 @@ app.get('/api/email-config-status', (req, res) => {
   });
 });
 
-// API: Set runtime email key from Admin Portal
-app.post('/api/admin/set-email-key', (req, res) => {
-  const { provider, apiKey } = req.body;
+// ================= SERVER ADMIN PASSCODE AUTH =================
+const WEAK_PASSCODES = new Set(['1234', '12345', '123456', '0000', '000000', 'admin', 'password']);
+
+app.get('/api/admin/status', (_req, res) => {
+  const envConfigured = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4);
+  const configured = Boolean(memoryPasscodeRecord);
+  res.json({
+    configured,
+    envConfigured,
+    canClaim: !configured && !envConfigured,
+  });
+});
+
+app.post('/api/admin/claim', (req, res) => {
+  const ip = getClientIp(req);
+  const limitCheck = checkRateLimit(`admin-claim:${ip}`, 5, 10 * 60 * 1000);
+  if (!limitCheck.allowed) {
+    return res.status(429).json({ error: `محاولات كثيرة، يرجى الانتظار ${limitCheck.retryAfterSec} ثانية` });
+  }
+
+  if (memoryPasscodeRecord) {
+    return res.status(409).json({ error: 'تم إعداد رمز الحماية الأساسي للخادم مسبقاً' });
+  }
+
+  const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+  const adminName = typeof req.body?.name === 'string' && req.body.name.trim()
+    ? req.body.name.trim().slice(0, 80)
+    : 'المدير العام';
+
+  if (rawPasscode.length < 6) {
+    return res.status(400).json({ error: 'يجب أن يتكون رمز الحماية الأساسي من 6 خانات على الأقل' });
+  }
+  if (WEAK_PASSCODES.has(rawPasscode.toLowerCase())) {
+    return res.status(400).json({ error: 'يرجى اختيار رمز حماية قوي وليس رمزاً افتراضياً شائعاً' });
+  }
+
+  const hashed = hashPasscodeWithScrypt(rawPasscode);
+  persistPasscodeRecord({
+    salt: hashed.salt,
+    hash: hashed.hash,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const session = signAdminSessionToken(adminName, 'admin');
+  return res.json({
+    success: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    adminName,
+  });
+});
+
+app.post('/api/admin/login', (req, res) => {
+  const ip = getClientIp(req);
+  const failRecord = adminLoginFailures.get(ip);
+  if (failRecord && failRecord.lockedUntil > Date.now()) {
+    const remainingSec = Math.ceil((failRecord.lockedUntil - Date.now()) / 1000);
+    return res.status(429).json({
+      error: `تم حظر تسجيل الدخول مؤقتاً بسبب محاولات خاطئة متكررة. انتظر ${remainingSec} ثانية`,
+      locked: true,
+      remainingSeconds: remainingSec,
+    });
+  }
+
+  const limitCheck = checkRateLimit(`admin-login:${ip}`, 15, 10 * 60 * 1000);
+  if (!limitCheck.allowed) {
+    return res.status(429).json({ error: `محاولات كثيرة، يرجى الانتظار ${limitCheck.retryAfterSec} ثانية` });
+  }
+
+  if (!memoryPasscodeRecord) {
+    return res.status(412).json({
+      error: 'لم يتم تعيين رمز الحماية الأساسي للخادم بعد',
+      needsClaim: true,
+    });
+  }
+
+  const rawPasscode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+  const adminName = typeof req.body?.name === 'string' && req.body.name.trim()
+    ? req.body.name.trim().slice(0, 80)
+    : 'المدير العام';
+
+  if (!rawPasscode || !verifyPasscodeWithScrypt(rawPasscode, memoryPasscodeRecord)) {
+    const nextFailures = (failRecord?.failures || 0) + 1;
+    if (nextFailures >= 5) {
+      adminLoginFailures.set(ip, { failures: nextFailures, lockedUntil: Date.now() + 10 * 60 * 1000 });
+    } else {
+      adminLoginFailures.set(ip, { failures: nextFailures, lockedUntil: 0 });
+    }
+    return res.status(401).json({
+      error: 'رمز الحماية الأساسي للخادم غير صحيح',
+      attemptsLeft: Math.max(0, 5 - nextFailures),
+    });
+  }
+
+  adminLoginFailures.delete(ip);
+  const session = signAdminSessionToken(adminName, 'admin');
+  return res.json({
+    success: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    adminName,
+  });
+});
+
+app.get('/api/admin/verify-session', requireAdminSession, (req, res) => {
+  const adminSession = (req as Request & { adminSession?: AdminSessionPayload }).adminSession;
+  res.json({
+    valid: true,
+    sub: adminSession?.sub,
+    role: adminSession?.role,
+    expiresAt: adminSession?.exp,
+  });
+});
+
+app.post('/api/admin/change-passcode', requireAdminSession, (req, res) => {
+  if (process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4) {
+    return res.status(400).json({ error: 'رمز الخادم مُدار عبر متغيرات البيئة (ADMIN_PASSCODE)' });
+  }
+  const currentPasscode = typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
+  const newPasscode = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
+
+  if (memoryPasscodeRecord && !verifyPasscodeWithScrypt(currentPasscode, memoryPasscodeRecord)) {
+    return res.status(401).json({ error: 'رمز الخادم الحالي غير صحيح' });
+  }
+  if (newPasscode.length < 6 || WEAK_PASSCODES.has(newPasscode.toLowerCase())) {
+    return res.status(400).json({ error: 'رمز الحماية الجديد يجب أن لا يقل عن 6 خانات وألا يكون رمزاً شائعاً' });
+  }
+
+  const hashed = hashPasscodeWithScrypt(newPasscode);
+  persistPasscodeRecord({
+    salt: hashed.salt,
+    hash: hashed.hash,
+    updatedAt: new Date().toISOString(),
+  });
+
+  return res.json({ success: true, message: 'تم تحديث رمز الحماية الأساسي للخادم بنجاح' });
+});
+
+// API: Set runtime email key from authenticated Admin Portal only
+app.post('/api/admin/set-email-key', requireAdminSession, (req, res) => {
+  const { provider, apiKey } = req.body || {};
+  if (typeof apiKey !== 'string' || !apiKey.trim() || apiKey.trim().length > 256) {
+    return res.status(400).json({ error: 'مفتاح API غير صالح' });
+  }
+  const cleanKey = apiKey.trim();
+
   if (provider === 'resend') {
-    customResendKey = apiKey;
+    customResendKey = cleanKey;
     return res.json({ success: true, message: 'تم تحديث مفتاح Resend بنجاح' });
   } else if (provider === 'brevo') {
-    customBrevoKey = apiKey;
+    customBrevoKey = cleanKey;
     return res.json({ success: true, message: 'تم تحديث مفتاح Brevo بنجاح' });
   }
   return res.status(400).json({ error: 'نوع المزود غير معروف' });
@@ -67,6 +419,12 @@ async function sendEmailOtpMessage({
   const resendKey = customResendKey || process.env.RESEND_API_KEY;
   const brevoKey = customBrevoKey || process.env.BREVO_API_KEY;
 
+  const safeName = escapeHtml(stripHeaderControls(name).slice(0, 100));
+  const safePhone = escapeHtml(stripHeaderControls(phone).slice(0, 30));
+  const safeOtp = escapeHtml(otp);
+  const safeRecipient = stripHeaderControls(to);
+  const safeSubject = `${safeOtp} هو رمز التحقق الخاص بك - متجر LC الفاخر`;
+
   const htmlContent = `
     <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 580px; margin: 0 auto; background-color: #0b0b0e; color: #ffffff; border-radius: 16px; border: 1px solid rgba(212, 175, 55, 0.35); padding: 32px; text-align: right;">
       <div style="text-align: center; margin-bottom: 24px;">
@@ -75,14 +433,14 @@ async function sendEmailOtpMessage({
       </div>
       
       <div style="background-color: #14141a; border-radius: 14px; padding: 26px; border: 1px solid rgba(212, 175, 55, 0.2); margin-bottom: 24px;">
-        <p style="font-size: 16px; color: #ededed; margin: 0 0 14px 0;">مرحباً بك يا <strong>${name}</strong> في متجر LC،</p>
+        <p style="font-size: 16px; color: #ededed; margin: 0 0 14px 0;">مرحباً بك يا <strong>${safeName}</strong> في متجر LC،</p>
         <p style="font-size: 14px; color: #b5b5b5; margin: 0 0 20px 0; line-height: 1.7;">
-          لقد طلبت رمز التحقق لتأكيد حسابك وتوثيق رقم هاتفك <strong>(${phone})</strong> لتسليم الطلبات مباشرة مع ميزة الدفع كاش عند الاستلام.
+          لقد طلبت رمز التحقق لتأكيد حسابك وتوثيق رقم هاتفك <strong>(${safePhone})</strong> لتسليم الطلبات مباشرة مع ميزة الدفع كاش عند الاستلام.
         </p>
         
         <div style="text-align: center; margin: 28px 0;">
           <div style="display: inline-block; background: linear-gradient(135deg, #1f1d16, #2d281a); border: 2px solid #D4AF37; border-radius: 14px; padding: 16px 36px; box-shadow: 0 0 25px rgba(212, 175, 55, 0.25);">
-            <span style="font-size: 38px; font-weight: bold; letter-spacing: 12px; color: #F3E5AB; font-family: monospace;">${otp}</span>
+            <span style="font-size: 38px; font-weight: bold; letter-spacing: 12px; color: #F3E5AB; font-family: monospace;">${safeOtp}</span>
           </div>
           <p style="font-size: 12px; color: #999999; margin-top: 10px;">رمز التحقق الخاص بك (OTP)</p>
         </div>
@@ -105,19 +463,18 @@ async function sendEmailOtpMessage({
       const resend = new Resend(resendKey);
       const data = await resend.emails.send({
         from: 'LC Luxury Boutique <onboarding@resend.dev>',
-        to: [to],
-        subject: `${otp} هو رمز التحقق الخاص بك - متجر LC الفاخر`,
+        to: [safeRecipient],
+        subject: safeSubject,
         html: htmlContent,
       });
 
       if (data.error) {
-        console.warn('Resend send note:', data.error);
+        console.warn('Resend delivery warning');
       } else {
-        console.log(`Email OTP sent successfully via Resend to ${to}`);
         return { success: true, provider: 'Resend' };
       }
-    } catch (e: any) {
-      console.warn('Resend provider attempt failed:', e.message);
+    } catch {
+      console.warn('Resend provider attempt failed');
     }
   }
 
@@ -133,18 +490,17 @@ async function sendEmailOtpMessage({
         },
         body: JSON.stringify({
           sender: { name: 'LC Luxury Boutique', email: 'no-reply@lcboutique.iq' },
-          to: [{ email: to, name }],
-          subject: `${otp} هو رمز التحقق الخاص بك - متجر LC الفاخر`,
+          to: [{ email: safeRecipient, name: stripHeaderControls(name).slice(0, 100) }],
+          subject: safeSubject,
           htmlContent: htmlContent
         })
       });
 
       if (response.ok) {
-        console.log(`Email OTP sent successfully via Brevo to ${to}`);
         return { success: true, provider: 'Brevo' };
       }
-    } catch (e: any) {
-      console.warn('Brevo provider attempt failed:', e.message);
+    } catch {
+      console.warn('Brevo provider attempt failed');
     }
   }
 
@@ -161,81 +517,88 @@ async function sendEmailOtpMessage({
 
       await transporter.sendMail({
         from: `"متجر LC الفاخر" <${process.env.GMAIL_USER}>`,
-        to,
-        subject: `${otp} هو رمز التحقق الخاص بك - متجر LC الفاخر`,
+        to: safeRecipient,
+        subject: safeSubject,
         html: htmlContent,
       });
 
-      console.log(`Email OTP sent successfully via Gmail SMTP to ${to}`);
       return { success: true, provider: 'Gmail SMTP' };
-    } catch (e: any) {
-      console.warn('Gmail SMTP provider attempt failed:', e.message);
+    } catch {
+      console.warn('Gmail SMTP provider attempt failed');
     }
   }
 
-  // Fallback 3: Ethereal test SMTP account (For local dev testing with instant preview URL)
-  try {
-    const testAccount = await nodemailer.createTestAccount();
-    const transporter = nodemailer.createTransport({
-      host: 'smtp.ethereal.email',
-      port: 587,
-      secure: false,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass,
-      },
-    });
+  // Fallback 3: Ethereal test SMTP account (For local dev testing only)
+  if (process.env.NODE_ENV !== 'production') {
+    try {
+      const testAccount = await nodemailer.createTestAccount();
+      const transporter = nodemailer.createTransport({
+        host: 'smtp.ethereal.email',
+        port: 587,
+        secure: false,
+        auth: {
+          user: testAccount.user,
+          pass: testAccount.pass,
+        },
+      });
 
-    const info = await transporter.sendMail({
-      from: '"LC Luxury Boutique" <no-reply@lcboutique.iq>',
-      to,
-      subject: `${otp} هو رمز التحقق الخاص بك - متجر LC الفاخر`,
-      html: htmlContent,
-    });
+      await transporter.sendMail({
+        from: '"LC Luxury Boutique" <no-reply@lcboutique.iq>',
+        to: safeRecipient,
+        subject: safeSubject,
+        html: htmlContent,
+      });
 
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    console.log(`[DEV OTP PREVIEW] Email sent to ${to}. Preview link: ${previewUrl}`);
-    return { success: true, provider: 'Ethereal Test SMTP (Simulated)' };
-  } catch (e: any) {
-    console.error('All email delivery options failed:', e.message);
-    return { success: false, provider: 'None', error: e.message };
+      return { success: true, provider: 'Ethereal Test SMTP (Simulated)' };
+    } catch {
+      return { success: false, provider: 'None', error: 'Delivery failed' };
+    }
   }
+
+  return { success: false, provider: 'None', error: 'No email provider configured' };
 }
 
-// API: Send Email OTP
+// API: Send Email OTP (Rate-limited per IP and per email, CSPRNG OTP)
 app.post('/api/send-email-otp', async (req, res) => {
   try {
-    const { email, name, phone } = req.body;
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`otp-send:${ip}`, 10, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
+        error: `تم تجاوز حد الطلبات، يرجى الانتظار ${ipLimit.retryAfterSec} ثانية`
+      });
+    }
 
-    if (!email || !String(email).includes('@')) {
+    const { email, name, phone } = req.body || {};
+
+    if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(email.trim())) {
       return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح' });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanName = name ? String(name).trim() : 'عميلنا العزيز';
-    const cleanPhone = phone ? String(phone).trim() : 'غير محدد';
+    const cleanEmail = stripHeaderControls(email).toLowerCase().slice(0, 150);
+    const cleanName = typeof name === 'string' && name.trim() ? stripHeaderControls(name).slice(0, 100) : 'عميلنا العزيز';
+    const cleanPhone = typeof phone === 'string' && phone.trim() ? stripHeaderControls(phone).slice(0, 30) : 'غير محدد';
 
     const existing = otpStore.get(cleanEmail);
     if (existing && Date.now() - existing.lastSentAt < 45 * 1000) {
       const waitSeconds = Math.ceil((45 * 1000 - (Date.now() - existing.lastSentAt)) / 1000);
-      return res.status(429).json({ 
-        error: `يرجى الانتظار ${waitSeconds} ثانية قبل طلب رمز جديد` 
+      return res.status(429).json({
+        error: `يرجى الانتظار ${waitSeconds} ثانية قبل طلب رمز جديد`
       });
     }
 
-    // Generate 6-digit OTP code
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Cryptographically secure 6-digit OTP code
+    const otp = crypto.randomInt(100000, 1000000).toString();
 
     otpStore.set(cleanEmail, {
       otp,
       name: cleanName,
       phone: cleanPhone,
-      expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes validity
+      expiresAt: Date.now() + 10 * 60 * 1000,
       attempts: 0,
       lastSentAt: Date.now()
     });
 
-    // Send email via available provider
     const sendResult = await sendEmailOtpMessage({
       to: cleanEmail,
       name: cleanName,
@@ -249,29 +612,34 @@ app.post('/api/send-email-otp', async (req, res) => {
       emailDelivered: sendResult.success,
       provider: sendResult.provider,
     });
-  } catch (error) {
-    console.error('Server error in /api/send-email-otp:', error);
+  } catch {
     return res.status(500).json({ error: 'حدث خطأ أثناء معالجة الطلب، يرجى المحاولة ثانية' });
   }
 });
 
-// API: Verify Email OTP
+// API: Verify Email OTP (Timing-safe verification + rate-limited)
 app.post('/api/verify-email-otp', (req, res) => {
   try {
-    const { email, otp } = req.body;
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`otp-verify:${ip}`, 20, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({ error: `محاولات كثيرة، يرجى الانتظار ${ipLimit.retryAfterSec} ثانية` });
+    }
 
-    if (!email || !otp) {
+    const { email, otp } = req.body || {};
+
+    if (!email || !otp || typeof email !== 'string' || typeof otp !== 'string') {
       return res.status(400).json({ error: 'البريد الإلكتروني ورمز التحقق مطلوبان' });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanOtp = String(otp).trim();
+    const cleanEmail = stripHeaderControls(email).toLowerCase().slice(0, 150);
+    const cleanOtp = otp.trim();
 
     const record = otpStore.get(cleanEmail);
 
     if (!record) {
-      return res.status(400).json({ 
-        error: 'لم يتم العثور على طلب تحقق لهذا البريد أو انتهت صلاحيته. يرجى طلب رمز جديد.' 
+      return res.status(400).json({
+        error: 'لم يتم العثور على طلب تحقق لهذا البريد أو انتهت صلاحيته. يرجى طلب رمز جديد.'
       });
     }
 
@@ -285,14 +653,13 @@ app.post('/api/verify-email-otp', (req, res) => {
       return res.status(400).json({ error: 'تم تجاوز الحد الأقصى للمحاولات الخاطئة. يرجى طلب رمز جديد.' });
     }
 
-    if (record.otp !== cleanOtp) {
+    if (!constantTimeCompare(record.otp, cleanOtp)) {
       record.attempts += 1;
-      return res.status(400).json({ 
-        error: `رمز التحقق غير صحيح (المحاولة ${record.attempts} من 5)` 
+      return res.status(400).json({
+        error: `رمز التحقق غير صحيح (المحاولة ${record.attempts} من 5)`
       });
     }
 
-    // Success! Remove used OTP
     otpStore.delete(cleanEmail);
 
     const user = {
@@ -310,8 +677,7 @@ app.post('/api/verify-email-otp', (req, res) => {
       message: 'تم التحقق من الحساب بنجاح',
       user
     });
-  } catch (error) {
-    console.error('Server error in /api/verify-email-otp:', error);
+  } catch {
     return res.status(500).json({ error: 'حدث خطأ أثناء التحقق من الرمز' });
   }
 });
@@ -325,9 +691,8 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    // Serve static production build
     app.use(express.static(path.join(__dirname, 'dist')));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });
   }

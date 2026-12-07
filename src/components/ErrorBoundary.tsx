@@ -27,7 +27,12 @@ export class ErrorBoundary extends Component<Props, State> {
   private handleResetStorage = () => {
     try {
       localStorage.removeItem('lc_cart');
+      localStorage.removeItem('lc_cart_enc');
       localStorage.removeItem('lc_user_session');
+      localStorage.removeItem('lc_user_session_enc');
+      localStorage.removeItem('lc_orders');
+      localStorage.removeItem('lc_orders_enc');
+      localStorage.removeItem('lc_admin_active_session');
       sessionStorage.removeItem('lc_admin_auth');
       window.location.reload();
     } catch {

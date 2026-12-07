@@ -12,8 +12,14 @@ import {
   AlertCircle,
   ArrowRight
 } from 'lucide-react';
-import { CartItem, User, Order, FreeShippingConfig } from '../types';
+import { CartItem, User, Order, FreeShippingConfig, Product } from '../types';
 import { formatPrice, toIQD } from '../utils/formatters';
+import { auth, checkCustomerBlocked } from '../lib/firebase';
+import {
+  sanitizeInput,
+  verifyOrderIntegrity,
+  enforceCatalogPricesOnCart
+} from '../utils/security';
 
 const IRAQ_GOVERNORATES = [
   'بغداد', 'أربيل', 'البصرة', 'النجف الأشرف', 'كربلاء المقدسة', 
@@ -26,6 +32,7 @@ interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
+  catalogProducts?: Product[];
   user: User | null;
   currency: 'USD' | 'IQD';
   freeShippingConfig?: FreeShippingConfig;
@@ -36,6 +43,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   isOpen,
   onClose,
   items,
+  catalogProducts = [],
   user,
   currency,
   freeShippingConfig,
@@ -49,7 +57,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const validItems = (items || []).filter((item) => item && item.product && item.product.id);
+  const rawValidItems = (items || []).filter((item) => item && item.product && item.product.id);
+  const enforcedCart = catalogProducts.length > 0
+    ? enforceCatalogPricesOnCart(rawValidItems, catalogProducts)
+    : { items: rawValidItems, tampered: false, subtotal: 0 };
+  const validItems = enforcedCart.items;
   const totalPieces = validItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
 
   const subtotalIQD = validItems.reduce((sum, item) => {
@@ -77,46 +89,88 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (!fullName.trim()) {
+    const cleanName = sanitizeInput(fullName, 120);
+    const cleanPhone = sanitizeInput(phone, 30);
+    const cleanGov = sanitizeInput(governorate, 80);
+    const cleanAddress = sanitizeInput(addressDetails, 300);
+    const cleanNotes = sanitizeInput(notes, 500);
+
+    if (!cleanName) {
       setError('يرجى كتابة الاسم الكامل');
       return;
     }
-    if (!phone.trim() || phone.replace(/\D/g, '').length < 8) {
+    if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 8) {
       setError('يرجى كتابة رقم هاتف صحيح للتواصل واستلام الشحنة');
       return;
     }
-    if (!governorate) {
+    if (!cleanGov) {
       setError('يرجى اختيار المحافظة');
       return;
     }
-    if (!addressDetails.trim()) {
+    if (!cleanAddress) {
       setError('يرجى التوضيح بشكل عام (المنطقة / الشارع / القرب من معلم)');
       return;
+    }
+    if (validItems.length === 0) {
+      setError('السلة فارغة أو لم تعد المنتجات متوفرة');
+      return;
+    }
+
+    const activeUid = auth.currentUser?.uid || user?.uid || user?.id;
+    if (!auth.currentUser || !activeUid) {
+      setError('يرجى تسجيل الدخول بحساب Google الموثق أولاً لإتمام الطلب بأمان.');
+      return;
+    }
+
+    if (catalogProducts.length > 0) {
+      const integrity = verifyOrderIntegrity(rawValidItems, catalogProducts);
+      if (integrity.tampered) {
+        setError('تم اكتشاف تعديل غير مصرح به في أسعار أو كميات السلة. يرجى مراجعة السلة والمحاولة مجدداً.');
+        return;
+      }
     }
 
     setIsProcessing(true);
     try {
-      const orderId = `ord-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-      const orderNumber = `LC-${Math.floor(100000 + Math.random() * 900000)}`;
+      const blockStatus = await checkCustomerBlocked(activeUid);
+      if (blockStatus.isBlocked) {
+        setError(
+          blockStatus.reason
+            ? `عذراً، حسابك محظور من تثبيت الطلبات: (${blockStatus.reason})`
+            : 'عذراً، هذا الحساب محظور من تثبيت الطلبات من قبل إدارة المتجر.'
+        );
+        return;
+      }
+
+      const randBytes = new Uint32Array(2);
+      if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+        window.crypto.getRandomValues(randBytes);
+      } else {
+        randBytes[0] = Math.floor(Math.random() * 900000);
+        randBytes[1] = Date.now();
+      }
+      const orderId = `ord-${Date.now()}-${randBytes[0].toString(36).slice(0, 6)}`;
+      const orderNumber = `LC-${(100000 + (randBytes[1] % 900000)).toString()}`;
 
       const newOrder: Order = {
         id: orderId,
+        userId: activeUid,
+        ownerUid: activeUid,
         orderNumber: orderNumber,
-        userId: user?.id || 'guest',
         customer: {
-          name: fullName.trim(),
-          phone: phone.trim(),
-          contact: user?.email || fullName.trim(),
-          city: governorate,
-          address: addressDetails.trim(),
-          notes: notes.trim()
+          name: cleanName,
+          phone: cleanPhone,
+          contact: sanitizeInput(user?.email || auth.currentUser.email || cleanName, 150),
+          city: cleanGov,
+          address: cleanAddress,
+          notes: cleanNotes
         },
         items: validItems.map((item) => ({
           product: item.product,
           quantity: item.quantity,
-          ...(item.selectedOption ? { selectedOption: item.selectedOption } : {}),
+          ...(item.selectedOption ? { selectedOption: sanitizeInput(item.selectedOption, 100) } : {}),
           ...(item.selectedOption && (item.selectedOptionLabel || item.product.customOptionLabel)
-            ? { selectedOptionLabel: item.selectedOptionLabel || item.product.customOptionLabel }
+            ? { selectedOptionLabel: sanitizeInput(item.selectedOptionLabel || item.product.customOptionLabel || '', 120) }
             : {}),
           ...(item.selectedOptionImage ? { selectedOptionImage: item.selectedOptionImage } : {})
         })),

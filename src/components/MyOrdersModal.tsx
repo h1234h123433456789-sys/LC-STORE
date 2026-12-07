@@ -56,6 +56,10 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
     if (!ord || !ord.customer) return false;
     if (!user) return false;
 
+    if (ord.ownerUid && (ord.ownerUid === user.uid || ord.ownerUid === user.id)) {
+      return true;
+    }
+
     if (ord.userId && user.id && ord.userId === user.id) {
       return true;
     }

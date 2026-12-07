@@ -2,106 +2,140 @@
   "entities": {
     "Product": {
       "title": "Product",
-      "description": "Store product with name, price, stock, gallery images, description, etc.",
+      "description": "Store product with name, price, stock, gallery images, variants, and description.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "nameEn": { "type": "string" },
-        "category": { "type": "string" },
-        "categoryLabel": { "type": "string" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameEn": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "categoryLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
         "priceUSD": { "type": "number" },
         "priceIQD": { "type": "number" },
         "originalPriceUSD": { "type": "number" },
-        "image": { "type": "string" },
-        "images": {
-          "type": "array",
-          "items": { "type": "string" }
-        },
-        "shortDesc": { "type": "string" },
-        "description": { "type": "string" },
+        "image": { "type": "string", "maxLength": 900000 },
+        "images": { "type": "array" },
+        "shortDesc": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "specs": { "type": "object" },
         "inStock": { "type": "boolean" },
         "stockCount": { "type": "number" },
         "rating": { "type": "number" },
         "reviewsCount": { "type": "number" },
         "isFeatured": { "type": "boolean" },
-        "specs": { "type": "object" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "isFeaturedInStrip": { "type": "boolean" },
+        "customOptions": { "type": "array" },
+        "customOptionLabel": { "type": "string", "maxLength": 120 },
+        "variantOptions": { "type": "array" }
       },
-      "required": ["id", "name", "category", "priceUSD", "image"]
+      "required": ["id", "name", "category", "categoryLabel", "priceUSD", "image", "inStock", "stockCount"]
     },
     "ProductList": {
       "title": "ProductList",
-      "description": "Custom curated collection or product list created by admin",
+      "description": "Custom curated collection or product list created by admin.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "description": { "type": "string" },
-        "productIds": {
-          "type": "array",
-          "items": { "type": "string" }
-        },
-        "createdAt": { "type": "string" }
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "categories": { "type": "array" },
+        "productIds": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "name", "productIds"]
+      "required": ["id", "name", "productIds", "createdAt"]
     },
     "Order": {
       "title": "Order",
-      "description": "Customer order placed in the store",
+      "description": "Customer order placed in the store with server-verified ownership and initial status.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "orderNumber": { "type": "string" },
-        "createdAt": { "type": "string" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 64 },
         "items": { "type": "array" },
         "subtotalUSD": { "type": "number" },
         "shippingUSD": { "type": "number" },
         "totalUSD": { "type": "number" },
-        "currency": { "type": "string" },
+        "currency": { "type": "string", "enum": ["IQD", "USD"] },
         "currencyRate": { "type": "number" },
         "customer": { "type": "object" },
-        "paymentMethod": { "type": "string" },
-        "status": { "type": "string" },
-        "adminNotes": { "type": "string" }
+        "paymentMethod": { "type": "string", "enum": ["cod"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "delivered"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "isFreeShipping": { "type": "boolean" },
+        "stockDeducted": { "type": "boolean" }
       },
-      "required": ["id", "orderNumber", "createdAt", "items", "totalUSD", "customer", "status"]
+      "required": ["id", "ownerUid", "orderNumber", "createdAt", "items", "subtotalUSD", "shippingUSD", "totalUSD", "customer", "paymentMethod", "status"]
     },
     "UserAccount": {
       "title": "UserAccount",
-      "description": "Customer account with unique email, phone, name, password, and block status",
+      "description": "Verified customer profile isolated by UID (no plaintext passwords).",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "email": { "type": "string" },
-        "phone": { "type": "string" },
-        "password": { "type": "string" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
         "isBlocked": { "type": "boolean" },
-        "blockedAt": { "type": "string" },
-        "blockReason": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "blockedAt": { "type": "string", "maxLength": 64 },
+        "blockReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "name", "email", "phone", "password", "createdAt"]
+      "required": ["id", "uid", "name", "email", "phone", "createdAt"]
+    },
+    "StoreSetting": {
+      "title": "StoreSetting",
+      "description": "Public storefront metadata (catalog_meta, store_categories, free_shipping) and admin-only security settings.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "categories": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "minOrderAmountIQD": { "type": "number" },
+        "pinHash": { "type": "string", "maxLength": 256 },
+        "members": { "type": "array" }
+      }
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit trusted administrator role document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "role", "createdAt"]
     }
   },
   "firestore": {
     "/products/{productId}": {
       "schema": "Product",
-      "description": "Catalog of all products in LC Luxury Boutique"
+      "description": "Catalog of all products in LC Luxury Boutique (public read, admin write)"
     },
     "/productLists/{listId}": {
       "schema": "ProductList",
-      "description": "Curated collections and lists of products"
+      "description": "Curated collections and lists of products (public read, admin write)"
     },
     "/orders/{orderId}": {
       "schema": "Order",
-      "description": "Customer orders made in the boutique"
+      "description": "Customer orders isolated by ownerUid or admin"
     },
     "/users/{userId}": {
       "schema": "UserAccount",
-      "description": "Registered customer accounts"
+      "description": "Registered customer profiles isolated by UID or admin"
+    },
+    "/settings/{docId}": {
+      "schema": "StoreSetting",
+      "description": "Store settings; public storefront docs readable, admin security docs restricted strictly to admin"
+    },
+    "/admins/{adminId}": {
+      "schema": "AdminRecord",
+      "description": "Trusted admin role registry"
     }
   }
 }

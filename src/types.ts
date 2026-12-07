@@ -80,6 +80,7 @@ export interface CartItem {
 
 export interface User {
   id: string;
+  uid?: string;
   name: string;
   email: string;
   phone: string;
@@ -94,6 +95,7 @@ export interface User {
 export interface Order {
   id: string;
   userId?: string;
+  ownerUid?: string;
   orderNumber: string;
   createdAt: string;
   items: CartItem[];
@@ -126,10 +128,9 @@ export interface FreeShippingConfig {
 export interface AdminStaffMember {
   id: string;
   name: string;
-  pin: string;
+  pin?: string;
+  pinHash?: string;
   role?: 'admin' | 'manager';
   createdAt: string;
   lastLoginAt?: string;
 }
-
-

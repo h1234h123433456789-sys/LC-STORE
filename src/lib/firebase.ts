@@ -1,5 +1,12 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  User as FirebaseUser
+} from 'firebase/auth';
 import { 
   getFirestore, 
   initializeFirestore,
@@ -22,7 +29,9 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Product, ProductList, Order, User, AdminStaffMember, FreeShippingConfig } from '../types';
-import { hashPassword, verifyPassword, sanitizeInput } from '../utils/security';
+import { hashPin, sanitizeInput } from '../utils/security';
+
+export const STORE_OWNER_ADMIN_EMAIL = 'h1234h123433456789@gmail.com';
 
 export enum OperationType {
   CREATE = 'create',
@@ -84,6 +93,32 @@ export const db = (() => {
   }
 })();
 export const auth = getAuth(app);
+
+export async function signInWithGooglePopup(): Promise<FirebaseUser> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  return cred.user;
+}
+
+export async function signOutFirebase(): Promise<void> {
+  await signOut(auth);
+}
+
+export function onFirebaseAuthChanged(callback: (user: FirebaseUser | null) => void): () => void {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function checkIsFirebaseAdmin(firebaseUser: FirebaseUser | null): Promise<boolean> {
+  if (!firebaseUser || !firebaseUser.emailVerified) return false;
+  if (firebaseUser.email?.toLowerCase() === STORE_OWNER_ADMIN_EMAIL) return true;
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
+    return adminSnap.exists() && adminSnap.data()?.role === 'admin';
+  } catch {
+    return false;
+  }
+}
 
 // Universal helper to recursively strip out any 'undefined' values from objects before writing to Firestore.
 // Firestore does not accept 'undefined' fields and throws a write validation exception.
@@ -453,7 +488,7 @@ export function subscribeToOrders(
 
 // Scoped customer-only order listener (avoids reading all store orders for regular shoppers)
 export function subscribeToCustomerOrders(
-  userId: string,
+  ownerUid: string,
   onSuccess: (
     orders: Order[],
     changes?: { type: 'added' | 'modified' | 'removed'; order: Order }[],
@@ -461,10 +496,10 @@ export function subscribeToCustomerOrders(
   ) => void,
   onError?: (err: unknown) => void
 ) {
-  if (!userId || isQuotaExceededInSession()) {
+  if (!ownerUid || !auth.currentUser || isQuotaExceededInSession()) {
     return () => {};
   }
-  const q = query(collection(db, 'orders'), where('userId', '==', userId), limit(50));
+  const q = query(collection(db, 'orders'), where('ownerUid', '==', ownerUid), limit(50));
   let isInitial = true;
 
   return onSnapshot(
@@ -495,10 +530,10 @@ export function subscribeToCustomerOrders(
   );
 }
 
-export async function fetchCustomerOrdersFromServer(userId: string): Promise<Order[] | null> {
-  if (!userId || isQuotaExceededInSession()) return null;
+export async function fetchCustomerOrdersFromServer(ownerUid: string): Promise<Order[] | null> {
+  if (!ownerUid || !auth.currentUser || isQuotaExceededInSession()) return null;
   try {
-    const q = query(collection(db, 'orders'), where('userId', '==', userId), limit(50));
+    const q = query(collection(db, 'orders'), where('ownerUid', '==', ownerUid), limit(50));
     let snapshot;
     try {
       snapshot = await getDocsFromServer(q);
@@ -710,7 +745,10 @@ export async function updateOrderStatusInFirestore(orderId: string, status: Orde
   }
   try {
     const docRef = doc(db, 'orders', orderId);
-    await updateDoc(docRef, { status });
+    await updateDoc(docRef, {
+      status,
+      stockDeducted: status === 'approved' || status === 'delivered'
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
     throw error;
@@ -731,223 +769,140 @@ export async function deleteOrderFromFirestore(orderId: string) {
   }
 }
 
-// ================= USER ACCOUNTS & AUTH =================
+// ================= USER ACCOUNTS & AUTH (FIREBASE VERIFIED) =================
 
 export interface UserAccountData {
   id: string;
+  uid: string;
   name: string;
   email: string;
   phone: string;
-  password: string;
   createdAt: string;
   isBlocked?: boolean;
-  blockedAt?: string;
-  blockReason?: string;
+  blockedAt?: string | null;
+  blockReason?: string | null;
 }
 
-// Register new user: ensures unique email, hashed password, sanitized inputs
-export async function registerUserInFirestore({
+export async function getUserProfileByUid(uid: string): Promise<UserAccountData | null> {
+  if (!uid || isQuotaExceededInSession()) return null;
+  try {
+    const userSnap = await getDoc(doc(db, 'users', uid));
+    if (!userSnap.exists()) return null;
+    const raw = userSnap.data() as UserAccountData & { password?: string };
+    const { password: _removed, ...safeData } = raw;
+    return {
+      ...safeData,
+      id: userSnap.id,
+      uid: safeData.uid || userSnap.id
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+    return null;
+  }
+}
+
+export async function saveVerifiedUserProfile({
+  uid,
   name,
   email,
-  phone,
-  password
+  phone
 }: {
+  uid: string;
   name: string;
   email: string;
   phone: string;
-  password: string;
 }): Promise<User> {
-  const cleanEmail = sanitizeInput(email.trim().toLowerCase(), 100);
+  const cleanEmail = sanitizeInput(email.trim().toLowerCase(), 150);
   const cleanPhone = sanitizeInput(phone.trim(), 30);
-  const cleanName = sanitizeInput(name.trim(), 80);
+  const cleanName = sanitizeInput(name.trim(), 100);
 
-  if (isQuotaExceededInSession()) {
-    console.warn('Registering user locally (quota exceeded)');
-    const userId = `usr-local-${Date.now()}`;
-    return {
-      id: userId,
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      contactType: 'email',
-      contactValue: cleanEmail,
-      joinedAt: new Date().toISOString(),
-      isBlocked: false
-    };
+  if (!uid) {
+    throw new Error('يرجى تسجيل الدخول بحساب Google أولاً.');
   }
 
-  try {
-    // 1. Check if email already exists in Firestore
-    const usersCol = collection(db, 'users');
-    const qEmail = query(usersCol, where('email', '==', cleanEmail));
-    const snapshot = await getDocs(qEmail);
-
-    if (!snapshot.empty) {
-      throw new Error('هذا البريد الإلكتروني مسجل مسبقاً في المتجر! يرجى تسجيل الدخول أو استخدام بريد آخر.');
-    }
-
-    // 2. Cryptographically hash password before saving to database
-    const securePasswordHash = await hashPassword(password, cleanEmail);
-
-    // 3. Generate secure User ID
-    const userId = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const newUserData: UserAccountData = {
-      id: userId,
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      password: securePasswordHash,
-      isBlocked: false,
-      createdAt: new Date().toISOString()
-    };
-
-    const userDocRef = doc(db, 'users', userId);
-    await setDoc(userDocRef, sanitizeDocData(newUserData));
-
-    const user: User = {
-      id: userId,
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      contactType: 'email',
-      contactValue: cleanEmail,
-      joinedAt: newUserData.createdAt,
-      isBlocked: false
-    };
-
-    return user;
-  } catch (error: any) {
-    if (error?.code) {
-      handleFirestoreError(error, OperationType.CREATE, 'users');
-    }
-    throw error;
+  const existing = await getUserProfileByUid(uid);
+  if (existing?.isBlocked) {
+    throw new Error(
+      existing.blockReason
+        ? `عذراً، تم حظر هذا الحساب من الطلب والاستخدام: (${existing.blockReason}).`
+        : 'عذراً، تم حظر هذا الحساب من الطلب والاستخدام من قبل إدارة المتجر.'
+    );
   }
+
+  const nowIso = new Date().toISOString();
+  if (!isQuotaExceededInSession()) {
+    const userDocRef = doc(db, 'users', uid);
+    if (existing) {
+      await updateDoc(userDocRef, {
+        name: cleanName,
+        phone: cleanPhone
+      });
+    } else {
+      const payload: UserAccountData = {
+        id: uid,
+        uid,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        isBlocked: false,
+        createdAt: nowIso
+      };
+      await setDoc(userDocRef, sanitizeDocData(payload));
+    }
+  }
+
+  return {
+    id: uid,
+    uid,
+    name: cleanName,
+    email: cleanEmail,
+    phone: cleanPhone,
+    contactType: 'email',
+    contactValue: cleanEmail,
+    joinedAt: existing?.createdAt || nowIso,
+    isBlocked: false
+  };
 }
 
-// Login user with email or phone + password
-export async function loginUserFromFirestore({
-  emailOrPhone,
-  password
-}: {
-  emailOrPhone: string;
-  password: string;
-}): Promise<User> {
-  const cleanIdentifier = sanitizeInput(emailOrPhone.trim().toLowerCase(), 100);
-  const cleanPassword = password.trim();
-
+// Check if the authenticated user is blocked before placing orders
+export async function checkCustomerBlocked(uidOrFallback?: string): Promise<{ isBlocked: boolean; reason?: string }> {
+  const targetUid = auth.currentUser?.uid || uidOrFallback;
+  if (!targetUid || isQuotaExceededInSession()) return { isBlocked: false };
   try {
-    const usersCol = collection(db, 'users');
-    
-    // Check by email
-    const qEmail = query(usersCol, where('email', '==', cleanIdentifier));
-    let snapshot = await getDocs(qEmail);
-
-    // If not found by email, try matching by phone
-    if (snapshot.empty) {
-      const qPhone = query(usersCol, where('phone', '==', emailOrPhone.trim()));
-      snapshot = await getDocs(qPhone);
-    }
-
-    if (snapshot.empty) {
-      throw new Error('الحساب غير مسجل! يرجى التأكد من البريد أو إنشاء حساب جديد.');
-    }
-
-    const docSnap = snapshot.docs[0];
-    const userData = docSnap.data() as UserAccountData;
-
-    if (userData.isBlocked) {
-      throw new Error(
-        userData.blockReason 
-          ? `عذراً، تم حظر هذا الحساب من الطلب والاستخدام: (${userData.blockReason}). يرجى التواصل مع إدارة المتجر.`
-          : 'عذراً، تم حظر هذا الحساب من الطلب والاستخدام من قبل إدارة المتجر.'
-      );
-    }
-
-    // Verify password with cryptographic hash comparison
-    const isPasswordValid = await verifyPassword(cleanPassword, userData.password, userData.email);
-
-    if (!isPasswordValid) {
-      throw new Error('كلمة المرور غير صحيحة! يرجى التأكد من الرمز والمحاولة ثانية.');
-    }
-
-    // If account was using old plain text password, silently upgrade to SHA-256 hash
-    if (userData.password === cleanPassword && !userData.password.startsWith('LC_') && userData.password.length < 40) {
-      try {
-        const upgradedHash = await hashPassword(cleanPassword, userData.email);
-        await updateDoc(docSnap.ref, { password: upgradedHash });
-      } catch (e) {
-        // non-blocking upgrade
-      }
-    }
-
-    const user: User = {
-      id: userData.id || docSnap.id,
-      name: userData.name,
-      email: userData.email,
-      phone: userData.phone,
-      contactType: 'email',
-      contactValue: userData.email,
-      joinedAt: userData.createdAt || new Date().toISOString(),
-      isBlocked: userData.isBlocked || false,
-      blockReason: userData.blockReason
-    };
-
-    return user;
-  } catch (error: any) {
-    if (error?.code) {
-      handleFirestoreError(error, OperationType.GET, 'users');
-    }
-    throw error;
-  }
-}
-
-// Check if a customer email or phone is blocked before placing orders
-export async function checkCustomerBlocked(emailOrPhone: string): Promise<{ isBlocked: boolean; reason?: string }> {
-  if (!emailOrPhone) return { isBlocked: false };
-  try {
-    const clean = emailOrPhone.trim().toLowerCase();
-    const usersCol = collection(db, 'users');
-    let q = query(usersCol, where('email', '==', clean));
-    let snapshot = await getDocs(q);
-
-    if (snapshot.empty) {
-      q = query(usersCol, where('phone', '==', emailOrPhone.trim()));
-      snapshot = await getDocs(q);
-    }
-
-    if (!snapshot.empty) {
-      const data = snapshot.docs[0].data() as UserAccountData;
+    const snap = await getDoc(doc(db, 'users', targetUid));
+    if (snap.exists()) {
+      const data = snap.data() as UserAccountData;
       if (data.isBlocked) {
-        return { isBlocked: true, reason: data.blockReason };
+        return { isBlocked: true, reason: data.blockReason || undefined };
       }
     }
     return { isBlocked: false };
-  } catch (e) {
+  } catch {
     return { isBlocked: false };
   }
 }
 
-// Subscribe to all registered user accounts (for Admin Portal)
+// Subscribe to all registered user accounts (for Admin Portal only; strips legacy password hashes)
 export function subscribeToUsers(callback: (users: UserAccountData[]) => void): () => void {
-  if (isQuotaExceededInSession()) {
-    console.warn('Skipping subscribeToUsers: Firestore quota exceeded.');
+  if (isQuotaExceededInSession() || !auth.currentUser) {
     return () => {};
   }
   const usersCol = collection(db, 'users');
   return onSnapshot(usersCol, (snapshot) => {
     const usersList: UserAccountData[] = [];
-    snapshot.forEach((doc) => {
-      const data = doc.data() as UserAccountData;
+    snapshot.forEach((docSnap) => {
+      const raw = docSnap.data() as UserAccountData & { password?: string };
+      const { password: _removed, ...safeData } = raw;
       usersList.push({
-        ...data,
-        id: doc.id
+        ...safeData,
+        id: docSnap.id,
+        uid: safeData.uid || docSnap.id
       });
     });
-    // Sort latest first
     usersList.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     callback(usersList);
   }, (error) => {
-    handleFirestoreError(error, OperationType.GET, 'users');
+    handleFirestoreError(error, OperationType.LIST, 'users');
   });
 }
 
@@ -1015,15 +970,13 @@ export async function deleteUserAccountFromFirestore(userId: string): Promise<vo
 }
 
 
-// ================= ADMIN PIN CLOUD SYNC =================
+// ================= ADMIN PIN CLOUD SYNC (HASHED, ADMIN-ONLY) =================
 
-// Real-time synchronization of the store owner's Admin PIN across all devices
 export function subscribeToAdminPin(
-  onSuccess: (pin: string) => void,
+  onSuccess: (pinHash: string) => void,
   onError?: (err: unknown) => void
 ) {
-  if (isQuotaExceededInSession()) {
-    console.warn('Skipping subscribeToAdminPin: Firestore quota exceeded.');
+  if (isQuotaExceededInSession() || !auth.currentUser) {
     return () => {};
   }
   const docRef = doc(db, 'settings', 'admin_security');
@@ -1032,8 +985,11 @@ export function subscribeToAdminPin(
     (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
-        if (data && typeof data.pin === 'string' && data.pin.trim()) {
-          onSuccess(data.pin.trim());
+        const resolved = typeof data?.pinHash === 'string' && data.pinHash.trim()
+          ? data.pinHash.trim()
+          : (typeof data?.pin === 'string' && data.pin.trim() ? data.pin.trim() : '');
+        if (resolved) {
+          onSuccess(resolved);
         }
       }
     },
@@ -1044,14 +1000,15 @@ export function subscribeToAdminPin(
   );
 }
 
-// Save or change the store owner's Admin PIN in Firestore Cloud
-export async function saveAdminPinToFirestore(pin: string): Promise<void> {
+export async function saveAdminPinToFirestore(pinOrHash: string): Promise<void> {
   try {
+    const trimmed = pinOrHash.trim();
+    const pinHash = trimmed.startsWith('pin_v2:') ? trimmed : await hashPin(trimmed, 'admin-master');
     const docRef = doc(db, 'settings', 'admin_security');
-    await setDoc(docRef, { 
-      pin: pin.trim(), 
-      updatedAt: new Date().toISOString() 
-    }, { merge: true });
+    await setDoc(docRef, {
+      pinHash,
+      updatedAt: new Date().toISOString()
+    });
   } catch (error) {
     console.error('Error saving admin PIN to Firestore:', error);
     handleFirestoreError(error, OperationType.WRITE, 'settings/admin_security');
@@ -1059,12 +1016,12 @@ export async function saveAdminPinToFirestore(pin: string): Promise<void> {
   }
 }
 
-// ================= MULTI-ADMIN & STAFF MANAGEMENT =================
+// ================= MULTI-ADMIN & STAFF MANAGEMENT (HASHED, ADMIN-ONLY) =================
 export function subscribeToAdminStaff(
   onSuccess: (staff: AdminStaffMember[]) => void,
   onError?: (err: unknown) => void
 ) {
-  if (isQuotaExceededInSession()) {
+  if (isQuotaExceededInSession() || !auth.currentUser) {
     return () => {};
   }
   const docRef = doc(db, 'settings', 'admin_staff');
@@ -1090,17 +1047,26 @@ export function subscribeToAdminStaff(
 export async function saveAdminStaffToFirestore(members: AdminStaffMember[]): Promise<void> {
   try {
     const docRef = doc(db, 'settings', 'admin_staff');
+    const sanitizedMembers = await Promise.all(
+      members.map(async (m) => {
+        const rawSecret = (m.pinHash || m.pin || '').trim();
+        const pinHash = rawSecret
+          ? (rawSecret.startsWith('pin_v2:') ? rawSecret : await hashPin(rawSecret, m.id))
+          : '';
+        return {
+          id: m.id,
+          name: sanitizeInput(m.name.trim(), 80),
+          pinHash,
+          role: m.role || 'manager',
+          createdAt: m.createdAt,
+          lastLoginAt: m.lastLoginAt || null
+        };
+      })
+    );
     await setDoc(docRef, {
-      members: members.map((m) => ({
-        id: m.id,
-        name: m.name.trim(),
-        pin: m.pin.trim(),
-        role: m.role || 'manager',
-        createdAt: m.createdAt,
-        lastLoginAt: m.lastLoginAt || null
-      })),
+      members: sanitizedMembers,
       updatedAt: new Date().toISOString()
-    }, { merge: true });
+    });
   } catch (error) {
     console.error('Error saving admin staff to Firestore:', error);
     handleFirestoreError(error, OperationType.WRITE, 'settings/admin_staff');
@@ -1109,36 +1075,20 @@ export async function saveAdminStaffToFirestore(members: AdminStaffMember[]): Pr
 }
 
 export async function getAdminStaffFromFirestore(): Promise<AdminStaffMember[] | null> {
-  if (isQuotaExceededInSession()) return null;
+  if (isQuotaExceededInSession() || !auth.currentUser) return null;
   const docRef = doc(db, 'settings', 'admin_staff');
   try {
-    const sdkFetch = async (): Promise<AdminStaffMember[] | null> => {
-      const docSnap = await getDocFromServer(docRef);
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (data && Array.isArray(data.members)) {
-          return data.members;
-        }
+    const docSnap = await getDocFromServer(docRef);
+    if (docSnap.exists()) {
+      const data = docSnap.data();
+      if (data && Array.isArray(data.members)) {
+        return data.members;
       }
-      return null;
-    };
-
-    const res = await Promise.race([
-      sdkFetch().catch((err) => {
-        handleFirestoreError(err, OperationType.GET, 'settings/admin_staff');
-        return undefined;
-      }),
-      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
-    ]);
-
-    if (res !== undefined) return res;
-
-    const rest = await fetchDocumentViaRest<{ members?: AdminStaffMember[] }>('settings', 'admin_staff');
-    return rest && Array.isArray(rest.members) ? rest.members : null;
+    }
+    return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, 'settings/admin_staff');
-    const rest = await fetchDocumentViaRest<{ members?: AdminStaffMember[] }>('settings', 'admin_staff');
-    return rest && Array.isArray(rest.members) ? rest.members : null;
+    return null;
   }
 }
 
@@ -1208,38 +1158,23 @@ export async function fetchStoreCategoriesFromServer(): Promise<string[] | null>
   }
 }
 
-// Direct fetch of the current Admin PIN from Firestore
+// Direct fetch of the current hashed Admin PIN from Firestore (Admin-only)
 export async function getAdminPinFromFirestore(): Promise<string | null> {
-  if (isQuotaExceededInSession()) return null;
+  if (isQuotaExceededInSession() || !auth.currentUser) return null;
   const docRef = doc(db, 'settings', 'admin_security');
   try {
-    const sdkFetch = async (): Promise<string | null> => {
-      const docSnap = await getDocFromServer(docRef);
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        if (data && typeof data.pin === 'string' && data.pin.trim()) {
-          return data.pin.trim();
-        }
-      }
-      return null;
-    };
-
-    const res = await Promise.race([
-      sdkFetch().catch((err) => {
-        handleFirestoreError(err, OperationType.GET, 'settings/admin_security');
-        return undefined;
-      }),
-      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
-    ]);
-
-    if (res !== undefined) return res;
-
-    const rest = await fetchDocumentViaRest<{ pin?: string }>('settings', 'admin_security');
-    return rest && typeof rest.pin === 'string' && rest.pin.trim() ? rest.pin.trim() : null;
+    const docSnap = await getDocFromServer(docRef);
+    if (docSnap.exists()) {
+      const data = docSnap.data();
+      const resolved = typeof data?.pinHash === 'string' && data.pinHash.trim()
+        ? data.pinHash.trim()
+        : (typeof data?.pin === 'string' && data.pin.trim() ? data.pin.trim() : '');
+      if (resolved) return resolved;
+    }
+    return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, 'settings/admin_security');
-    const rest = await fetchDocumentViaRest<{ pin?: string }>('settings', 'admin_security');
-    return rest && typeof rest.pin === 'string' && rest.pin.trim() ? rest.pin.trim() : null;
+    return null;
   }
 }
 

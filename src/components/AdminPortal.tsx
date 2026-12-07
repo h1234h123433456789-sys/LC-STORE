@@ -56,6 +56,11 @@ import { compressImageFile } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
 import { 
+  auth,
+  signInWithGooglePopup,
+  checkIsFirebaseAdmin,
+  onFirebaseAuthChanged,
+  STORE_OWNER_ADMIN_EMAIL,
   subscribeToUsers, 
   setUserBlockedStatus, 
   deleteUserAccountFromFirestore,
@@ -69,7 +74,16 @@ import {
   isQuotaExceededInSession
 } from '../lib/firebase';
 import { requestNotificationPermission, sendDeviceNotification, registerAdminDeviceForBackgroundPush } from '../lib/notifications';
-import { checkAdminLockout, recordFailedAdminPinAttempt, resetAdminLockout, LockoutStatus } from '../utils/security';
+import {
+  checkAdminLockout,
+  recordFailedAdminPinAttempt,
+  resetAdminLockout,
+  LockoutStatus,
+  hashPin,
+  verifyPin,
+  isSafeImageUrl,
+  sanitizeInput
+} from '../utils/security';
 
 const normalizeDigitsOnly = (val: string): string => {
   const western = val
@@ -97,6 +111,7 @@ interface AdminPortalProps {
   freeShippingConfig?: FreeShippingConfig;
   onUpdateFreeShippingConfig?: (config: FreeShippingConfig) => void;
   onRefreshData?: () => Promise<void>;
+  onAdminAuthChanged?: (isAuthenticated: boolean) => void;
   onExitAdmin: () => void;
 }
 
@@ -116,69 +131,48 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onDeleteCategory,
   onUpdateOrderStatus,
   onDeleteOrder,
-  freeShippingConfig = { enabled: true, minItemsCount: 2 },
+  freeShippingConfig = { enabled: true, minOrderAmountIQD: 50000 },
   onUpdateFreeShippingConfig,
   onRefreshData,
+  onAdminAuthChanged,
   onExitAdmin
 }) => {
-  // Multi-Staff and Admin Authentication State
-  const [adminPin, setAdminPin] = useState(() => {
-    return localStorage.getItem('lc_admin_pin') || '1234';
-  });
-
-  const [staffMembers, setStaffMembers] = useState<AdminStaffMember[]>(() => {
+  // Scrub any legacy insecure admin/PII keys from browser storage
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem('lc_admin_staff');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
+      localStorage.removeItem('lc_admin_active_session');
+      localStorage.removeItem('lc_admin_pin');
+      localStorage.removeItem('lc_admin_staff');
+      localStorage.removeItem('lc_registered_users');
+      sessionStorage.removeItem('lc_admin_auth');
     } catch {
       // ignore
     }
-    const savedPin = localStorage.getItem('lc_admin_pin') || '1234';
-    return [
-      {
-        id: 'admin-master',
-        name: 'المدير العام',
-        pin: savedPin,
-        role: 'admin',
-        createdAt: new Date().toISOString()
-      }
-    ];
-  });
+  }, []);
 
-  const [currentStaffSession, setCurrentStaffSession] = useState<{ id: string; name: string; role?: string } | null>(() => {
-    try {
-      const saved = localStorage.getItem('lc_admin_active_session');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed.name === 'string') return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
+  // Multi-Staff and Admin Authentication State (in-memory Bearer token only; zero localStorage trust)
+  const [adminPinHash, setAdminPinHash] = useState<string>('');
+  const [staffMembers, setStaffMembers] = useState<AdminStaffMember[]>([]);
+  const [currentStaffSession, setCurrentStaffSession] = useState<{ id: string; name: string; role?: string } | null>(null);
+  const [adminBearerToken, setAdminBearerToken] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    // Check persistent active session first
-    const savedSession = localStorage.getItem('lc_admin_active_session');
-    if (savedSession) {
-      try {
-        const parsed = JSON.parse(savedSession);
-        if (parsed && parsed.name) {
-          return true;
-        }
-      } catch {
-        // ignore
-      }
-    }
-    return sessionStorage.getItem('lc_admin_auth') === 'true';
-  });
+  // Firebase Owner Verification State (required by Zero-Trust Firestore rules)
+  const [firebaseAdminReady, setFirebaseAdminReady] = useState<boolean>(false);
+  const [firebaseAdminEmail, setFirebaseAdminEmail] = useState<string | null>(null);
+  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState<boolean>(false);
 
-  // Login form state (Name + PIN)
-  const [adminNameInput, setAdminNameInput] = useState('');
+  // Server Passcode Status (for /api/admin/claim or /api/admin/login)
+  const [serverAuthStatus, setServerAuthStatus] = useState<{
+    loaded: boolean;
+    configured: boolean;
+    envConfigured: boolean;
+    canClaim: boolean;
+  }>({ loaded: false, configured: false, envConfigured: false, canClaim: false });
+  const [claimConfirmPin, setClaimConfirmPin] = useState('');
+
+  // Login form state (Name + PIN / Passcode)
+  const [adminNameInput, setAdminNameInput] = useState('المدير العام');
   const [pinInput, setPinInput] = useState('');
   const [showLoginPin, setShowLoginPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -213,19 +207,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [deliveredSearchTerm, setDeliveredSearchTerm] = useState('');
   const [deliveredSortOrder, setDeliveredSortOrder] = useState<'newest' | 'oldest' | 'highest-price'>('newest');
 
-  // Registered Customer Accounts State
-  const [registeredUsers, setRegisteredUsers] = useState<UserAccountData[]>(() => {
-    try {
-      const saved = localStorage.getItem('lc_registered_users');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {
-      console.warn(e);
-    }
-    return [];
-  });
+  // Registered Customer Accounts State (kept strictly in React memory while authenticated — never in localStorage)
+  const [registeredUsers, setRegisteredUsers] = useState<UserAccountData[]>([]);
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [productSearchTerm, setProductSearchTerm] = useState('');
   const [userFilterTab, setUserFilterTab] = useState<'all' | 'active' | 'blocked'>('all');
@@ -234,15 +217,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [isBlockingAction, setIsBlockingAction] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UserAccountData | null>(null);
   const [isDeletingUser, setIsDeletingUser] = useState(false);
-
-  // Sync registered users to localStorage as fallback
-  useEffect(() => {
-    try {
-      localStorage.setItem('lc_registered_users', JSON.stringify(registeredUsers));
-    } catch (e) {
-      console.warn('Could not persist registered users to localStorage:', e);
-    }
-  }, [registeredUsers]);
 
   // Toast notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -268,56 +242,114 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // Real-time subscribe to Admin PIN & Staff across devices (only while in Admin Portal)
+  // Notify parent App when verified admin authentication changes
   useEffect(() => {
-    const localPin = localStorage.getItem('lc_admin_pin');
-    getAdminPinFromFirestore().then((cloudPin) => {
-      if (!cloudPin && localPin && localPin.trim()) {
-        saveAdminPinToFirestore(localPin.trim()).catch(console.warn);
-      } else if (cloudPin) {
-        setAdminPin(cloudPin.trim());
-        localStorage.setItem('lc_admin_pin', cloudPin.trim());
+    onAdminAuthChanged?.(isAuthenticated && firebaseAdminReady);
+  }, [isAuthenticated, firebaseAdminReady, onAdminAuthChanged]);
+
+  // Monitor Firebase Owner/Admin status + Server Passcode status
+  useEffect(() => {
+    fetch('/api/admin/status')
+      .then((r) => r.json())
+      .then((data) => {
+        setServerAuthStatus({
+          loaded: true,
+          configured: Boolean(data?.configured),
+          envConfigured: Boolean(data?.envConfigured),
+          canClaim: Boolean(data?.canClaim),
+        });
+      })
+      .catch(() => {
+        setServerAuthStatus({ loaded: true, configured: false, envConfigured: false, canClaim: true });
+      });
+
+    const unsubAuth = onFirebaseAuthChanged(async (fbUser) => {
+      if (!fbUser) {
+        setFirebaseAdminReady(false);
+        setFirebaseAdminEmail(null);
+        return;
+      }
+      const isAdm = await checkIsFirebaseAdmin(fbUser);
+      setFirebaseAdminReady(isAdm);
+      setFirebaseAdminEmail(fbUser.email || null);
+      if (!isAdm && isAuthenticated) {
+        setIsAuthenticated(false);
+        setAdminBearerToken(null);
+        setCurrentStaffSession(null);
       }
     });
 
-    const unsubPin = subscribeToAdminPin((cloudPin) => {
-      if (cloudPin && cloudPin.trim()) {
-        setAdminPin(cloudPin.trim());
-        localStorage.setItem('lc_admin_pin', cloudPin.trim());
+    return () => unsubAuth();
+  }, [isAuthenticated]);
+
+  const handleGoogleOwnerVerify = async () => {
+    setPinError(null);
+    setIsGoogleAuthLoading(true);
+    try {
+      const fbUser = await signInWithGooglePopup();
+      const isAdm = await checkIsFirebaseAdmin(fbUser);
+      setFirebaseAdminReady(isAdm);
+      setFirebaseAdminEmail(fbUser.email || null);
+      if (!isAdm) {
+        setPinError(`هذا الحساب (${fbUser.email || 'غير معروف'}) غير مخوّل لإدارة المتجر. يرجى تسجيل الدخول ببريد المالك (${STORE_OWNER_ADMIN_EMAIL}).`);
+      } else {
+        showToast('تم توثيق حساب مالك المتجر بنجاح ✓');
+      }
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setPinError('تم إلغاء نافذة التوثيق، اضغط مجدداً للمتابعة.');
+      } else {
+        setPinError(err?.message || 'تعذر التوثيق عبر Google، حاول مجدداً.');
+      }
+    } finally {
+      setIsGoogleAuthLoading(false);
+    }
+  };
+
+  // Real-time subscribe to Admin PIN & Staff & Users ONLY after Firebase Admin + AdminPortal auth are verified
+  useEffect(() => {
+    if (!isAuthenticated || !firebaseAdminReady) return;
+
+    getAdminPinFromFirestore().then((cloudPinHash) => {
+      if (cloudPinHash) {
+        setAdminPinHash(cloudPinHash.trim());
+      }
+    }).catch(() => {});
+
+    const unsubPin = subscribeToAdminPin((cloudPinHash) => {
+      if (cloudPinHash && cloudPinHash.trim()) {
+        setAdminPinHash(cloudPinHash.trim());
       }
     });
 
     const unsubStaff = subscribeToAdminStaff((remoteStaff) => {
       if (Array.isArray(remoteStaff) && remoteStaff.length > 0) {
         setStaffMembers(remoteStaff);
-        localStorage.setItem('lc_admin_staff', JSON.stringify(remoteStaff));
-
-        // If currently logged in, check if our account was deleted
-        const savedSession = localStorage.getItem('lc_admin_active_session');
-        if (savedSession) {
-          try {
-            const parsed = JSON.parse(savedSession);
-            const exists = remoteStaff.some(
-              (s) => s.id === parsed.id || s.name.trim().toLowerCase() === parsed.name.trim().toLowerCase()
-            );
-            if (!exists) {
-              // Deleted by another manager! Invalidate session immediately!
-              localStorage.removeItem('lc_admin_active_session');
-              sessionStorage.removeItem('lc_admin_auth');
-              setIsAuthenticated(false);
-              setCurrentStaffSession(null);
-            }
-          } catch {
-            // ignore
+        if (currentStaffSession) {
+          const exists = remoteStaff.some(
+            (s) =>
+              s.id === currentStaffSession.id ||
+              s.name.trim().toLowerCase() === currentStaffSession.name.trim().toLowerCase()
+          );
+          if (!exists) {
+            setIsAuthenticated(false);
+            setAdminBearerToken(null);
+            setCurrentStaffSession(null);
           }
         }
       }
+    });
+
+    const unsubUsers = subscribeToUsers((users) => {
+      setRegisteredUsers(users);
     });
 
     const handleQuotaExceededEvent = () => {
       try {
         unsubPin();
         unsubStaff();
+        unsubUsers();
       } catch (e) {
         console.warn('Error unsubscribing AdminPortal on quota exceeded:', e);
       }
@@ -327,32 +359,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => {
       unsubPin();
       unsubStaff();
-      window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
-    };
-  }, []);
-
-  // Only subscribe to all registered customer accounts after admin PIN is verified
-  useEffect(() => {
-    if (!isAuthenticated) return;
-
-    const unsubUsers = subscribeToUsers((users) => {
-      setRegisteredUsers(users);
-    });
-
-    const handleQuotaExceededEvent = () => {
-      try {
-        unsubUsers();
-      } catch (e) {
-        console.warn('Error unsubscribing AdminPortal users on quota exceeded:', e);
-      }
-    };
-    window.addEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
-
-    return () => {
       unsubUsers();
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, firebaseAdminReady, currentStaffSession]);
 
   // Edit Product Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -547,7 +557,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     e.preventDefault();
     setPinError(null);
 
-    const enteredName = adminNameInput.trim();
+    if (!firebaseAdminReady) {
+      setPinError('يرجى أولاً توثيق حساب مالك المتجر عبر زر Google أعلاه.');
+      return;
+    }
+
+    const enteredName = sanitizeInput(adminNameInput.trim(), 80);
     const enteredPin = pinInput.trim();
 
     if (!enteredName) {
@@ -561,114 +576,182 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     setIsLoggingIn(true);
 
-    // 1. Fetch latest staff from Firestore if available
-    let latestStaff = staffMembers;
     try {
-      const cloudStaff = await getAdminStaffFromFirestore();
-      if (Array.isArray(cloudStaff) && cloudStaff.length > 0) {
-        latestStaff = cloudStaff;
-        setStaffMembers(cloudStaff);
-        localStorage.setItem('lc_admin_staff', JSON.stringify(cloudStaff));
+      // First-run inline passcode claim when server has no configured ADMIN_PASSCODE yet
+      if (serverAuthStatus.loaded && !serverAuthStatus.configured && serverAuthStatus.canClaim) {
+        if (enteredPin.length < 6) {
+          setPinError('يجب أن يتكون رمز الحماية الأساسي الجديد من 6 خانات على الأقل.');
+          setIsLoggingIn(false);
+          return;
+        }
+        if (enteredPin !== claimConfirmPin.trim()) {
+          setPinError('رمز الحماية وتأكيده غير متطابقين.');
+          setIsLoggingIn(false);
+          return;
+        }
+
+        const claimRes = await fetch('/api/admin/claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: enteredName, passcode: enteredPin })
+        });
+        const claimData = await claimRes.json();
+        if (!claimRes.ok || !claimData?.token) {
+          setPinError(claimData?.error || 'تعذر حفظ رمز الحماية الأساسي للخادم.');
+          setIsLoggingIn(false);
+          return;
+        }
+
+        setServerAuthStatus({ loaded: true, configured: true, envConfigured: false, canClaim: false });
+        setAdminBearerToken(claimData.token);
+        const hashedPin = await hashPin(enteredPin, 'admin-master');
+        setAdminPinHash(hashedPin);
+        const masterMember: AdminStaffMember = {
+          id: 'admin-master',
+          name: enteredName,
+          pinHash: hashedPin,
+          role: 'admin',
+          createdAt: new Date().toISOString(),
+          lastLoginAt: new Date().toISOString()
+        };
+        setStaffMembers([masterMember]);
+        saveAdminPinToFirestore(hashedPin).catch(console.warn);
+        saveAdminStaffToFirestore([masterMember]).catch(console.warn);
+
+        resetAdminLockout();
+        setLockoutStatus({ isLocked: false, remainingMinutes: 0, remainingSeconds: 0, attemptsLeft: 5 });
+        setCurrentStaffSession({ id: 'admin-master', name: enteredName, role: 'admin' });
+        setIsAuthenticated(true);
+        setPinInput('');
+        setClaimConfirmPin('');
+        requestNotificationPermission().catch(console.warn);
+        showToast(`أهلاً بك يا ${enteredName}! تم تأمين لوحة التحكم بنجاح.`);
+        setIsLoggingIn(false);
+        return;
       }
-    } catch (err) {
-      console.warn('Failed checking cloud staff:', err);
-    }
 
-    // Also get master PIN for fallback
-    let cloudPin: string | null = null;
-    try {
-      cloudPin = await getAdminPinFromFirestore();
-    } catch (err) {
-      // ignore
-    }
-    const currentValidPin = cloudPin || adminPin || '1234';
+      // Standard login: verify against Server Passcode endpoint first
+      let serverToken: string | null = null;
+      const loginRes = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: enteredName, passcode: enteredPin })
+      });
+      const loginData = await loginRes.json();
+      if (loginRes.ok && loginData?.token) {
+        serverToken = loginData.token;
+      }
 
-    // 2. Find matching staff member by Name + PIN
-    let matchedMember = latestStaff.find(
-      (m) =>
-        m.name.trim().toLowerCase() === enteredName.toLowerCase() &&
-        m.pin.trim() === enteredPin
-    );
+      // Also fetch cloud staff list to support per-staff hashed PINs (always requiring Firebase Admin auth!)
+      let latestStaff = staffMembers;
+      try {
+        const cloudStaff = await getAdminStaffFromFirestore();
+        if (Array.isArray(cloudStaff) && cloudStaff.length > 0) {
+          latestStaff = cloudStaff;
+          setStaffMembers(cloudStaff);
+        }
+      } catch {
+        // non-fatal
+      }
 
-    // Fallback: If logging in with master general manager credentials or first time
-    if (!matchedMember) {
-      const isMasterName =
-        enteredName === 'المدير' ||
-        enteredName === 'المدير العام' ||
-        enteredName.toLowerCase() === 'admin';
-      const isMasterPin = enteredPin === currentValidPin || enteredPin === '1234';
+      let matchedMember: AdminStaffMember | undefined;
+      for (const m of latestStaff) {
+        if (m.name.trim().toLowerCase() === enteredName.toLowerCase()) {
+          const storedHash = (m.pinHash || m.pin || '').trim();
+          if (storedHash && (await verifyPin(enteredPin, storedHash, m.id))) {
+            matchedMember = m;
+            break;
+          }
+        }
+      }
 
-      if (isMasterName && isMasterPin) {
+      // If server passcode succeeded for Owner even if staff list wasn't seeded yet
+      if (!matchedMember && serverToken) {
         matchedMember = {
           id: 'admin-master',
           name: enteredName,
-          pin: enteredPin,
+          pinHash: await hashPin(enteredPin, 'admin-master'),
           role: 'admin',
           createdAt: new Date().toISOString()
         };
-        // Add to staff list if empty
         if (!latestStaff.some((s) => s.id === 'admin-master')) {
           const updated = [...latestStaff, matchedMember];
           setStaffMembers(updated);
-          localStorage.setItem('lc_admin_staff', JSON.stringify(updated));
           saveAdminStaffToFirestore(updated).catch(console.warn);
         }
       }
-    }
 
-    if (matchedMember) {
-      resetAdminLockout();
-      setLockoutStatus({ isLocked: false, remainingMinutes: 0, remainingSeconds: 0, attemptsLeft: 5 });
+      // Also check cloud master PIN hash for owner when Firebase Admin is already verified
+      if (!matchedMember) {
+        const cloudHash = await getAdminPinFromFirestore().catch(() => null);
+        const masterHash = cloudHash || adminPinHash;
+        if (masterHash && (await verifyPin(enteredPin, masterHash, 'admin-master'))) {
+          matchedMember = latestStaff.find((s) => s.id === 'admin-master') || {
+            id: 'admin-master',
+            name: enteredName,
+            pinHash: masterHash,
+            role: 'admin',
+            createdAt: new Date().toISOString()
+          };
+        }
+      }
 
-      // Save persistent session in localStorage so it never asks again on exit/reopen!
-      const sessionData = {
-        id: matchedMember.id,
-        name: matchedMember.name,
-        role: matchedMember.role || 'manager',
-        loginTime: new Date().toISOString()
-      };
-      setCurrentStaffSession(sessionData);
-      localStorage.setItem('lc_admin_active_session', JSON.stringify(sessionData));
-      sessionStorage.setItem('lc_admin_auth', 'true');
+      if (matchedMember) {
+        resetAdminLockout();
+        setLockoutStatus({ isLocked: false, remainingMinutes: 0, remainingSeconds: 0, attemptsLeft: 5 });
+        if (serverToken) setAdminBearerToken(serverToken);
 
-      // Request device notification permission for this manager
-      requestNotificationPermission().catch(console.warn);
+        const sessionData = {
+          id: matchedMember.id,
+          name: matchedMember.name,
+          role: matchedMember.role || 'manager'
+        };
+        setCurrentStaffSession(sessionData);
 
-      // Update last login in staff list
-      const updatedStaff = latestStaff.map((m) =>
-        m.id === matchedMember!.id ? { ...m, lastLoginAt: new Date().toISOString() } : m
+        const updatedStaff = latestStaff.map((m) =>
+          m.id === matchedMember!.id ? { ...m, lastLoginAt: new Date().toISOString() } : m
+        );
+        setStaffMembers(updatedStaff);
+        saveAdminStaffToFirestore(updatedStaff).catch(console.warn);
+
+        setIsAuthenticated(true);
+        setPinInput('');
+        requestNotificationPermission().catch(console.warn);
+        showToast(`أهلاً بك يا ${matchedMember.name}! تم فتح الجلسة المشفرة.`);
+        setIsLoggingIn(false);
+        return;
+      }
+
+      const lockRes = recordFailedAdminPinAttempt();
+      setLockoutStatus(lockRes);
+      setPinError(
+        loginData?.locked
+          ? loginData.error
+          : 'اسم الموظف أو الرمز السري غير صحيح! يرجى التأكد والمحاولة مجدداً.'
       );
-      setStaffMembers(updatedStaff);
-      saveAdminStaffToFirestore(updatedStaff).catch(console.warn);
-
-      setIsAuthenticated(true);
+    } catch {
+      const lockRes = recordFailedAdminPinAttempt();
+      setLockoutStatus(lockRes);
+      setPinError('تعذر الاتصال بخادم التحقق، يرجى المحاولة مرة أخرى.');
+    } finally {
       setIsLoggingIn(false);
-      showToast(`أهلاً بك يا ${matchedMember.name}! تم حفظ الجلسة بنجاح.`);
-      return;
     }
-
-    setIsLoggingIn(false);
-    if (isQuotaExceededInSession()) {
-      setPinError('تعذر التحقق من حسابات الموظفين لأن الحد المجاني اليومي لقاعدة البيانات انتهى لهذا اليوم. سيتجدد تلقائياً عند منتصف الليل بتوقيت أمريكا (11 صباحاً بتوقيت العراق).');
-      return;
-    }
-    const lockRes = recordFailedAdminPinAttempt();
-    setLockoutStatus(lockRes);
-    setPinError('اسم الموظف أو الرمز السري غير مطابق! يرجى التأكد من كتابة الاسم والرمز بالمثل.');
   };
 
   const handleLogoutAdmin = () => {
     setIsAuthenticated(false);
+    setAdminBearerToken(null);
     setCurrentStaffSession(null);
-    localStorage.removeItem('lc_admin_active_session');
-    sessionStorage.removeItem('lc_admin_auth');
+    setRegisteredUsers([]);
+    onAdminAuthChanged?.(false);
     onExitAdmin();
   };
 
   // Add New Staff Member
   const handleAddNewStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStaffName.trim()) {
+    const trimmedName = sanitizeInput(newStaffName.trim(), 80);
+    if (!trimmedName) {
       alert('يرجى إدخال اسم الموظف');
       return;
     }
@@ -681,28 +764,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       return;
     }
 
-    const trimmedName = newStaffName.trim();
     if (staffMembers.some((s) => s.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
       alert('يوجد موظف مسجل بهذا الاسم مسبقاً! يرجى اختيار اسم مختلف.');
       return;
     }
 
     setIsStaffActionLoading(true);
+    const staffId = `staff-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const hashedStaffPin = await hashPin(newStaffPin.trim(), staffId);
     const newMember: AdminStaffMember = {
-      id: `staff-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: staffId,
       name: trimmedName,
-      pin: newStaffPin.trim(),
+      pinHash: hashedStaffPin,
       role: newStaffRole,
       createdAt: new Date().toISOString()
     };
 
     const updated = [...staffMembers, newMember];
     setStaffMembers(updated);
-    localStorage.setItem('lc_admin_staff', JSON.stringify(updated));
 
     try {
       await saveAdminStaffToFirestore(updated);
-      showToast(`تمت إضافة الموظف (${trimmedName}) بنجاح! يمكنه الآن تسجيل الدخول باسمه ورمزه.`);
+      showToast(`تمت إضافة الموظف (${trimmedName}) بنجاح برمز مشفر!`);
       setIsAddStaffModalOpen(false);
       setNewStaffName('');
       setNewStaffPin('');
@@ -723,7 +806,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
      currentStaffSession.name.trim().toLowerCase() === 'المدير العام')
   );
 
-  // Employee Self PIN Change (Requires Old PIN)
+  // Employee Self PIN Change (Requires Old PIN verified with PBKDF2)
   const handleSelfChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSelfPinError(null);
@@ -733,20 +816,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       return;
     }
 
-    // Find current member in staffMembers
     const currentMember = staffMembers.find(
       (s) => s.id === currentStaffSession.id || s.name.trim().toLowerCase() === currentStaffSession.name.trim().toLowerCase()
     );
 
-    const actualOldPin = currentMember ? currentMember.pin : (adminPin || '1234');
+    const storedHash = currentMember ? (currentMember.pinHash || currentMember.pin || '') : adminPinHash;
+    const oldMatches = storedHash
+      ? await verifyPin(selfOldPin.trim(), storedHash, currentMember?.id || 'admin-master')
+      : false;
 
-    if (selfOldPin.trim() !== actualOldPin.trim()) {
+    if (!oldMatches) {
       setSelfPinError('الرمز السري القديم الذي أدخلته غير صحيح!');
       return;
     }
 
-    if (selfNewPin.trim().length < 4) {
-      setSelfPinError('الرمز السري الجديد يجب أن يتكون من 4 أرقام على الأقل');
+    if (selfNewPin.trim().length < 6) {
+      setSelfPinError('الرمز السري الجديد يجب أن يتكون من 6 خانات على الأقل');
       return;
     }
 
@@ -757,24 +842,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     setIsStaffActionLoading(true);
     try {
+      const targetId = currentMember?.id || currentStaffSession.id;
+      const newHash = await hashPin(selfNewPin.trim(), targetId);
+
       const updated = staffMembers.map((s) => {
         if (s.id === currentStaffSession.id || s.name.trim().toLowerCase() === currentStaffSession.name.trim().toLowerCase()) {
-          return { ...s, pin: selfNewPin.trim() };
+          return { ...s, pinHash: newHash, pin: undefined };
         }
         return s;
       });
 
       setStaffMembers(updated);
-      localStorage.setItem('lc_admin_staff', JSON.stringify(updated));
 
       if (isMainAdmin) {
-        setAdminPin(selfNewPin.trim());
-        localStorage.setItem('lc_admin_pin', selfNewPin.trim());
-        await saveAdminPinToFirestore(selfNewPin.trim());
+        const masterHash = await hashPin(selfNewPin.trim(), 'admin-master');
+        setAdminPinHash(masterHash);
+        await saveAdminPinToFirestore(masterHash);
+        if (adminBearerToken) {
+          await fetch('/api/admin/change-passcode', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminBearerToken}`
+            },
+            body: JSON.stringify({
+              currentPasscode: selfOldPin.trim(),
+              newPasscode: selfNewPin.trim()
+            })
+          }).catch(() => {});
+        }
       }
 
       await saveAdminStaffToFirestore(updated);
-      showToast('تم تغيير وتحديث الرمز السري لحسابك بنجاح 🔑');
+      showToast('تم تغيير وتشفير الرمز السري لحسابك بنجاح 🔑');
       setIsSelfChangePinOpen(false);
       setSelfOldPin('');
       setSelfNewPin('');
@@ -813,25 +913,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     try {
       const targetId = adminResetMember.id;
       const targetName = adminResetMember.name;
+      const hashedNewPin = await hashPin(adminNewPinInput.trim(), targetId);
 
       const updated = staffMembers.map((s) => {
         if (s.id === targetId) {
-          return { ...s, pin: adminNewPinInput.trim() };
+          return { ...s, pinHash: hashedNewPin, pin: undefined };
         }
         return s;
       });
 
       setStaffMembers(updated);
-      localStorage.setItem('lc_admin_staff', JSON.stringify(updated));
 
       if (targetId === 'admin-master' || targetName.trim().toLowerCase() === 'المدير العام') {
-        setAdminPin(adminNewPinInput.trim());
-        localStorage.setItem('lc_admin_pin', adminNewPinInput.trim());
-        await saveAdminPinToFirestore(adminNewPinInput.trim());
+        const masterHash = await hashPin(adminNewPinInput.trim(), 'admin-master');
+        setAdminPinHash(masterHash);
+        await saveAdminPinToFirestore(masterHash);
       }
 
       await saveAdminStaffToFirestore(updated);
-      showToast(`تم تغيير الرمز السري للموظف (${targetName}) بنجاح 🔑`);
+      showToast(`تم تغيير وتشفير الرمز السري للموظف (${targetName}) بنجاح 🔑`);
       setAdminResetMember(null);
       setAdminNewPinInput('');
       setAdminConfirmPinInput('');
@@ -863,21 +963,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     const updated = staffMembers.filter((s) => s.id !== deletedId);
     setStaffMembers(updated);
-    localStorage.setItem('lc_admin_staff', JSON.stringify(updated));
 
     try {
       await saveAdminStaffToFirestore(updated);
       showToast(`تم حذف حساب الموظف (${deletedName}) بنجاح.`);
 
-      // If the deleted member was the currently active account, terminate session immediately!
       if (
         currentStaffSession &&
         (currentStaffSession.id === deletedId ||
           currentStaffSession.name.trim().toLowerCase() === deletedName.trim().toLowerCase())
       ) {
-        localStorage.removeItem('lc_admin_active_session');
-        sessionStorage.removeItem('lc_admin_auth');
         setIsAuthenticated(false);
+        setAdminBearerToken(null);
         setCurrentStaffSession(null);
       }
       setStaffToDelete(null);
@@ -911,8 +1008,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   const handleAddImageUrl = () => {
-    if (!imageUrlInput.trim()) return;
-    setNewImages((prev) => [...prev, imageUrlInput.trim()]);
+    const url = imageUrlInput.trim();
+    if (!url) return;
+    if (!isSafeImageUrl(url)) {
+      setImageError('رابط الصورة غير آمن! يرجى استخدام رابط https أو رفع الصورة مباشرة.');
+      return;
+    }
+    setImageError(null);
+    setNewImages((prev) => [...prev, url]);
     setImageUrlInput('');
   };
 
@@ -1179,10 +1282,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const handleAddEditImageUrl = () => {
     if (!editingProduct || !editImageUrlInput.trim()) return;
+    const url = editImageUrlInput.trim();
+    if (!isSafeImageUrl(url)) {
+      alert('رابط الصورة غير آمن! يرجى استخدام رابط https أو رفع الصورة مباشرة.');
+      return;
+    }
     const existing = editingProduct.images && editingProduct.images.length > 0 
       ? editingProduct.images 
       : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
-    const combined = [...existing, editImageUrlInput.trim()];
+    const combined = [...existing, url];
     setEditingProduct({
       ...editingProduct,
       image: combined[0] || editingProduct.image,
@@ -1231,47 +1339,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     });
   };
 
-  // Change PIN with confirmation and cloud sync
-  const handleChangePin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinErrorMsg(null);
-    if (newPinCode.length < 4) {
-      setPinErrorMsg('يجب أن يتكون رمز المرور من 4 أرقام أو حروف على الأقل');
-      return;
-    }
-    if (newPinCode !== confirmPinCode) {
-      setPinErrorMsg('رمز المرور الجديد وتأكيده غير متطابقين! يرجى التأكد من كتابتهما بالمثل.');
-      return;
-    }
-
-    const updatedPin = newPinCode.trim();
-    setAdminPin(updatedPin);
-    localStorage.setItem('lc_admin_pin', updatedPin);
-
-    setIsSavingPin(true);
-    try {
-      await saveAdminPinToFirestore(updatedPin);
-      showToast('تم حفظ رمز المرور الجديد ومزامنته سحابياً على جميع أجهزتك بنجاح!');
-    } catch (err) {
-      console.error('Failed to sync PIN to Firestore:', err);
-    } finally {
-      setIsSavingPin(false);
-    }
-
-    setPinChangeSuccess(true);
-    setNewPinCode('');
-    setConfirmPinCode('');
-    setTimeout(() => setPinChangeSuccess(false), 3500);
-  };
-
-  const handleTestPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (testPinInput === adminPin) {
-      setTestPinResult('success');
-    } else {
-      setTestPinResult('fail');
-    }
-  };
+  // Legacy dead PIN state removed; PIN updates happen securely through handleSelfChangePin and handleAdminResetStaffPin.
 
   // Metrics
   const pendingOrders = (orders || []).filter((o) => o && o.status === 'pending');
@@ -1386,29 +1454,73 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // If not logged in, render the login screen with Name + PIN & persistent session
-  if (!isAuthenticated) {
+  // If not logged in, render the hardened Dual-Verified Admin Login Screen
+  if (!isAuthenticated || !firebaseAdminReady) {
+    const isClaimMode = serverAuthStatus.loaded && !serverAuthStatus.configured && serverAuthStatus.canClaim;
+
     return (
       <div className="min-h-screen bg-[#09090B] text-neutral-100 flex flex-col items-center justify-center p-4 selection:bg-[#D4AF37]/25 selection:text-neutral-100">
-        <div className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-3xl shadow-xl p-6 sm:p-8 text-center space-y-6">
+        <div className="w-full max-w-md bg-[#121218] border border-[#D4AF37]/45 rounded-3xl shadow-xl p-6 sm:p-8 text-center space-y-5">
           <div className="w-16 h-16 rounded-2xl bg-[#1C1A13] border-2 border-[#D4AF37] flex items-center justify-center mx-auto text-[#D4AF37] shadow-[0_6px_25px_rgba(212,175,55,0.2)]">
             <Lock className="w-8 h-8" />
           </div>
 
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1A13] border border-[#D4AF37]/45 text-[#E8C96D] text-[11px] font-bold">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>نظام إدارة متجر LC المعتمد</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>دخول محمي بالتشفير الثنائي لمتجر LC</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-neutral-100">تسجيل دخول فريق الإدارة</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-neutral-100">لوحة إدارة متجر LC</h2>
             <p className="text-xs text-neutral-400 leading-relaxed max-w-sm mx-auto">
-              أدخل اسمك المسجل كمدير أو موظف والرمز السري للوصول للوحة التحكم وإدارة المنتجات والطلبات.
+              لأعلى مستوى أمان، يتطلب الدخول توثيق بريد المالك عبر Google بالإضافة إلى رمز الحماية المشفر للخادم.
             </p>
+          </div>
+
+          {/* Step 1: Google Owner Verification */}
+          <div className="p-3.5 rounded-2xl bg-[#09090B] border border-[#D4AF37]/30 text-right space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-neutral-200">1. توثيق حساب مالك المتجر (Google)</span>
+              {firebaseAdminReady ? (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[11px] flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>موثق</span>
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 text-[11px]">
+                  مطلوب
+                </span>
+              )}
+            </div>
+
+            {firebaseAdminReady ? (
+              <p className="text-[11px] text-neutral-400 font-mono dir-ltr text-left truncate">
+                {firebaseAdminEmail}
+              </p>
+            ) : (
+              <button
+                type="button"
+                disabled={isGoogleAuthLoading}
+                onClick={handleGoogleOwnerVerify}
+                className="w-full py-2.5 px-3 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/50 text-[#E8C96D] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
+              >
+                {isGoogleAuthLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>جاري التحقق عبر Google...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+                    <span>توثيق بريد المالك عبر Google</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           {lockoutStatus.isLocked ? (
             <div className="p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-xs text-red-300 text-right space-y-2">
-              <div className="flex items-center gap-2 font-bold text-red-800">
+              <div className="flex items-center gap-2 font-bold text-red-400">
                 <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
                 <span>تم إغلاق لوحة التحكم أمنياً!</span>
               </div>
@@ -1428,19 +1540,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           )}
 
           <form onSubmit={handleLoginSubmit} className="space-y-4 text-right">
-            {/* Staff Name Input */}
+            {isClaimMode && (
+              <div className="p-3 rounded-xl bg-[#1C1A13] border border-[#D4AF37]/45 text-[11px] text-[#E8C96D] leading-relaxed">
+                <strong>إعداد الحماية لأول مرة:</strong> أنشئ رمز حماية خاصاً بك (6 خانات على الأقل) لتأمين لوحة التحكم والخادم.
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
-                اسم المدير أو الموظف المسجل <span className="text-[#D4AF37]">*</span>
+                2. اسم المدير أو الموظف <span className="text-[#D4AF37]">*</span>
               </label>
               <div className="relative">
                 <Users className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   required
-                  autoFocus
                   disabled={lockoutStatus.isLocked}
-                  placeholder="مثال: المدير العام أو اسمك"
+                  placeholder="مثال: المدير العام"
                   value={adminNameInput}
                   onChange={(e) => setAdminNameInput(e.target.value)}
                   className="w-full pr-10 pl-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 text-xs outline-none transition-colors"
@@ -1448,14 +1564,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
             </div>
 
-            {/* PIN Input */}
             <div>
               <div className="flex items-center justify-between mb-1.5 text-xs text-neutral-400">
                 <span className="text-[10px] text-neutral-400 font-mono">
                   المحاولات المتبقية: <strong className="text-[#E8C96D]">{lockoutStatus.attemptsLeft}</strong>
                 </span>
                 <label className="font-semibold text-neutral-300">
-                  الرمز السري الخاص بك <span className="text-[#D4AF37]">*</span>
+                  {isClaimMode ? 'تعيين رمز الحماية الجديد (6+ خانات)' : 'الرمز السري للدخول'} <span className="text-[#D4AF37]">*</span>
                 </label>
               </div>
               <div className="relative">
@@ -1479,18 +1594,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 text-[11px] text-neutral-400 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>يتم حفظ الجلسة على هذا الجهاز تلقائياً ولن يُطلب منك الرمز مجدداً إلا عند تسجيل الخروج.</span>
-            </div>
+            {isClaimMode && (
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
+                  تأكيد رمز الحماية الجديد <span className="text-[#D4AF37]">*</span>
+                </label>
+                <div className="relative">
+                  <Key className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showLoginPin ? 'text' : 'password'}
+                    required
+                    disabled={lockoutStatus.isLocked}
+                    placeholder="أعد كتابة الرمز للتأكيد"
+                    value={claimConfirmPin}
+                    onChange={(e) => setClaimConfirmPin(e.target.value)}
+                    className="w-full pr-10 pl-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 text-xs outline-none font-mono transition-colors text-right"
+                  />
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"
-              disabled={isLoggingIn}
+              disabled={isLoggingIn || lockoutStatus.isLocked || !firebaseAdminReady}
               className="w-full py-3.5 text-xs font-bold text-black gold-gradient-bg rounded-xl hover:brightness-110 shadow-lg transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center gap-2"
             >
               {isLoggingIn && <Loader2 className="w-4 h-4 animate-spin text-black" />}
-              <span>{isLoggingIn ? 'جاري التحقق وحفظ الجلسة...' : 'تسجيل الدخول وحفظ الجلسة'}</span>
+              <span>
+                {isLoggingIn
+                  ? 'جاري التحقق المشفر...'
+                  : isClaimMode
+                  ? 'تثبيت رمز الحماية والدخول'
+                  : 'تسجيل الدخول الآمن للوحة التحكم'}
+              </span>
             </button>
           </form>
 
@@ -5388,13 +5524,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     // Ignore
                   }
                   setRegisteredUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
-                  try {
-                    const current = JSON.parse(localStorage.getItem('lc_registered_users') || '[]');
-                    const updated = current.filter((u: any) => u.id !== userToDelete.id);
-                    localStorage.setItem('lc_registered_users', JSON.stringify(updated));
-                  } catch {
-                    // Ignore
-                  }
                   showToast(`تم حذف الحساب بنجاح`);
                   setUserToDelete(null);
                   setIsDeletingUser(false);

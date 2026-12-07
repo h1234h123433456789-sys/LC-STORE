@@ -32,6 +32,9 @@ import {
   fetchCatalogMetaFromServer,
   fetchStoreCategoriesFromServer,
   fetchFreeShippingConfigFromServer,
+  onFirebaseAuthChanged,
+  getUserProfileByUid,
+  signOutFirebase,
   isQuotaExceededInSession
 } from './lib/firebase';
 import { Navbar } from './components/Navbar';
@@ -55,6 +58,16 @@ import { sendDeviceNotification } from './lib/notifications';
 import { formatPrice } from './utils/formatters';
 import { idbGet, idbSet } from './utils/idbCache';
 import { fitProductForFirestore } from './utils/imageCompressor';
+import {
+  encryptLocalJson,
+  decryptLocalJson,
+  sealLocalStorageSync,
+  unsealLocalStorageSync,
+  clearEncryptedLocalStorage,
+  verifyOrderIntegrity,
+  enforceCatalogPricesOnCart,
+  sanitizeInput
+} from './utils/security';
 
 const PENDING_PRODUCT_SAVES_KEY = 'lc_pending_product_saves';
 const PENDING_PRODUCT_DELETES_KEY = 'lc_pending_product_deletes';
@@ -244,19 +257,18 @@ export default function App() {
   const [visibleProductCount, setVisibleProductCount] = useState<number>(6);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('lc_cart');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((item) => item && item.product && typeof item.product.id === 'string');
-        }
-      }
-    } catch (e) {
-      console.error(e);
+    const parsed = unsealLocalStorageSync<CartItem[]>('lc_cart', []);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item) => item && item.product && typeof item.product.id === 'string');
     }
     return [];
   });
+
+  const [isAdminVerified, setIsAdminVerified] = useState<boolean>(false);
+  const isAdminVerifiedRef = useRef<boolean>(false);
+  useEffect(() => {
+    isAdminVerifiedRef.current = isAdminVerified;
+  }, [isAdminVerified]);
 
   const [siteTheme, setSiteTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -304,32 +316,89 @@ export default function App() {
   }, []);
 
   const [user, setUser] = useState<User | null>(() => {
-    try {
-      const saved = localStorage.getItem('lc_user_session');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object' && parsed.id) return parsed;
-      }
-    } catch (e) {
-      console.error(e);
+    const parsed = unsealLocalStorageSync<User | null>('lc_user_session', null);
+    if (parsed && typeof parsed === 'object' && parsed.id && parsed.uid) {
+      return parsed;
     }
     return null;
   });
 
   const [orders, setOrders] = useState<Order[]>(() => {
-    try {
-      const saved = localStorage.getItem('lc_orders');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((o) => o && typeof o === 'object' && typeof o.id === 'string');
-        }
-      }
-    } catch (e) {
-      console.error(e);
+    const parsed = unsealLocalStorageSync<Order[]>('lc_orders', []);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((o) => o && typeof o === 'object' && typeof o.id === 'string');
     }
     return [];
   });
+
+  // Hydrate AES-256-GCM encrypted local stores on mount & sync Firebase Auth session
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      localStorage.removeItem('lc_admin_active_session');
+      localStorage.removeItem('lc_admin_pin');
+      localStorage.removeItem('lc_admin_staff');
+      localStorage.removeItem('lc_registered_users');
+    } catch {
+      // ignore
+    }
+
+    Promise.all([
+      decryptLocalJson<CartItem[]>('lc_cart'),
+      decryptLocalJson<User | null>('lc_user_session'),
+      decryptLocalJson<Order[]>('lc_orders'),
+    ]).then(([encCart, encUser, encOrders]) => {
+      if (cancelled) return;
+      if (Array.isArray(encCart)) {
+        setCart((prev) => (prev.length > 0 ? prev : encCart.filter((item) => item?.product?.id)));
+      }
+      if (encUser && typeof encUser === 'object' && encUser.id && encUser.uid) {
+        setUser((prev) => prev || encUser);
+      }
+      if (Array.isArray(encOrders) && encOrders.length > 0) {
+        setOrders((prev) => (prev.length > 0 ? prev : encOrders.filter((o) => o?.id)));
+      }
+    }).catch(() => {});
+
+    const unsubAuth = onFirebaseAuthChanged(async (fbUser) => {
+      if (cancelled) return;
+      if (!fbUser) {
+        setUser((prev) => {
+          if (prev) clearEncryptedLocalStorage('lc_user_session');
+          return null;
+        });
+        return;
+      }
+      try {
+        const profile = await getUserProfileByUid(fbUser.uid);
+        if (cancelled) return;
+        if (profile && !profile.isBlocked) {
+          setUser({
+            id: profile.id,
+            uid: profile.uid,
+            name: profile.name,
+            email: profile.email,
+            phone: profile.phone,
+            contactType: 'email',
+            contactValue: profile.email,
+            joinedAt: profile.createdAt,
+            isBlocked: false
+          });
+        } else if (profile?.isBlocked) {
+          await signOutFirebase().catch(() => {});
+          clearEncryptedLocalStorage('lc_user_session');
+          setUser(null);
+        }
+      } catch {
+        // Keep current session if offline
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsubAuth();
+    };
+  }, []);
 
   // Custom Product Lists managed by the Admin
   const [productLists, setProductLists] = useState<ProductList[]>(() => {
@@ -605,11 +674,7 @@ export default function App() {
   const lastHiddenAtRef = useRef<number>(0);
 
   const isAdminSessionActive = useCallback(() => {
-    try {
-      return currentViewRef.current === 'admin' || Boolean(localStorage.getItem('lc_admin_active_session'));
-    } catch {
-      return currentViewRef.current === 'admin';
-    }
+    return currentViewRef.current === 'admin' && isAdminVerifiedRef.current;
   }, []);
 
   // Smart lightweight sync for Storefront visitors (checks 1 tiny catalog_meta doc before downloading full catalog)
@@ -735,11 +800,8 @@ export default function App() {
       }
       if (remoteOrders) {
         setOrders(remoteOrders);
-        try {
-          localStorage.setItem('lc_orders', JSON.stringify(remoteOrders));
-        } catch (e) {
-          console.warn(e);
-        }
+        sealLocalStorageSync('lc_orders', remoteOrders);
+        encryptLocalJson('lc_orders', remoteOrders).catch(() => {});
       }
       if (remoteCats && remoteCats.length > 0) {
         setStoreCategories(remoteCats);
@@ -774,14 +836,11 @@ export default function App() {
     ) => {
       if (!remoteOrders || !Array.isArray(remoteOrders)) return;
       setOrders(remoteOrders);
-      try {
-        localStorage.setItem('lc_orders', JSON.stringify(remoteOrders));
-      } catch (e) {
-        console.warn(e);
-      }
+      sealLocalStorageSync('lc_orders', remoteOrders);
+      encryptLocalJson('lc_orders', remoteOrders).catch(() => {});
 
       try {
-        const isAdminDevice = !!localStorage.getItem('lc_admin_active_session');
+        const isAdminDevice = isAdminVerifiedRef.current;
         const notifiedIds = new Set<string>(
           JSON.parse(localStorage.getItem('lc_notified_orders_set') || '[]')
         );
@@ -871,7 +930,7 @@ export default function App() {
       // ignore
     }
 
-    const adminActive = currentView === 'admin' || isAdminSessionActive();
+    const adminActive = currentView === 'admin' && isAdminVerified;
     let unsubProducts = () => {};
     let unsubLists = () => {};
     let unsubOrders = () => {};
@@ -1000,9 +1059,9 @@ export default function App() {
           }
         }
       });
-    } else if (user?.id) {
+    } else if (user?.uid || user?.id) {
       // Logged-in customer: listen ONLY to their own orders (max 50), zero reads of other customers' orders
-      unsubOrders = subscribeToCustomerOrders(user.id, (remoteOrders, changes, isInitial) => {
+      unsubOrders = subscribeToCustomerOrders(user.uid || user.id, (remoteOrders, changes, isInitial) => {
         handleOrdersSnapshot(remoteOrders, changes, isInitial);
       });
     }
@@ -1046,7 +1105,7 @@ export default function App() {
           refreshShuffleSeed();
         }
 
-        const activeAdmin = localStorage.getItem('lc_admin_active_session');
+        const activeAdmin = isAdminVerifiedRef.current;
         const latestOrders = ordersRef.current;
         if (activeAdmin && latestOrders && latestOrders.length > 0) {
           try {
@@ -1100,7 +1159,9 @@ export default function App() {
     };
   }, [
     currentView,
+    isAdminVerified,
     user?.id,
+    user?.uid,
     applyRemoteProducts,
     flushPendingProductOps,
     handleOrdersSnapshot,
@@ -1124,30 +1185,21 @@ export default function App() {
   }, [productLists]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('lc_cart', JSON.stringify(cart));
-    } catch (e) {
-      console.warn('Could not persist cart to localStorage:', e);
-    }
+    sealLocalStorageSync('lc_cart', cart);
+    encryptLocalJson('lc_cart', cart).catch(() => {});
   }, [cart]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('lc_orders', JSON.stringify(orders));
-    } catch (e) {
-      console.warn('Could not persist orders to localStorage:', e);
-    }
+    sealLocalStorageSync('lc_orders', orders);
+    encryptLocalJson('lc_orders', orders).catch(() => {});
   }, [orders]);
 
   useEffect(() => {
-    try {
-      if (user) {
-        localStorage.setItem('lc_user_session', JSON.stringify(user));
-      } else {
-        localStorage.removeItem('lc_user_session');
-      }
-    } catch (e) {
-      console.warn('Could not persist user session to localStorage:', e);
+    if (user) {
+      sealLocalStorageSync('lc_user_session', user);
+      encryptLocalJson('lc_user_session', user).catch(() => {});
+    } else {
+      clearEncryptedLocalStorage('lc_user_session');
     }
   }, [user]);
 
@@ -1184,14 +1236,6 @@ export default function App() {
       document.body.style.overflow = '';
     };
   }, [isAnyModalOpen]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('lc_orders', JSON.stringify(orders));
-    } catch (e) {
-      console.warn('Could not persist orders to localStorage:', e);
-    }
-  }, [orders]);
 
   // Dynamic Categories filtered by the active List (Hierarchical 2-tier structure)
   const dynamicCategories = useMemo(() => {
@@ -1439,15 +1483,19 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOutFirebase().catch(() => {});
+    clearEncryptedLocalStorage('lc_user_session');
+    clearEncryptedLocalStorage('lc_orders');
     setUser(null);
-    showToast('تم تسجيل الخروج');
+    setOrders([]);
+    showToast('تم تسجيل الخروج بأمان');
   };
 
   const handleProceedToCheckoutFromCart = () => {
     setIsCartOpen(false);
     if (!user) {
-      setAuthReason('يرجى تسجيل الدخول برقم هاتفك لتحديد موقع التوصيل واستلام الطلب كاش');
+      setAuthReason('يرجى تسجيل الدخول لتحديد موقع التوصيل واستلام الطلب كاش');
       setPendingCheckoutAfterAuth(true);
       setIsAuthOpen(true);
     } else {
@@ -1456,31 +1504,54 @@ export default function App() {
   };
 
   const handleOrderPlaced = async (newOrder: Order) => {
-    setOrders((prev) => [newOrder, ...prev]);
+    // Re-enforce authoritative catalog prices & sanitize customer fields at root boundary
+    const enforced = enforceCatalogPricesOnCart(newOrder.items || [], productsRef.current);
+    const integrity = verifyOrderIntegrity(enforced.items, productsRef.current);
+    const authoritativeSubtotal = integrity.correctSubtotalUSD;
+    const isFreeShipping = freeShippingConfig.enabled && authoritativeSubtotal >= freeShippingConfig.minOrderAmountIQD;
+    const verifiedShipping = isFreeShipping ? 0 : Math.max(0, Number(newOrder.shippingUSD) || 0);
+    const verifiedOrder: Order = {
+      ...newOrder,
+      ownerUid: newOrder.ownerUid || user?.uid || user?.id,
+      userId: newOrder.userId || user?.id,
+      items: enforced.items,
+      subtotalUSD: authoritativeSubtotal,
+      shippingUSD: verifiedShipping,
+      totalUSD: authoritativeSubtotal + verifiedShipping,
+      customer: {
+        ...newOrder.customer,
+        name: sanitizeInput(newOrder.customer?.name || '', 80),
+        phone: sanitizeInput(newOrder.customer?.phone || '', 30),
+        city: sanitizeInput(newOrder.customer?.city || '', 50),
+        address: sanitizeInput(newOrder.customer?.address || '', 250),
+        notes: newOrder.customer?.notes ? sanitizeInput(newOrder.customer.notes, 300) : '',
+      }
+    };
+
+    setOrders((prev) => [verifiedOrder, ...prev]);
     setCart([]);
     setIsCheckoutOpen(false); // Close checkout modal
     setIsCartOpen(false);     // Close cart drawer
     setSelectedProduct(null); // Close any active product modal
     setReturnToProductOnCancel(null); // Clear return product state
-    setLatestOrder(newOrder);
+    setLatestOrder(verifiedOrder);
     setIsOrderSuccessOpen(true);
-    showToast(`تم استلام طلبك بنجاح! رقم الطلب: ${newOrder.orderNumber}`);
+    showToast(`تم استلام طلبك بنجاح! رقم الطلب: ${verifiedOrder.orderNumber}`);
 
-    // If an admin or staff member is logged in on this device, immediately fire the admin notification!
-    const activeAdmin = localStorage.getItem('lc_admin_active_session');
-    if (activeAdmin) {
+    // If an admin or staff member is verified on this device, fire admin notification
+    if (isAdminVerifiedRef.current) {
       try {
         const notifiedIds = new Set<string>(
           JSON.parse(localStorage.getItem('lc_notified_orders_set') || '[]')
         );
-        if (!notifiedIds.has(newOrder.id)) {
-          notifiedIds.add(newOrder.id);
+        if (!notifiedIds.has(verifiedOrder.id)) {
+          notifiedIds.add(verifiedOrder.id);
           localStorage.setItem('lc_notified_orders_set', JSON.stringify(Array.from(notifiedIds).slice(-100)));
 
           sendDeviceNotification('🛍️ طلب جديد وارد لمتجر LC!', {
-            body: `طلب جديد بقيمة ${formatPrice(newOrder.totalUSD, newOrder.currency)} من الزبون (${newOrder.customer?.name || 'زبون جديد'}) في ${newOrder.customer?.city || 'العراق'}.`,
+            body: `طلب جديد بقيمة ${formatPrice(verifiedOrder.totalUSD, verifiedOrder.currency)} من الزبون (${verifiedOrder.customer?.name || 'زبون جديد'}) في ${verifiedOrder.customer?.city || 'العراق'}.`,
             type: 'order_new',
-            orderId: newOrder.id
+            orderId: verifiedOrder.id
           }).catch(() => {});
         }
       } catch {
@@ -1490,7 +1561,7 @@ export default function App() {
 
     // Persist to Firebase Cloud Firestore
     try {
-      await saveOrderToFirestore(newOrder);
+      await saveOrderToFirestore(verifiedOrder);
     } catch (e) {
       console.warn('Firebase order sync error:', e);
     }
@@ -1973,6 +2044,7 @@ export default function App() {
             freeShippingConfig={freeShippingConfig}
             onUpdateFreeShippingConfig={handleUpdateFreeShippingConfig}
             onRefreshData={syncAllFromServer}
+            onAdminAuthChanged={setIsAdminVerified}
             onExitAdmin={() => {
               try {
                 sessionStorage.setItem('lc_has_played_intro', 'true');
@@ -1980,6 +2052,7 @@ export default function App() {
               } catch {
                 // ignore
               }
+              setIsAdminVerified(false);
               setHasPlayedIntro(true);
               refreshShuffleSeed();
               window.location.hash = '';
@@ -2432,6 +2505,7 @@ export default function App() {
         isOpen={Boolean(user && isCheckoutOpen)}
         onClose={() => setIsCheckoutOpen(false)}
         items={cart}
+        catalogProducts={products}
         user={user}
         currency={currency}
         freeShippingConfig={freeShippingConfig}
@@ -2463,11 +2537,8 @@ export default function App() {
         user={user}
         onUpdateUser={(updated) => {
           setUser(updated);
-          try {
-            localStorage.setItem('lc_user_session', JSON.stringify(updated));
-          } catch (e) {
-            console.warn(e);
-          }
+          sealLocalStorageSync('lc_user_session', updated);
+          encryptLocalJson('lc_user_session', updated).catch(() => {});
           showToast(`تم حفظ وتعديل بيانات حسابك بنجاح`);
         }}
       />
