@@ -241,7 +241,7 @@ export default function App() {
     return INITIAL_PRODUCTS;
   });
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(() => products.length === 0);
-  const [visibleProductCount, setVisibleProductCount] = useState<number>(16);
+  const [visibleProductCount, setVisibleProductCount] = useState<number>(6);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -456,7 +456,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
 
   useEffect(() => {
-    setVisibleProductCount(16);
+    setVisibleProductCount(6);
   }, [activeCategory, activeListId, searchQuery, sortBy]);
 
   // Customer Modals
@@ -2352,7 +2352,7 @@ export default function App() {
               <div className="flex justify-center pt-2 pb-6">
                 <button
                   type="button"
-                  onClick={() => setVisibleProductCount((prev) => prev + 16)}
+                  onClick={() => setVisibleProductCount((prev) => prev + 6)}
                   className="px-6 py-3 text-xs sm:text-sm font-extrabold text-black gold-gradient-bg rounded-xl shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
                 >
                   <span>عرض المزيد من المنتجات ({filteredProducts.length - visibleProductCount} متبقي)</span>
