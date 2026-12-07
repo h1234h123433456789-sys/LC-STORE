@@ -9,7 +9,10 @@ import {
   CheckCircle2, 
   FolderPlus,
   Tag,
-  Search
+  Search,
+  ArrowUp,
+  ArrowDown,
+  GripVertical
 } from 'lucide-react';
 import { Product, ProductList, doesProductBelongToList } from '../types';
 
@@ -20,6 +23,7 @@ interface ProductListsManagerProps {
   onAddList: (list: ProductList) => void;
   onUpdateList: (list: ProductList) => void;
   onDeleteList: (listId: string) => void;
+  onReorderLists?: (reorderedLists: ProductList[]) => void;
   onAddCategories?: (cats: string[]) => void;
   onDeleteCategory?: (cat: string) => void;
   onRenameCategory?: (oldCat: string, newCat: string) => void;
@@ -39,6 +43,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
   onAddList,
   onUpdateList,
   onDeleteList,
+  onReorderLists,
   onAddCategories,
   onDeleteCategory,
   onRenameCategory
@@ -74,9 +79,34 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
   const [listToDelete, setListToDelete] = useState<ProductList | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const [draggedListIndex, setDraggedListIndex] = useState<number | null>(null);
+  const [dragOverListIndex, setDragOverListIndex] = useState<number | null>(null);
+
   const showSuccess = (msg: string) => {
     setSuccessMessage(msg);
     setTimeout(() => setSuccessMessage(null), 2500);
+  };
+
+  const moveListToIndex = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= lists.length ||
+      toIndex >= lists.length
+    ) {
+      return;
+    }
+    const next = [...lists];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    const withOrder = next.map((item, idx) => ({ ...item, sortOrder: idx }));
+    if (onReorderLists) {
+      onReorderLists(withOrder);
+    } else {
+      withOrder.forEach((item) => onUpdateList(item));
+    }
+    showSuccess(`تم نقل قائمة "${moved.name}" إلى الترتيب رقم ${toIndex + 1} بنجاح!`);
   };
 
   const allCombinedCategories = useMemo(() => {
@@ -734,52 +764,136 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {lists.map((list) => {
-            const listCats = list.categories || [];
-            const listProducts = getProductsInList(list);
-            const isAddingQuickCat = quickCatListId === list.id;
+        <div className="space-y-3">
+          {lists.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#121218] border border-[#D4AF37]/30 rounded-xl text-[11px] text-neutral-300">
+              <span>
+                يمكنك ترتيب تسلسل القوائم كما تظهر للزبائن باستخدام الأسهم أو اختيار رقم التسلسل أو السحب:
+              </span>
+              <span className="text-[#E8C96D] font-bold">الإجمالي: {lists.length} قوائم</span>
+            </div>
+          )}
 
-            return (
-              <div
-                key={list.id}
-                className="bg-[#121218] border border-[#D4AF37]/35 hover:border-[#D4AF37] rounded-2xl p-5 space-y-4 transition-all shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-3 border-b border-[#D4AF37]/20 pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-base font-bold text-neutral-100">{list.name}</h4>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40">
-                        {listCats.length} أقسام • {listProducts.length} منتجات
-                      </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {lists.map((list, listIndex) => {
+              const listCats = list.categories || [];
+              const listProducts = getProductsInList(list);
+              const isAddingQuickCat = quickCatListId === list.id;
+              const isDragging = draggedListIndex === listIndex;
+              const isDragOver = dragOverListIndex === listIndex && draggedListIndex !== listIndex;
+
+              return (
+                <div
+                  key={list.id}
+                  draggable={lists.length > 1}
+                  onDragStart={() => setDraggedListIndex(listIndex)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverListIndex !== listIndex) setDragOverListIndex(listIndex);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverListIndex === listIndex) setDragOverListIndex(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggedListIndex !== null && draggedListIndex !== listIndex) {
+                      moveListToIndex(draggedListIndex, listIndex);
+                    }
+                    setDraggedListIndex(null);
+                    setDragOverListIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedListIndex(null);
+                    setDragOverListIndex(null);
+                  }}
+                  className={`bg-[#121218] border rounded-2xl p-5 space-y-4 transition-all shadow-xs ${
+                    isDragOver
+                      ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40 scale-[1.01]'
+                      : isDragging
+                      ? 'border-[#D4AF37]/60 opacity-60'
+                      : 'border-[#D4AF37]/35 hover:border-[#D4AF37]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-[#D4AF37]/20 pb-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {lists.length > 1 && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#09090B] border border-[#D4AF37]/40 text-[11px] font-mono font-extrabold text-[#D4AF37] cursor-grab active:cursor-grabbing"
+                            title="اسحب لإعادة الترتيب"
+                          >
+                            <GripVertical className="w-3 h-3" />
+                            #{listIndex + 1}
+                          </span>
+                        )}
+                        <h4 className="text-base font-bold text-neutral-100">{list.name}</h4>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40">
+                          {listCats.length} أقسام • {listProducts.length} منتجات
+                        </span>
+                      </div>
+                      {list.description && (
+                        <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
+                          {list.description}
+                        </p>
+                      )}
                     </div>
-                    {list.description && (
-                      <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
-                        {list.description}
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(list)}
-                      className="p-1.5 bg-[#09090B] hover:bg-[#1C1A13] text-neutral-400 hover:text-[#E8C96D] border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
-                      title="تعديل اسم ووصف وأقسام القائمة"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {lists.length > 1 && (
+                        <div className="flex items-center gap-1 ml-1 bg-[#09090B] border border-[#D4AF37]/25 rounded-lg p-0.5">
+                          <button
+                            type="button"
+                            disabled={listIndex === 0}
+                            onClick={() => moveListToIndex(listIndex, listIndex - 1)}
+                            className="p-1 rounded text-neutral-300 hover:text-[#E8C96D] hover:bg-[#1C1A13] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                            title="تقديم القائمة للأمام"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <select
+                            aria-label={`ترتيب قائمة ${list.name}`}
+                            value={listIndex}
+                            onChange={(e) => moveListToIndex(listIndex, Number(e.target.value))}
+                            className="bg-transparent text-[11px] font-mono font-bold text-[#E8C96D] outline-none cursor-pointer px-0.5"
+                            title="اختر رقم التسلسل مباشرة"
+                          >
+                            {lists.map((_, pos) => (
+                              <option key={pos} value={pos} className="bg-[#121218] text-neutral-100">
+                                {pos + 1}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={listIndex === lists.length - 1}
+                            onClick={() => moveListToIndex(listIndex, listIndex + 1)}
+                            className="p-1 rounded text-neutral-300 hover:text-[#E8C96D] hover:bg-[#1C1A13] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                            title="تأخير القائمة للخلف"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
 
-                    <button
-                      type="button"
-                      onClick={() => setListToDelete(list)}
-                      className="p-1.5 bg-[#09090B] hover:bg-red-950/60 text-neutral-400 hover:text-red-600 border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
-                      title="حذف هذه القائمة"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(list)}
+                        className="p-1.5 bg-[#09090B] hover:bg-[#1C1A13] text-neutral-400 hover:text-[#E8C96D] border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
+                        title="تعديل اسم ووصف وأقسام القائمة"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setListToDelete(list)}
+                        className="p-1.5 bg-[#09090B] hover:bg-red-950/60 text-neutral-400 hover:text-red-600 border border-[#D4AF37]/30 rounded-lg transition-colors cursor-pointer"
+                        title="حذف هذه القائمة"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
@@ -902,6 +1016,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

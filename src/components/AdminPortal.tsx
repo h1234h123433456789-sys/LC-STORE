@@ -99,6 +99,7 @@ interface AdminPortalProps {
   onAddList: (list: ProductList) => void;
   onUpdateList: (list: ProductList) => void;
   onDeleteList: (listId: string) => void;
+  onReorderLists?: (reorderedLists: ProductList[]) => void;
   onAddCategories?: (cats: string[]) => void;
   onDeleteCategory?: (cat: string) => void;
   onRenameCategory?: (oldCat: string, newCat: string) => void;
@@ -127,6 +128,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onAddList,
   onUpdateList,
   onDeleteList,
+  onReorderLists,
   onAddCategories,
   onDeleteCategory,
   onRenameCategory,
@@ -3895,6 +3897,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               onAddList={onAddList}
               onUpdateList={onUpdateList}
               onDeleteList={onDeleteList}
+              onReorderLists={onReorderLists}
               onAddCategories={onAddCategories}
               onDeleteCategory={onDeleteCategory}
               onRenameCategory={onRenameCategory}

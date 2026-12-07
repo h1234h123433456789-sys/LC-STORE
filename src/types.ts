@@ -6,7 +6,27 @@ export interface ProductList {
   description?: string;
   categories?: string[]; // Array of category names/labels assigned to this list
   productIds: string[];
+  sortOrder?: number;
   createdAt: string;
+}
+
+export function sortProductLists(lists: ProductList[]): ProductList[] {
+  return [...lists].sort((a, b) => {
+    const aHas = typeof a.sortOrder === 'number' && Number.isFinite(a.sortOrder);
+    const bHas = typeof b.sortOrder === 'number' && Number.isFinite(b.sortOrder);
+    if (aHas && bHas && a.sortOrder !== b.sortOrder) {
+      return (a.sortOrder as number) - (b.sortOrder as number);
+    }
+    if (aHas !== bHas) {
+      return aHas ? -1 : 1;
+    }
+    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+      return timeA - timeB;
+    }
+    return a.id.localeCompare(b.id);
+  });
 }
 
 export interface ProductVariantOption {

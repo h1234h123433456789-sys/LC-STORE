@@ -24,11 +24,12 @@ import {
   where,
   limit,
   getDoc,
+  writeBatch,
   persistentLocalCache,
   persistentMultipleTabManager
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Product, ProductList, Order, User, AdminStaffMember, FreeShippingConfig } from '../types';
+import { Product, ProductList, Order, User, AdminStaffMember, FreeShippingConfig, sortProductLists } from '../types';
 import { hashPin, sanitizeInput } from '../utils/security';
 
 export const STORE_OWNER_ADMIN_EMAIL = 'h1234h123433456789@gmail.com';
@@ -433,7 +434,7 @@ export function subscribeToProductLists(
       snapshot.forEach((docSnap) => {
         lists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
       });
-      onSuccess(lists);
+      onSuccess(sortProductLists(lists));
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, 'productLists');
@@ -617,12 +618,12 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
     ]);
 
     if (lists && Array.isArray(lists)) {
-      return lists;
+      return sortProductLists(lists);
     }
 
     const restLists = await fetchCollectionViaRest<ProductList>('productLists', 100);
     if (restLists && Array.isArray(restLists)) {
-      return restLists;
+      return sortProductLists(restLists);
     }
 
     const cachedSnap = await getDocs(q);
@@ -631,12 +632,13 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
       cachedSnap.forEach((docSnap) => {
         cachedLists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
       });
-      return cachedLists;
+      return sortProductLists(cachedLists);
     }
     return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'productLists');
-    return await fetchCollectionViaRest<ProductList>('productLists', 100);
+    const fallback = await fetchCollectionViaRest<ProductList>('productLists', 100);
+    return fallback ? sortProductLists(fallback) : null;
   }
 }
 
@@ -705,6 +707,26 @@ export async function saveProductListToFirestore(list: ProductList) {
     bumpCatalogMetaVersion();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `productLists/${list.id}`);
+    throw error;
+  }
+}
+
+export async function saveProductListsOrderToFirestore(orderedLists: ProductList[]) {
+  if (isQuotaExceededInSession()) {
+    console.warn('Skipping saveProductListsOrderToFirestore: Firestore quota exceeded.');
+    return;
+  }
+  if (!orderedLists || orderedLists.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    orderedLists.forEach((list, idx) => {
+      const docRef = doc(db, 'productLists', list.id);
+      batch.set(docRef, sanitizeDocData({ ...list, sortOrder: idx }), { merge: true });
+    });
+    await batch.commit();
+    bumpCatalogMetaVersion();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'productLists/reorder');
     throw error;
   }
 }

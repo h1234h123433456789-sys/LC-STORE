@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
-import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, doesProductBelongToList } from './types';
+import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, doesProductBelongToList, sortProductLists } from './types';
 import { INITIAL_PRODUCTS } from './data/initialProducts';
 import { 
   testConnection, 
@@ -17,6 +17,7 @@ import {
   saveProductToFirestore,
   deleteProductFromFirestore,
   saveProductListToFirestore,
+  saveProductListsOrderToFirestore,
   deleteProductListFromFirestore,
   saveOrderToFirestore,
   updateOrderStatusInFirestore,
@@ -422,7 +423,9 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && typeof l.name === 'string');
+          return sortProductLists(
+            parsed.filter((l) => l && typeof l === 'object' && typeof l.id === 'string' && typeof l.name === 'string')
+          );
         }
       }
     } catch (e) {
@@ -811,10 +814,11 @@ export default function App() {
       }
 
       if (remoteLists) {
-        setProductLists(remoteLists);
-        idbSet('lc_product_lists', remoteLists).catch(() => {});
+        const sortedLists = sortProductLists(remoteLists);
+        setProductLists(sortedLists);
+        idbSet('lc_product_lists', sortedLists).catch(() => {});
         try {
-          localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
+          localStorage.setItem('lc_product_lists', JSON.stringify(sortedLists));
         } catch (e) {
           console.warn(e);
         }
@@ -877,10 +881,11 @@ export default function App() {
         setIsLoadingCatalog(false);
       }
       if (remoteLists) {
-        setProductLists(remoteLists);
-        idbSet('lc_product_lists', remoteLists).catch(() => {});
+        const sortedLists = sortProductLists(remoteLists);
+        setProductLists(sortedLists);
+        idbSet('lc_product_lists', sortedLists).catch(() => {});
         try {
-          localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
+          localStorage.setItem('lc_product_lists', JSON.stringify(sortedLists));
         } catch (e) {
           console.warn(e);
         }
@@ -1057,7 +1062,7 @@ export default function App() {
           );
         }
         if (Array.isArray(cachedLists) && cachedLists.length > 0) {
-          setProductLists(cachedLists);
+          setProductLists(sortProductLists(cachedLists));
         }
         if (Array.isArray(cachedProducts) && cachedProducts.length > 0 && !hasReceivedServerProductsRef.current) {
           const validCached = cachedProducts.filter(
@@ -1111,10 +1116,11 @@ export default function App() {
 
       unsubLists = subscribeToProductLists((remoteLists) => {
         if (Array.isArray(remoteLists)) {
-          setProductLists(remoteLists);
-          idbSet('lc_product_lists', remoteLists).catch(() => {});
+          const sortedLists = sortProductLists(remoteLists);
+          setProductLists(sortedLists);
+          idbSet('lc_product_lists', sortedLists).catch(() => {});
           try {
-            localStorage.setItem('lc_product_lists', JSON.stringify(remoteLists));
+            localStorage.setItem('lc_product_lists', JSON.stringify(sortedLists));
           } catch (e) {
             console.warn(e);
           }
@@ -1827,11 +1833,15 @@ export default function App() {
   };
 
   const handleAddList = async (newList: ProductList) => {
-    setProductLists((prev) => [...prev, newList]);
-    showToast(`تم إنشاء قائمة "${newList.name}" بنجاح`);
+    const listWithOrder: ProductList = {
+      ...newList,
+      sortOrder: typeof newList.sortOrder === 'number' ? newList.sortOrder : productLists.length,
+    };
+    setProductLists((prev) => sortProductLists([...prev, listWithOrder]));
+    showToast(`تم إنشاء قائمة "${listWithOrder.name}" بنجاح`);
 
     try {
-      await saveProductListToFirestore(newList);
+      await saveProductListToFirestore(listWithOrder);
     } catch (e) {
       console.warn('Firebase list save error:', e);
     }
@@ -1839,7 +1849,7 @@ export default function App() {
 
   const handleUpdateList = async (updatedList: ProductList) => {
     setProductLists((prev) =>
-      prev.map((l) => (l.id === updatedList.id ? updatedList : l))
+      sortProductLists(prev.map((l) => (l.id === updatedList.id ? updatedList : l)))
     );
     showToast(`تم حفظ تعديلات قائمة "${updatedList.name}"`);
 
@@ -1847,6 +1857,27 @@ export default function App() {
       await saveProductListToFirestore(updatedList);
     } catch (e) {
       console.warn('Firebase list update error:', e);
+    }
+  };
+
+  const handleReorderLists = async (reorderedLists: ProductList[]) => {
+    const normalized = reorderedLists.map((list, idx) => ({
+      ...list,
+      sortOrder: idx,
+    }));
+    setProductLists(normalized);
+    idbSet('lc_product_lists', normalized).catch(() => {});
+    try {
+      localStorage.setItem('lc_product_lists', JSON.stringify(normalized));
+    } catch (e) {
+      console.warn(e);
+    }
+    showToast('تم حفظ تسلسل ترتيب القوائم بنجاح ✓');
+
+    try {
+      await saveProductListsOrderToFirestore(normalized);
+    } catch (e) {
+      console.warn('Firebase lists reorder error:', e);
     }
   };
 
@@ -2114,6 +2145,7 @@ export default function App() {
             onAddList={handleAddList}
             onUpdateList={handleUpdateList}
             onDeleteList={handleDeleteList}
+            onReorderLists={handleReorderLists}
             onAddCategories={handleAddStoreCategories}
             onDeleteCategory={handleDeleteStoreCategory}
             onRenameCategory={handleRenameStoreCategory}
