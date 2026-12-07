@@ -241,6 +241,7 @@ export default function App() {
     return INITIAL_PRODUCTS;
   });
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(() => products.length === 0);
+  const [visibleProductCount, setVisibleProductCount] = useState<number>(16);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -453,6 +454,10 @@ export default function App() {
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
+
+  useEffect(() => {
+    setVisibleProductCount(16);
+  }, [activeCategory, activeListId, searchQuery, sortBy]);
 
   // Customer Modals
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -2319,27 +2324,41 @@ export default function App() {
             </div>
           </motion.div>
         ) : (
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
-              {filteredProducts.map((product, idx) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  index={idx}
-                  currency={currency}
-                  freeShippingConfig={freeShippingConfig}
-                  onQuickView={(p) => setSelectedProduct(p)}
-                  onAddToCart={(p, selectedOption) => handleAddToCart(p, 1, selectedOption)}
-                  onBuyNow={(p, selectedOption) => handleBuyNow(p, 1, selectedOption)}
-                  onOpenZoom={(images, initialIndex, title) => {
-                    setLightboxState({
-                      isOpen: true,
-                      images,
-                      initialIndex,
-                      title
-                    });
-                  }}
-                />
-              ))}
+          <div className="space-y-6">
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
+                {filteredProducts.slice(0, visibleProductCount).map((product, idx) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    index={idx}
+                    currency={currency}
+                    freeShippingConfig={freeShippingConfig}
+                    onQuickView={(p) => setSelectedProduct(p)}
+                    onAddToCart={(p, selectedOption) => handleAddToCart(p, 1, selectedOption)}
+                    onBuyNow={(p, selectedOption) => handleBuyNow(p, 1, selectedOption)}
+                    onOpenZoom={(images, initialIndex, title) => {
+                      setLightboxState({
+                        isOpen: true,
+                        images,
+                        initialIndex,
+                        title
+                      });
+                    }}
+                  />
+                ))}
+            </div>
+
+            {visibleProductCount < filteredProducts.length && (
+              <div className="flex justify-center pt-2 pb-6">
+                <button
+                  type="button"
+                  onClick={() => setVisibleProductCount((prev) => prev + 16)}
+                  className="px-6 py-3 text-xs sm:text-sm font-extrabold text-black gold-gradient-bg rounded-xl shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
+                >
+                  <span>عرض المزيد من المنتجات ({filteredProducts.length - visibleProductCount} متبقي)</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
