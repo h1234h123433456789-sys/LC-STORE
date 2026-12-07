@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
-import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants } from './types';
+import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, doesProductBelongToList } from './types';
 import { INITIAL_PRODUCTS } from './data/initialProducts';
 import { 
   testConnection, 
@@ -1339,12 +1339,9 @@ export default function App() {
         });
 
         // Also include categories of products that belong to this list
-        const listCats = (activeList.categories || []).map((c) => c.trim().toLowerCase());
-        const listProducts = products.filter((p) => {
-          const pLabel = (p.categoryLabel || '').trim().toLowerCase();
-          const pCat = (p.category || '').trim().toLowerCase();
-          return listCats.includes(pLabel) || listCats.includes(pCat) || activeList.productIds?.includes(p.id);
-        });
+        const listProducts = products.filter((p) =>
+          doesProductBelongToList(p, activeList, productLists)
+        );
 
         listProducts.forEach((p) => {
           if (p.categoryLabel && p.categoryLabel.trim()) {
@@ -2047,18 +2044,11 @@ export default function App() {
       .filter((p) => {
         if (!p) return false;
 
-        // Custom List Filter (Hierarchical: by categories in list OR direct productIds)
+        // Custom List Filter (strictly isolated by productIds when assigned, fallback to category for unassigned)
         if (activeListId !== 'all') {
           const currentList = productLists.find((l) => l.id === activeListId);
-          if (currentList) {
-            const listCats = (currentList.categories || []).map((c) => c.trim().toLowerCase());
-            const pLabel = (p.categoryLabel || '').trim().toLowerCase();
-            const pCat = (p.category || '').trim().toLowerCase();
-            const matchesCat = listCats.includes(pLabel) || listCats.includes(pCat);
-            const matchesId = currentList.productIds?.includes(p.id);
-            if (!matchesCat && !matchesId) {
-              return false;
-            }
+          if (currentList && !doesProductBelongToList(p, currentList, productLists)) {
+            return false;
           }
         }
 
@@ -2291,12 +2281,9 @@ export default function App() {
               </button>
 
               {productLists.map((list) => {
-                const listCats = (list.categories || []).map((c) => c.trim().toLowerCase());
-                const count = products.filter((p) => {
-                  const pLabel = (p.categoryLabel || '').trim().toLowerCase();
-                  const pCat = (p.category || '').trim().toLowerCase();
-                  return listCats.includes(pLabel) || listCats.includes(pCat) || list.productIds?.includes(p.id);
-                }).length;
+                const count = products.filter((p) =>
+                  doesProductBelongToList(p, list, productLists)
+                ).length;
                 const isSelected = activeListId === list.id;
                 return (
                   <button

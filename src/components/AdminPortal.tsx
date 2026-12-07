@@ -356,6 +356,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Edit Product Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editCategoryInput, setEditCategoryInput] = useState<string>('');
   const [editPriceInput, setEditPriceInput] = useState<string>('25000');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [editImageUrlInput, setEditImageUrlInput] = useState('');
@@ -1126,6 +1127,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       ...p,
       variantOptions: getProductVariants(p)
     });
+    setEditCategoryInput(p.categoryLabel || '');
     const resolvedIQD = toIQD(p.priceUSD);
     setEditPriceInput(resolvedIQD > 0 ? String(resolvedIQD) : '25000');
     setEditOptionInput('');
@@ -1267,9 +1269,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const parsedEditPrice = Math.round(Number(editPriceInput) || 0);
     const finalEditPriceIQD =
       parsedEditPrice > 0 ? Math.max(250, parsedEditPrice) : toIQD(editingProduct.priceUSD) || 25000;
+    const categoryText = sanitizeInput(editCategoryInput.trim(), 100) || 'معروضات عامة';
 
     const updatedProd: Product = {
       ...editingProduct,
+      category: categoryText.toLowerCase().replace(/\s+/g, '-'),
+      categoryLabel: categoryText,
       priceUSD: finalEditPriceIQD,
       priceIQD: finalEditPriceIQD,
       image: baseImages[0] || editingProduct.image,
@@ -1288,8 +1293,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     };
     delete updatedProd.sizes;
 
+    if (onAddCategories && categoryText && categoryText !== 'معروضات عامة') {
+      onAddCategories([categoryText]);
+    }
     onUpdateProduct(updatedProd);
     setEditOptionInput('');
+    setEditCategoryInput('');
     setEditingProduct(null);
   };
 
@@ -2882,7 +2891,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <span className="text-[11px] text-[#E8C96D] font-semibold">{p.categoryLabel}</span>
+                          <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                            <span className="text-[11px] text-[#E8C96D] font-semibold">{p.categoryLabel}</span>
+                            {(() => {
+                              const assignedLists = (productLists || []).filter((l) => l.productIds?.includes(p.id));
+                              if (assignedLists.length === 0) return null;
+                              return assignedLists.map((l) => (
+                                <span
+                                  key={l.id}
+                                  className="px-1.5 py-0.2 rounded bg-[#1C1A13] border border-[#D4AF37]/30 text-[9.5px] font-bold text-neutral-300"
+                                >
+                                  {l.name}
+                                </span>
+                              ));
+                            })()}
+                          </div>
                           <h4 className="text-xs font-bold text-neutral-100 truncate">{p.name}</h4>
                           <div className="text-sm font-bold text-[#E8C96D] font-mono mt-1">
                             {formatPrice(p.priceUSD, currency)}
@@ -4728,44 +4751,124 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </span>
               </div>
 
-              {/* Lists checklist in edit modal */}
-              {productLists && productLists.length > 0 && (
-                <div className="bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/25 space-y-2">
+              {/* Lists & Category Selection in edit modal */}
+              <div className="bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/25 space-y-3">
+                {/* 1. Product Lists */}
+                <div className="space-y-1.5">
                   <label className="block text-neutral-300 font-semibold">القوائم والمجموعات لهذا المنتج:</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {productLists.map((list) => {
-                      const isIncluded = list.productIds.includes(editingProduct.id);
-                      return (
-                        <button
-                          type="button"
-                          key={list.id}
-                          onClick={() => {
-                            if (isIncluded) {
-                              onUpdateList({
-                                ...list,
-                                productIds: list.productIds.filter((id) => id !== editingProduct.id)
-                              });
-                            } else {
-                              onUpdateList({
-                                ...list,
-                                productIds: [...list.productIds, editingProduct.id]
-                              });
-                            }
-                          }}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                            isIncluded
-                              ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold'
-                              : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/30 hover:text-[#E8C96D]'
-                          }`}
-                        >
-                          <span>{isIncluded ? '✓' : '+'}</span>
-                          <span>{list.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {productLists && productLists.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {productLists.map((list) => {
+                        const isIncluded = list.productIds.includes(editingProduct.id);
+                        return (
+                          <button
+                            type="button"
+                            key={list.id}
+                            onClick={() => {
+                              if (isIncluded) {
+                                onUpdateList({
+                                  ...list,
+                                  productIds: list.productIds.filter((id) => id !== editingProduct.id)
+                                });
+                              } else {
+                                onUpdateList({
+                                  ...list,
+                                  productIds: [...list.productIds, editingProduct.id]
+                                });
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                              isIncluded
+                                ? 'gold-gradient-bg text-black border-[#D4AF37] font-bold'
+                                : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/30 hover:text-[#E8C96D]'
+                            }`}
+                          >
+                            <span>{isIncluded ? '✓' : '+'}</span>
+                            <span>{list.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-neutral-400">
+                      لا توجد قوائم مضافة حالياً. يمكنك إنشاء قوائم من تبويب (الأقسام والقوائم).
+                    </p>
+                  )}
                 </div>
-              )}
+
+                {/* 2. Product Category Selector & Custom Input */}
+                <div className="space-y-1.5 pt-2.5 border-t border-[#D4AF37]/20">
+                  <label className="block text-neutral-300 font-semibold">القسم أو التصنيف لهذا المنتج:</label>
+
+                  {/* Categories linked to the lists this product belongs to */}
+                  {(() => {
+                    const linkedLists = (productLists || []).filter((l) =>
+                      l.productIds.includes(editingProduct.id)
+                    );
+                    const linkedListCats = Array.from(
+                      new Set(linkedLists.flatMap((l) => l.categories || []).filter(Boolean))
+                    );
+                    if (linkedListCats.length === 0) return null;
+                    return (
+                      <div className="space-y-1 pb-1">
+                        <span className="text-[10px] text-neutral-400 block">
+                          أقسام القوائم المحددة للمنتج:
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {linkedListCats.map((cat) => (
+                            <button
+                              type="button"
+                              key={`linked-${cat}`}
+                              onClick={() => setEditCategoryInput(cat)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                                editCategoryInput.trim() === cat
+                                  ? 'bg-[#D4AF37] text-black font-bold border-[#D4AF37]'
+                                  : 'bg-[#121218] text-[#E8C96D] border-[#D4AF37]/35 hover:border-[#D4AF37]'
+                              }`}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* All Store Categories */}
+                  {allCategories && allCategories.length > 0 && (
+                    <div className="space-y-1 pb-1">
+                      <span className="text-[10px] text-neutral-400 block">
+                        أقسام المتجر المتوفرة (انقر للاختيار المباشر):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1.5 bg-[#121218] rounded-xl border border-[#D4AF37]/30">
+                        {allCategories.map((cat) => (
+                          <button
+                            type="button"
+                            key={`edit-cat-${cat}`}
+                            onClick={() => setEditCategoryInput(cat)}
+                            className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                              editCategoryInput.trim() === cat
+                                ? 'bg-[#D4AF37] text-black font-bold border-[#D4AF37]'
+                                : 'bg-[#1C1A13] text-[#E8C96D] border-[#D4AF37]/35 hover:border-[#D4AF37]'
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <input
+                    type="text"
+                    maxLength={100}
+                    placeholder="أو اكتب اسم قسم جديد أو معدل للمنتج..."
+                    value={editCategoryInput}
+                    onChange={(e) => setEditCategoryInput(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none"
+                  />
+                </div>
+              </div>
 
               {/* Edit Images List */}
               <div className="bg-[#09090B] p-3.5 rounded-xl border border-[#D4AF37]/30 space-y-3">

@@ -144,3 +144,30 @@ export interface AdminAuthSession {
   bearerToken?: string | null;
   unlockedAt: string;
 }
+
+/**
+ * Determines whether a product belongs to a specific list.
+ * Products explicitly assigned to any list(s) via `productIds` stay strictly isolated
+ * to those list(s) and will NEVER leak into other lists that share the same category name.
+ */
+export function doesProductBelongToList(
+  product: Product | null | undefined,
+  targetList: ProductList | null | undefined,
+  allLists: ProductList[]
+): boolean {
+  if (!product || !targetList) return false;
+
+  const isDirectlyInTarget =
+    Array.isArray(targetList.productIds) && targetList.productIds.includes(product.id);
+  if (isDirectlyInTarget) return true;
+
+  const isAssignedToAnyList = allLists.some(
+    (l) => Array.isArray(l.productIds) && l.productIds.includes(product.id)
+  );
+  if (isAssignedToAnyList) return false;
+
+  const listCats = (targetList.categories || []).map((c) => c.trim().toLowerCase());
+  const pLabel = (product.categoryLabel || '').trim().toLowerCase();
+  const pCat = (product.category || '').trim().toLowerCase();
+  return listCats.includes(pLabel) || listCats.includes(pCat);
+}

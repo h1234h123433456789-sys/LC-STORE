@@ -11,7 +11,7 @@ import {
   Tag,
   Search
 } from 'lucide-react';
-import { Product, ProductList } from '../types';
+import { Product, ProductList, doesProductBelongToList } from '../types';
 
 interface ProductListsManagerProps {
   lists: ProductList[];
@@ -117,14 +117,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
   };
 
   const getProductsInList = (list: ProductList) => {
-    const listCats = (list.categories || []).map((c) => c.trim().toLowerCase());
-    return products.filter((p) => {
-      const pLabel = (p.categoryLabel || '').trim().toLowerCase();
-      const pCat = (p.category || '').trim().toLowerCase();
-      const matchesCategory = listCats.includes(pLabel) || listCats.includes(pCat);
-      const matchesDirectId = list.productIds?.includes(p.id);
-      return matchesCategory || matchesDirectId;
-    });
+    return products.filter((p) => doesProductBelongToList(p, list, lists));
   };
 
   const handleAddBulkCategories = (e?: React.FormEvent) => {
