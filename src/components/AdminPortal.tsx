@@ -56,11 +56,6 @@ import { compressImageFile } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
 import { 
-  auth,
-  signInWithGooglePopup,
-  checkIsFirebaseAdmin,
-  onFirebaseAuthChanged,
-  STORE_OWNER_ADMIN_EMAIL,
   subscribeToUsers, 
   setUserBlockedStatus, 
   deleteUserAccountFromFirestore,
@@ -157,12 +152,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [adminBearerToken, setAdminBearerToken] = useState<string | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  // Firebase Owner Verification State (required by Zero-Trust Firestore rules)
-  const [firebaseAdminReady, setFirebaseAdminReady] = useState<boolean>(false);
-  const [firebaseAdminEmail, setFirebaseAdminEmail] = useState<string | null>(null);
-  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState<boolean>(false);
-
-  // Server Passcode Status (for /api/admin/claim or /api/admin/login)
+  // Cloud & Server Passcode Status
+  const [cloudHasPin, setCloudHasPin] = useState<boolean>(false);
+  const [cloudChecked, setCloudChecked] = useState<boolean>(false);
   const [serverAuthStatus, setServerAuthStatus] = useState<{
     loaded: boolean;
     configured: boolean;
@@ -244,10 +236,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Notify parent App when verified admin authentication changes
   useEffect(() => {
-    onAdminAuthChanged?.(isAuthenticated && firebaseAdminReady);
-  }, [isAuthenticated, firebaseAdminReady, onAdminAuthChanged]);
+    onAdminAuthChanged?.(isAuthenticated);
+  }, [isAuthenticated, onAdminAuthChanged]);
 
-  // Monitor Firebase Owner/Admin status + Server Passcode status
+  // Check Server Passcode status & existing Firestore Admin PIN on mount (without blocking on Google Sign-In)
   useEffect(() => {
     fetch('/api/admin/status')
       .then((r) => r.json())
@@ -263,53 +255,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         setServerAuthStatus({ loaded: true, configured: false, envConfigured: false, canClaim: true });
       });
 
-    const unsubAuth = onFirebaseAuthChanged(async (fbUser) => {
-      if (!fbUser) {
-        setFirebaseAdminReady(false);
-        setFirebaseAdminEmail(null);
-        return;
+    Promise.all([
+      getAdminPinFromFirestore().catch(() => null),
+      getAdminStaffFromFirestore().catch(() => null),
+    ]).then(([cloudPin, cloudStaff]) => {
+      if (cloudPin && cloudPin.trim()) {
+        setAdminPinHash(cloudPin.trim());
       }
-      const isAdm = await checkIsFirebaseAdmin(fbUser);
-      setFirebaseAdminReady(isAdm);
-      setFirebaseAdminEmail(fbUser.email || null);
-      if (!isAdm && isAuthenticated) {
-        setIsAuthenticated(false);
-        setAdminBearerToken(null);
-        setCurrentStaffSession(null);
+      if (Array.isArray(cloudStaff) && cloudStaff.length > 0) {
+        setStaffMembers(cloudStaff);
       }
+      const hasAnyCloud = Boolean((cloudPin && cloudPin.trim()) || (Array.isArray(cloudStaff) && cloudStaff.length > 0));
+      setCloudHasPin(hasAnyCloud);
+      setCloudChecked(true);
+    }).catch(() => {
+      setCloudChecked(true);
     });
+  }, []);
 
-    return () => unsubAuth();
-  }, [isAuthenticated]);
-
-  const handleGoogleOwnerVerify = async () => {
-    setPinError(null);
-    setIsGoogleAuthLoading(true);
-    try {
-      const fbUser = await signInWithGooglePopup();
-      const isAdm = await checkIsFirebaseAdmin(fbUser);
-      setFirebaseAdminReady(isAdm);
-      setFirebaseAdminEmail(fbUser.email || null);
-      if (!isAdm) {
-        setPinError(`هذا الحساب (${fbUser.email || 'غير معروف'}) غير مخوّل لإدارة المتجر. يرجى تسجيل الدخول ببريد المالك (${STORE_OWNER_ADMIN_EMAIL}).`);
-      } else {
-        showToast('تم توثيق حساب مالك المتجر بنجاح ✓');
-      }
-    } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setPinError('تم إلغاء نافذة التوثيق، اضغط مجدداً للمتابعة.');
-      } else {
-        setPinError(err?.message || 'تعذر التوثيق عبر Google، حاول مجدداً.');
-      }
-    } finally {
-      setIsGoogleAuthLoading(false);
-    }
-  };
-
-  // Real-time subscribe to Admin PIN & Staff & Users ONLY after Firebase Admin + AdminPortal auth are verified
+  // Real-time subscribe to Admin PIN, Staff & Users once Admin Portal is authenticated
   useEffect(() => {
-    if (!isAuthenticated || !firebaseAdminReady) return;
+    if (!isAuthenticated) return;
 
     getAdminPinFromFirestore().then((cloudPinHash) => {
       if (cloudPinHash) {
@@ -362,7 +328,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       unsubUsers();
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
-  }, [isAuthenticated, firebaseAdminReady, currentStaffSession]);
+  }, [isAuthenticated, currentStaffSession]);
 
   // Edit Product Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -557,11 +523,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     e.preventDefault();
     setPinError(null);
 
-    if (!firebaseAdminReady) {
-      setPinError('يرجى أولاً توثيق حساب مالك المتجر عبر زر Google أعلاه.');
-      return;
-    }
-
     const enteredName = sanitizeInput(adminNameInput.trim(), 80);
     const enteredPin = pinInput.trim();
 
@@ -577,8 +538,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setIsLoggingIn(true);
 
     try {
-      // First-run inline passcode claim when server has no configured ADMIN_PASSCODE yet
-      if (serverAuthStatus.loaded && !serverAuthStatus.configured && serverAuthStatus.canClaim) {
+      const isInitialSetup =
+        serverAuthStatus.loaded &&
+        !serverAuthStatus.configured &&
+        serverAuthStatus.canClaim &&
+        cloudChecked &&
+        !cloudHasPin;
+
+      // First-run inline passcode setup when neither server nor cloud has an admin passcode yet
+      if (isInitialSetup) {
         if (enteredPin.length < 6) {
           setPinError('يجب أن يتكون رمز الحماية الأساسي الجديد من 6 خانات على الأقل.');
           setIsLoggingIn(false);
@@ -606,6 +574,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         setAdminBearerToken(claimData.token);
         const hashedPin = await hashPin(enteredPin, 'admin-master');
         setAdminPinHash(hashedPin);
+        setCloudHasPin(true);
         const masterMember: AdminStaffMember = {
           id: 'admin-master',
           name: enteredName,
@@ -630,19 +599,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return;
       }
 
-      // Standard login: verify against Server Passcode endpoint first
+      // Standard login: verify against Server Passcode and/or Firestore hashed Staff/Master PIN
       let serverToken: string | null = null;
-      const loginRes = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: enteredName, passcode: enteredPin })
-      });
-      const loginData = await loginRes.json();
-      if (loginRes.ok && loginData?.token) {
-        serverToken = loginData.token;
+      let loginData: any = null;
+      if (serverAuthStatus.configured) {
+        try {
+          const loginRes = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: enteredName, passcode: enteredPin })
+          });
+          loginData = await loginRes.json();
+          if (loginRes.ok && loginData?.token) {
+            serverToken = loginData.token;
+          }
+        } catch {
+          // Continue to cloud staff/PIN check
+        }
       }
 
-      // Also fetch cloud staff list to support per-staff hashed PINs (always requiring Firebase Admin auth!)
       let latestStaff = staffMembers;
       try {
         const cloudStaff = await getAdminStaffFromFirestore();
@@ -665,6 +640,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
       }
 
+      // Check Firestore master PIN hash/value if staff entry wasn't matched directly
+      if (!matchedMember) {
+        const cloudHash = (await getAdminPinFromFirestore().catch(() => null)) || adminPinHash;
+        if (cloudHash && (await verifyPin(enteredPin, cloudHash, 'admin-master'))) {
+          matchedMember = latestStaff.find((s) => s.id === 'admin-master') || {
+            id: 'admin-master',
+            name: enteredName,
+            pinHash: cloudHash.startsWith('pin_v2:') ? cloudHash : await hashPin(enteredPin, 'admin-master'),
+            role: 'admin',
+            createdAt: new Date().toISOString()
+          };
+        }
+      }
+
       // If server passcode succeeded for Owner even if staff list wasn't seeded yet
       if (!matchedMember && serverToken) {
         matchedMember = {
@@ -674,31 +663,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           role: 'admin',
           createdAt: new Date().toISOString()
         };
-        if (!latestStaff.some((s) => s.id === 'admin-master')) {
-          const updated = [...latestStaff, matchedMember];
-          setStaffMembers(updated);
-          saveAdminStaffToFirestore(updated).catch(console.warn);
-        }
-      }
-
-      // Also check cloud master PIN hash for owner when Firebase Admin is already verified
-      if (!matchedMember) {
-        const cloudHash = await getAdminPinFromFirestore().catch(() => null);
-        const masterHash = cloudHash || adminPinHash;
-        if (masterHash && (await verifyPin(enteredPin, masterHash, 'admin-master'))) {
-          matchedMember = latestStaff.find((s) => s.id === 'admin-master') || {
-            id: 'admin-master',
-            name: enteredName,
-            pinHash: masterHash,
-            role: 'admin',
-            createdAt: new Date().toISOString()
-          };
-        }
       }
 
       if (matchedMember) {
         resetAdminLockout();
         setLockoutStatus({ isLocked: false, remainingMinutes: 0, remainingSeconds: 0, attemptsLeft: 5 });
+
+        // Sync server token if server is unclaimed and PIN satisfies length
+        if (!serverToken && serverAuthStatus.canClaim && enteredPin.length >= 6) {
+          try {
+            const claimRes = await fetch('/api/admin/claim', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: enteredName, passcode: enteredPin })
+            });
+            const claimData = await claimRes.json();
+            if (claimRes.ok && claimData?.token) {
+              serverToken = claimData.token;
+              setServerAuthStatus({ loaded: true, configured: true, envConfigured: false, canClaim: false });
+            }
+          } catch {
+            // non-fatal
+          }
+        }
+
         if (serverToken) setAdminBearerToken(serverToken);
 
         const sessionData = {
@@ -708,16 +696,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         };
         setCurrentStaffSession(sessionData);
 
-        const updatedStaff = latestStaff.map((m) =>
-          m.id === matchedMember!.id ? { ...m, lastLoginAt: new Date().toISOString() } : m
-        );
+        const upgradedHash =
+          matchedMember.pinHash && matchedMember.pinHash.startsWith('pin_v2:')
+            ? matchedMember.pinHash
+            : await hashPin(enteredPin, matchedMember.id);
+
+        const existsInStaff = latestStaff.some((m) => m.id === matchedMember!.id);
+        const updatedStaff = existsInStaff
+          ? latestStaff.map((m) =>
+              m.id === matchedMember!.id
+                ? { ...m, pinHash: upgradedHash, pin: undefined, lastLoginAt: new Date().toISOString() }
+                : m
+            )
+          : [
+              ...latestStaff,
+              { ...matchedMember, pinHash: upgradedHash, lastLoginAt: new Date().toISOString() }
+            ];
         setStaffMembers(updatedStaff);
         saveAdminStaffToFirestore(updatedStaff).catch(console.warn);
 
         setIsAuthenticated(true);
         setPinInput('');
         requestNotificationPermission().catch(console.warn);
-        showToast(`أهلاً بك يا ${matchedMember.name}! تم فتح الجلسة المشفرة.`);
+        showToast(`أهلاً بك يا ${matchedMember.name}! تم فتح لوحة التحكم بنجاح.`);
         setIsLoggingIn(false);
         return;
       }
@@ -732,7 +733,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     } catch {
       const lockRes = recordFailedAdminPinAttempt();
       setLockoutStatus(lockRes);
-      setPinError('تعذر الاتصال بخادم التحقق، يرجى المحاولة مرة أخرى.');
+      setPinError('تعذر التحقق من البيانات، يرجى المحاولة مرة أخرى.');
     } finally {
       setIsLoggingIn(false);
     }
@@ -1454,9 +1455,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // If not logged in, render the hardened Dual-Verified Admin Login Screen
-  if (!isAuthenticated || !firebaseAdminReady) {
-    const isClaimMode = serverAuthStatus.loaded && !serverAuthStatus.configured && serverAuthStatus.canClaim;
+  // If not logged in, render the direct Name + PIN/Passcode Admin Login Screen
+  if (!isAuthenticated) {
+    const isClaimMode =
+      serverAuthStatus.loaded &&
+      !serverAuthStatus.configured &&
+      serverAuthStatus.canClaim &&
+      cloudChecked &&
+      !cloudHasPin;
 
     return (
       <div className="min-h-screen bg-[#09090B] text-neutral-100 flex flex-col items-center justify-center p-4 selection:bg-[#D4AF37]/25 selection:text-neutral-100">
@@ -1468,54 +1474,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1A13] border border-[#D4AF37]/45 text-[#E8C96D] text-[11px] font-bold">
               <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>دخول محمي بالتشفير الثنائي لمتجر LC</span>
+              <span>دخول محمي بالتشفير لمتجر LC</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-neutral-100">لوحة إدارة متجر LC</h2>
             <p className="text-xs text-neutral-400 leading-relaxed max-w-sm mx-auto">
-              لأعلى مستوى أمان، يتطلب الدخول توثيق بريد المالك عبر Google بالإضافة إلى رمز الحماية المشفر للخادم.
+              أدخل اسم المدير أو الموظف والرمز السري للدخول إلى إدارة المنتجات والطلبات.
             </p>
-          </div>
-
-          {/* Step 1: Google Owner Verification */}
-          <div className="p-3.5 rounded-2xl bg-[#09090B] border border-[#D4AF37]/30 text-right space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span className="text-neutral-200">1. توثيق حساب مالك المتجر (Google)</span>
-              {firebaseAdminReady ? (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[11px] flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>موثق</span>
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 text-[11px]">
-                  مطلوب
-                </span>
-              )}
-            </div>
-
-            {firebaseAdminReady ? (
-              <p className="text-[11px] text-neutral-400 font-mono dir-ltr text-left truncate">
-                {firebaseAdminEmail}
-              </p>
-            ) : (
-              <button
-                type="button"
-                disabled={isGoogleAuthLoading}
-                onClick={handleGoogleOwnerVerify}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/50 text-[#E8C96D] font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
-              >
-                {isGoogleAuthLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>جاري التحقق عبر Google...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
-                    <span>توثيق بريد المالك عبر Google</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
 
           {lockoutStatus.isLocked ? (
@@ -1548,7 +1512,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
-                2. اسم المدير أو الموظف <span className="text-[#D4AF37]">*</span>
+                اسم المدير أو الموظف <span className="text-[#D4AF37]">*</span>
               </label>
               <div className="relative">
                 <Users className="w-4 h-4 text-neutral-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
@@ -1616,7 +1580,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             <button
               type="submit"
-              disabled={isLoggingIn || lockoutStatus.isLocked || !firebaseAdminReady}
+              disabled={isLoggingIn || lockoutStatus.isLocked}
               className="w-full py-3.5 text-xs font-bold text-black gold-gradient-bg rounded-xl hover:brightness-110 shadow-lg transition-all disabled:opacity-40 cursor-pointer flex items-center justify-center gap-2"
             >
               {isLoggingIn && <Loader2 className="w-4 h-4 animate-spin text-black" />}

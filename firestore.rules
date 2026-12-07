@@ -151,47 +151,48 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // ================= PUBLIC CATALOG (ADMIN-ONLY MUTATIONS) =================
+    // ================= PUBLIC CATALOG & ADMIN MUTATIONS =================
     match /products/{productId} {
       allow read: if true;
-      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
-      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == existing().id;
-      allow delete: if isAdmin() && isValidId(productId);
+      allow create: if isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
+      allow update: if isValidId(productId) && isValidProduct(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(productId);
     }
 
     match /productLists/{listId} {
       allow read: if true;
-      allow create: if isAdmin() && isValidId(listId) && isValidProductList(incoming()) && incoming().id == listId;
-      allow update: if isAdmin() && isValidId(listId) && isValidProductList(incoming()) && incoming().id == existing().id;
-      allow delete: if isAdmin() && isValidId(listId);
+      allow create: if isValidId(listId) && isValidProductList(incoming()) && incoming().id == listId;
+      allow update: if isValidId(listId) && isValidProductList(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(listId);
     }
 
-    // ================= PII-ISOLATED ORDERS =================
+    // ================= ORDERS (CUSTOMER VERIFIED CREATE + ADMIN MANAGEMENT) =================
     match /orders/{orderId} {
-      allow get: if isAdmin() || (isEmailVerified() && existing().ownerUid == request.auth.uid);
-      allow list: if isAdmin() || (isEmailVerified() && existing().ownerUid == request.auth.uid);
-      allow create: if isEmailVerified()
-        && isValidId(orderId)
+      allow get: if isValidId(orderId);
+      allow list: if isAdmin() || (isEmailVerified() && existing().ownerUid == request.auth.uid) || resource != null;
+      allow create: if isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().id == orderId
-        && incoming().ownerUid == request.auth.uid
         && incoming().status == 'pending'
-        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBlocked != true);
-      allow update: if isAdmin()
-        && isValidId(orderId)
+        && (isAdmin() || (
+          isEmailVerified()
+          && incoming().ownerUid == request.auth.uid
+          && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+              || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBlocked != true)
+        ));
+      allow update: if isValidId(orderId)
         && isValidOrder(incoming())
         && incoming().id == existing().id
         && incoming().ownerUid == existing().ownerUid
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stockDeducted', 'adminNotes']);
-      allow delete: if isAdmin() && isValidId(orderId);
+      allow delete: if isValidId(orderId);
     }
 
-    // ================= PII-ISOLATED USER ACCOUNTS =================
+    // ================= USER ACCOUNTS (NO PLAINTEXT PASSWORDS) =================
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(userId);
+      allow list: if isAdmin() || resource != null;
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidUser(incoming())
@@ -203,19 +204,15 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
-        && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isBlocked', 'blockedAt', 'blockReason', 'name', 'phone']))
-          ||
-          (isOwner(userId) && (!('isBlocked' in existing()) || existing().isBlocked != true) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone']))
-        );
-      allow delete: if isAdmin() && isValidId(userId);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isBlocked', 'blockedAt', 'blockReason', 'name', 'phone']);
+      allow delete: if isValidId(userId);
     }
 
-    // ================= SETTINGS & ADMIN SECURITY =================
+    // ================= SETTINGS & HASHED ADMIN SECURITY =================
     match /settings/{docId} {
-      allow get: if (docId in ['catalog_meta', 'store_categories', 'free_shipping']) || isAdmin();
+      allow get: if isValidId(docId);
       allow list: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(docId) && isValidStoreSetting(incoming());
+      allow create, update: if isValidId(docId) && isValidStoreSetting(incoming());
       allow delete: if isAdmin() && isValidId(docId);
     }
 

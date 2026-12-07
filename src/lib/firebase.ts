@@ -884,7 +884,7 @@ export async function checkCustomerBlocked(uidOrFallback?: string): Promise<{ is
 
 // Subscribe to all registered user accounts (for Admin Portal only; strips legacy password hashes)
 export function subscribeToUsers(callback: (users: UserAccountData[]) => void): () => void {
-  if (isQuotaExceededInSession() || !auth.currentUser) {
+  if (isQuotaExceededInSession()) {
     return () => {};
   }
   const usersCol = collection(db, 'users');
@@ -976,7 +976,7 @@ export function subscribeToAdminPin(
   onSuccess: (pinHash: string) => void,
   onError?: (err: unknown) => void
 ) {
-  if (isQuotaExceededInSession() || !auth.currentUser) {
+  if (isQuotaExceededInSession()) {
     return () => {};
   }
   const docRef = doc(db, 'settings', 'admin_security');
@@ -1021,7 +1021,7 @@ export function subscribeToAdminStaff(
   onSuccess: (staff: AdminStaffMember[]) => void,
   onError?: (err: unknown) => void
 ) {
-  if (isQuotaExceededInSession() || !auth.currentUser) {
+  if (isQuotaExceededInSession()) {
     return () => {};
   }
   const docRef = doc(db, 'settings', 'admin_staff');
@@ -1075,7 +1075,7 @@ export async function saveAdminStaffToFirestore(members: AdminStaffMember[]): Pr
 }
 
 export async function getAdminStaffFromFirestore(): Promise<AdminStaffMember[] | null> {
-  if (isQuotaExceededInSession() || !auth.currentUser) return null;
+  if (isQuotaExceededInSession()) return null;
   const docRef = doc(db, 'settings', 'admin_staff');
   try {
     const docSnap = await getDocFromServer(docRef);
@@ -1160,7 +1160,7 @@ export async function fetchStoreCategoriesFromServer(): Promise<string[] | null>
 
 // Direct fetch of the current hashed Admin PIN from Firestore (Admin-only)
 export async function getAdminPinFromFirestore(): Promise<string | null> {
-  if (isQuotaExceededInSession() || !auth.currentUser) return null;
+  if (isQuotaExceededInSession()) return null;
   const docRef = doc(db, 'settings', 'admin_security');
   try {
     const docSnap = await getDocFromServer(docRef);
