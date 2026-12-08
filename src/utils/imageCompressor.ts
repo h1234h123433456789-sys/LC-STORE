@@ -19,52 +19,8 @@ function checkCanvasHasAlpha(ctx: CanvasRenderingContext2D, width: number, heigh
 }
 
 /**
- * Applies a subtle, alpha-safe crisp-edge sharpening pass after downsampling
- * so 320px-380px WebP product images retain clear text and sharp contours at ~6-10 KB.
- */
-function applyMildCrispSharpen(ctx: CanvasRenderingContext2D, width: number, height: number, strength = 0.16): void {
-  if (width < 4 || height < 4) return;
-  try {
-    const imageData = ctx.getImageData(0, 0, width, height);
-    const src = new Uint8ClampedArray(imageData.data);
-    const dst = imageData.data;
-    const rowStride = width * 4;
-    const centerWeight = 1 + 4 * strength;
-
-    for (let y = 1; y < height - 1; y++) {
-      const rowOffset = y * rowStride;
-      for (let x = 1; x < width - 1; x++) {
-        const idx = rowOffset + x * 4;
-        const a = src[idx + 3];
-        // Skip transparent or semi-transparent cutout edges to prevent halo artifacts
-        if (
-          a < 250 ||
-          src[idx - 4 + 3] < 250 ||
-          src[idx + 4 + 3] < 250 ||
-          src[idx - rowStride + 3] < 250 ||
-          src[idx + rowStride + 3] < 250
-        ) {
-          continue;
-        }
-
-        for (let c = 0; c < 3; c++) {
-          const val =
-            src[idx + c] * centerWeight -
-            (src[idx - 4 + c] + src[idx + 4 + c] + src[idx - rowStride + c] + src[idx + rowStride + c]) * strength;
-          dst[idx + c] = val < 0 ? 0 : val > 255 ? 255 : Math.round(val);
-        }
-      }
-    }
-
-    ctx.putImageData(imageData, 0, 0);
-  } catch {
-    // Ignore if canvas security check blocks pixel access
-  }
-}
-
-/**
- * Draws an HTMLImageElement onto a resized canvas using progressive multi-step downsampling
- * + subtle crisp-edge enhancement, preserving full alpha transparency.
+ * Draws an HTMLImageElement onto a resized canvas using clean progressive multi-step downsampling
+ * (without artificial sharpening halos) while preserving full alpha transparency.
  */
 function drawResizedCanvas(img: HTMLImageElement | HTMLCanvasElement, maxWidth: number, maxHeight: number): {
   canvas: HTMLCanvasElement;
@@ -114,9 +70,6 @@ function drawResizedCanvas(img: HTMLImageElement | HTMLCanvasElement, maxWidth: 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, 0, 0, targetW, targetH);
-    if (srcWidth > targetW * 1.2 || srcHeight > targetH * 1.2) {
-      applyMildCrispSharpen(ctx, targetW, targetH, 0.16);
-    }
   }
   return { canvas, ctx, width: targetW, height: targetH };
 }
@@ -143,20 +96,20 @@ function encodeCanvasSmallest(canvas: HTMLCanvasElement, hasAlpha: boolean, qual
 }
 
 /**
- * High-Efficiency Crisp Compression:
- * Aims for ~6-10 KB per product photo using progressive downsampling + crisp-edge pass
- * while maintaining >=320px resolution and >=0.50 WebP quality so visuals remain clean.
+ * Clean High-Clarity Compression:
+ * Keeps 480px-540px crisp Retina resolution and >=0.68 WebP quality (~14-24 KB per image)
+ * with zero compression artifacts or artificial halos.
  */
 function compressLoadedImage(
   img: HTMLImageElement,
-  initialMaxDim = 380,
-  initialQuality = 0.60,
-  targetMaxChars = 12500
+  initialMaxDim = 540,
+  initialQuality = 0.74,
+  targetMaxChars = 30000
 ): string {
   const attempts: Array<[number, number]> = [
     [initialMaxDim, initialQuality],
-    [350, 0.55],
-    [320, 0.50],
+    [500, 0.70],
+    [480, 0.68],
   ];
 
   let bestResult = '';
@@ -191,14 +144,14 @@ export function estimateDataUrlBytes(src?: string): number {
 }
 
 /**
- * Compresses and resizes an uploaded Gallery/Camera image file using progressive downsampling,
- * subtle edge sharpening, and WebP encoding to achieve ~6-10 KB with clear visual quality.
+ * Compresses and resizes an uploaded Gallery/Camera image file using progressive downsampling + WebP
+ * for crisp visual clarity at a compact ~14-24 KB size.
  */
 export async function compressImageFile(
   file: File,
-  maxWidth = 380,
-  _maxHeight = 380,
-  quality = 0.60
+  maxWidth = 540,
+  _maxHeight = 540,
+  quality = 0.74
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -207,7 +160,7 @@ export async function compressImageFile(
       const img = new Image();
       img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
       img.onload = () => {
-        const result = compressLoadedImage(img, maxWidth, quality, 12500);
+        const result = compressLoadedImage(img, maxWidth, quality, 30000);
         resolve(result || (reader.result as string));
       };
       img.src = reader.result as string;
@@ -256,9 +209,9 @@ export async function fitProductForFirestore(product: Product): Promise<Product>
 
   let current: Product = { ...product };
   const passes: Array<[number, number]> = [
-    [350, 0.55],
-    [320, 0.50],
-    [280, 0.46],
+    [480, 0.66],
+    [420, 0.60],
+    [360, 0.54],
   ];
 
   for (const [dim, q] of passes) {
