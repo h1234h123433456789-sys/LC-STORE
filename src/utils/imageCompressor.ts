@@ -7,7 +7,6 @@ function checkCanvasHasAlpha(ctx: CanvasRenderingContext2D, width: number, heigh
   try {
     const imgData = ctx.getImageData(0, 0, width, height).data;
     const len = imgData.length;
-    // Step by 4 to inspect alpha channel (bytes 3, 7, 11, ...)
     for (let i = 3; i < len; i += 4) {
       if (imgData[i] < 250) {
         return true;
@@ -20,12 +19,119 @@ function checkCanvasHasAlpha(ctx: CanvasRenderingContext2D, width: number, heigh
 }
 
 /**
- * Compresses and resizes an uploaded image file using Canvas.
- * CRITICAL: Transparent PNG and WebP images are preserved with 100% alpha transparency,
- * NEVER filling any solid background color (e.g. white or black), ensuring products remain
- * transparent in both Dark and Light themes.
+ * Draws an HTMLImageElement onto a resized canvas preserving full alpha transparency.
  */
-export async function compressImageFile(file: File, maxWidth = 640, maxHeight = 640, quality = 0.72): Promise<string> {
+function drawResizedCanvas(img: HTMLImageElement, maxWidth: number, maxHeight: number): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D | null;
+  width: number;
+  height: number;
+} {
+  let width = img.naturalWidth || img.width || maxWidth;
+  let height = img.naturalHeight || img.height || maxHeight;
+
+  if (width > maxWidth || height > maxHeight) {
+    const ratio = Math.min(maxWidth / width, maxHeight / height);
+    width = Math.max(1, Math.round(width * ratio));
+    height = Math.max(1, Math.round(height * ratio));
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (ctx) {
+    ctx.clearRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, width, height);
+  }
+  return { canvas, ctx, width, height };
+}
+
+/**
+ * Encodes a canvas into the smallest crisp WebP (preserving transparency) or JPEG/PNG fallback.
+ */
+function encodeCanvasSmallest(canvas: HTMLCanvasElement, hasAlpha: boolean, quality: number): string {
+  // WebP preserves full alpha transparency AND yields 40%-75% smaller sizes than JPEG/PNG
+  const webp = canvas.toDataURL('image/webp', quality);
+  const supportsWebp = webp.startsWith('data:image/webp');
+
+  if (hasAlpha) {
+    if (supportsWebp) {
+      return webp;
+    }
+    return canvas.toDataURL('image/png');
+  }
+
+  const jpeg = canvas.toDataURL('image/jpeg', quality);
+  if (supportsWebp && webp.length < jpeg.length) {
+    return webp;
+  }
+  return jpeg;
+}
+
+/**
+ * Adaptive ultra-compact compression for HTMLImageElement:
+ * Shrinks phone camera / gallery photos down to ~10KB-26KB WebP/JPEG
+ * while staying sharp on mobile & desktop product cards and keeping transparency.
+ */
+function compressLoadedImage(
+  img: HTMLImageElement,
+  initialMaxDim = 420,
+  initialQuality = 0.62,
+  targetMaxChars = 28000
+): string {
+  const attempts: Array<[number, number]> = [
+    [initialMaxDim, initialQuality],
+    [initialMaxDim, Math.min(0.48, initialQuality)],
+    [Math.round(initialMaxDim * 0.8), 0.45],
+    [Math.round(initialMaxDim * 0.66), 0.38],
+    [240, 0.34],
+  ];
+
+  let bestResult = '';
+
+  for (const [dim, q] of attempts) {
+    const { canvas, ctx, width, height } = drawResizedCanvas(img, dim, dim);
+    if (!ctx) continue;
+
+    // Inspect actual pixel alpha instead of file extension so opaque PNG screenshots compress tightly
+    const hasAlpha = checkCanvasHasAlpha(ctx, width, height);
+    const encoded = encodeCanvasSmallest(canvas, hasAlpha, q);
+
+    if (!bestResult || encoded.length < bestResult.length) {
+      bestResult = encoded;
+    }
+
+    if (encoded.length <= targetMaxChars) {
+      return encoded;
+    }
+  }
+
+  return bestResult;
+}
+
+export function estimateDataUrlBytes(src?: string): number {
+  if (!src) return 0;
+  if (src.startsWith('data:')) {
+    const commaIdx = src.indexOf(',');
+    const base64Len = commaIdx >= 0 ? src.length - commaIdx - 1 : src.length;
+    return Math.round(base64Len * 0.75);
+  }
+  return src.length;
+}
+
+/**
+ * Compresses and resizes an uploaded Gallery/Camera image file using adaptive WebP/JPEG compression
+ * for the smallest possible storage & bandwidth footprint (~10-26 KB per product photo).
+ */
+export async function compressImageFile(
+  file: File,
+  maxWidth = 420,
+  _maxHeight = 420,
+  quality = 0.62
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('فشل قراءة ملف الصورة'));
@@ -33,68 +139,8 @@ export async function compressImageFile(file: File, maxWidth = 640, maxHeight = 
       const img = new Image();
       img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
       img.onload = () => {
-        let width = img.naturalWidth || img.width;
-        let height = img.naturalHeight || img.height;
-
-        if (width > maxWidth || height > maxHeight) {
-          const ratio = Math.min(maxWidth / width, maxHeight / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) {
-          resolve(reader.result as string);
-          return;
-        }
-
-        // Keep canvas completely transparent - NEVER fill with white or any solid color!
-        ctx.clearRect(0, 0, width, height);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const isPngOrWebp =
-          file.type === 'image/png' ||
-          file.type === 'image/webp' ||
-          file.type === 'image/gif' ||
-          file.name.toLowerCase().endsWith('.png') ||
-          file.name.toLowerCase().endsWith('.webp');
-
-        const hasAlpha = isPngOrWebp || checkCanvasHasAlpha(ctx, width, height);
-
-        if (hasAlpha) {
-          // Preserve transparency!
-          // Try standard PNG first
-          const pngData = canvas.toDataURL('image/png');
-          
-          // If PNG is reasonably sized (<= 140KB string length), return pure lossless PNG
-          if (pngData.length <= 140000) {
-            resolve(pngData);
-            return;
-          }
-
-          // If larger, check if browser supports WebP with alpha compression
-          const webpData = canvas.toDataURL('image/webp', 0.85);
-          if (webpData.startsWith('data:image/webp') && webpData.length < pngData.length) {
-            resolve(webpData);
-            return;
-          }
-
-          // Fallback to PNG if WebP is not smaller or not supported
-          resolve(pngData);
-          return;
-        }
-
-        // For non-transparent images (e.g. camera photos without alpha channel), use JPEG/WebP
-        let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
-        if (compressedDataUrl.length > 120000) {
-          compressedDataUrl = canvas.toDataURL('image/jpeg', 0.52);
-        }
-        resolve(compressedDataUrl);
+        const result = compressLoadedImage(img, maxWidth, quality, 28000);
+        resolve(result || (reader.result as string));
       };
       img.src = reader.result as string;
     };
@@ -108,48 +154,14 @@ async function recompressDataUrl(dataUrl: string, maxDim: number, quality: numbe
     const img = new Image();
     img.onerror = () => resolve(dataUrl);
     img.onload = () => {
-      let width = img.naturalWidth || img.width;
-      let height = img.naturalHeight || img.height;
-      if (width > maxDim || height > maxDim) {
-        const ratio = Math.min(maxDim / width, maxDim / height);
-        width = Math.max(1, Math.round(width * ratio));
-        height = Math.max(1, Math.round(height * ratio));
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const { canvas, ctx, width, height } = drawResizedCanvas(img, maxDim, maxDim);
       if (!ctx) {
         resolve(dataUrl);
         return;
       }
-      // Never fill with white background - clear canvas to preserve transparency!
-      ctx.clearRect(0, 0, width, height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, width, height);
-
-      const isTransparent =
-        dataUrl.startsWith('data:image/png') ||
-        dataUrl.startsWith('data:image/webp') ||
-        checkCanvasHasAlpha(ctx, width, height);
-
-      if (isTransparent) {
-        const pngUrl = canvas.toDataURL('image/png');
-        if (pngUrl.length <= 130000) {
-          resolve(pngUrl.length < dataUrl.length ? pngUrl : dataUrl);
-          return;
-        }
-        const webpUrl = canvas.toDataURL('image/webp', quality);
-        if (webpUrl.startsWith('data:image/webp')) {
-          resolve(webpUrl.length < dataUrl.length ? webpUrl : dataUrl);
-          return;
-        }
-        resolve(pngUrl.length < dataUrl.length ? pngUrl : dataUrl);
-      } else {
-        const next = canvas.toDataURL('image/jpeg', quality);
-        resolve(next.length < dataUrl.length ? next : dataUrl);
-      }
+      const hasAlpha = checkCanvasHasAlpha(ctx, width, height);
+      const next = encodeCanvasSmallest(canvas, hasAlpha, quality);
+      resolve(next.length < dataUrl.length ? next : dataUrl);
     };
     img.src = dataUrl;
   });
@@ -165,21 +177,21 @@ function estimateJsonBytes(val: unknown): number {
 }
 
 /**
- * Guarantees a Product document stays safely below Firestore's 1MB (1,048,576 bytes) limit
- * by progressively re-compressing embedded data URLs only when needed, preserving transparency.
+ * Guarantees a Product document stays safely well below Firestore's 1MB limit
+ * by progressively re-compressing embedded data URLs only when needed.
  */
 export async function fitProductForFirestore(product: Product): Promise<Product> {
-  const MAX_SAFE_BYTES = 820000;
+  const MAX_SAFE_BYTES = 450000;
   if (estimateJsonBytes(product) <= MAX_SAFE_BYTES) {
     return product;
   }
 
   let current: Product = { ...product };
   const passes: Array<[number, number]> = [
-    [520, 0.65],
-    [420, 0.55],
+    [400, 0.55],
     [340, 0.45],
-    [260, 0.35],
+    [280, 0.38],
+    [240, 0.32],
   ];
 
   for (const [dim, q] of passes) {

@@ -52,7 +52,7 @@ import {
 } from 'lucide-react';
 import { Product, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants } from '../types';
 import { formatPrice, formatDateTime, toIQD } from '../utils/formatters';
-import { compressImageFile } from '../utils/imageCompressor';
+import { compressImageFile, estimateDataUrlBytes } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
 import { 
@@ -388,6 +388,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [editImageUrlInput, setEditImageUrlInput] = useState('');
   const [editImageError, setEditImageError] = useState<string | null>(null);
+  const [editCompressionNote, setEditCompressionNote] = useState<string | null>(null);
   const [isEditCompressing, setIsEditCompressing] = useState(false);
 
   // New Product Form State (Price in Iraqi Dinars IQD stored as string while typing)
@@ -400,6 +401,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [isCompressing, setIsCompressing] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [addCompressionNote, setAddCompressionNote] = useState<string | null>(null);
   const [brokenImageUrls, setBrokenImageUrls] = useState<Record<string, boolean>>({});
   const [formSuccess, setFormSuccess] = useState(false);
   const [selectedListIdsForNewProd, setSelectedListIdsForNewProd] = useState<string[]>([]);
@@ -1058,19 +1060,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // Multi-image upload with compression
+  // Multi-image upload with ultra-compact compression
   const handleMultipleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     setIsCompressing(true);
     setImageError(null);
+    setAddCompressionNote(null);
     try {
       const compressedList: string[] = [];
+      let totalOrigBytes = 0;
+      let totalCompBytes = 0;
       for (let i = 0; i < files.length; i++) {
+        totalOrigBytes += files[i].size || 0;
         const compressed = await compressImageFile(files[i]);
+        totalCompBytes += estimateDataUrlBytes(compressed);
         compressedList.push(compressed);
       }
       setNewImages((prev) => [...prev, ...compressedList]);
+      const compKB = Math.max(1, Math.round(totalCompBytes / 1024));
+      const origKB = Math.max(compKB, Math.round(totalOrigBytes / 1024));
+      const savedPct = origKB > compKB ? Math.round(((origKB - compKB) / origKB) * 100) : 0;
+      setAddCompressionNote(
+        savedPct > 10
+          ? `تم ضغط ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} من الاستوديو إلى ${compKB} KB فقط (توفير ${savedPct}% من المساحة)`
+          : `تم رفع ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} بحجم ${compKB} KB`
+      );
     } catch {
       setImageError('حدث خطأ أثناء معالجة الصور، يرجى المحاولة بصورة أصغر أو بصيغة JPG/PNG.');
     } finally {
@@ -1079,12 +1094,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  const trySwapGoogleDriveThumbnail = (url: string): string | null => {
-    const match = url.match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
-    if (match?.[1]) {
-      return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1600`;
+  const tryFallbackImageUrl = (url: string): string | null => {
+    const driveMatch = url.match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+    if (driveMatch?.[1]) {
+      return `https://drive.google.com/thumbnail?id=${driveMatch[1]}&sz=w1600`;
+    }
+    if (url.startsWith('http://')) {
+      return 'https://' + url.slice('http://'.length);
     }
     return null;
+  };
+
+  const formatBrokenImageError = (url: string): string => {
+    const hint = getImageUrlHint(url);
+    if (hint) return hint;
+    try {
+      const parsed = new URL(url);
+      const shortPath = parsed.pathname.length > 24 ? parsed.pathname.slice(0, 24) + '...' : parsed.pathname;
+      return `تعذر تحميل الصورة من (${parsed.hostname}${shortPath}) — تأكد أن الرابط يعرض صورة مباشرة (.jpg / .png / .webp) وليس صفحة موقع أو رابطاً مقيداً.`;
+    } catch {
+      return 'تعذر عرض الصورة من هذا الرابط — تأكد أنه رابط صورة مباشر (.jpg / .png / .webp) وليس رابط صفحة موقع.';
+    }
   };
 
   const handleAddImageUrl = () => {
@@ -1177,6 +1207,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setEditOptionInput('');
     setEditImageUrlInput('');
     setEditImageError(null);
+    setEditCompressionNote(null);
   };
 
   // Add Product Submit
@@ -1279,6 +1310,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setNewIsFeaturedInStrip(false);
     setNewImages([]);
     setImageUrlInput('');
+    setAddCompressionNote(null);
+    setImageError(null);
     setSelectedListIdsForNewProd([]);
     setActiveTab('products');
   };
@@ -1364,29 +1397,44 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setEditingProduct(null);
   };
 
-  // Edit Product: add files
+  // Edit Product: add files from Gallery with ultra-compact compression
   const handleEditFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!editingProduct) return;
     const files = e.target.files;
     if (!files || files.length === 0) return;
     setIsEditCompressing(true);
+    setEditImageError(null);
+    setEditCompressionNote(null);
     try {
       const compressedList: string[] = [];
+      let totalOrigBytes = 0;
+      let totalCompBytes = 0;
       for (let i = 0; i < files.length; i++) {
+        totalOrigBytes += files[i].size || 0;
         const compressed = await compressImageFile(files[i]);
+        totalCompBytes += estimateDataUrlBytes(compressed);
         compressedList.push(compressed);
       }
       const existing = editingProduct.images && editingProduct.images.length > 0 
-        ? editingProduct.images 
+        ? editingProduct.images.filter((img) => img && img !== '/icon.svg' && img !== '/icon-light.svg')
         : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
       const combined = [...existing, ...compressedList];
       setEditingProduct({
         ...editingProduct,
-        image: combined[0] || editingProduct.image,
+        image: combined[0] || compressedList[0] || editingProduct.image,
         images: combined
       });
+      const compKB = Math.max(1, Math.round(totalCompBytes / 1024));
+      const origKB = Math.max(compKB, Math.round(totalOrigBytes / 1024));
+      const savedPct = origKB > compKB ? Math.round(((origKB - compKB) / origKB) * 100) : 0;
+      setEditCompressionNote(
+        savedPct > 10
+          ? `تم ضغط ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} من الاستوديو إلى ${compKB} KB فقط (توفير ${savedPct}% من المساحة)`
+          : `تم رفع ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} بحجم ${compKB} KB`
+      );
     } catch (err) {
       console.error('Error compressing edit images:', err);
+      setEditImageError('تعذر ضغط إحدى الصور — يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.');
     } finally {
       setIsEditCompressing(false);
       e.target.value = '';
@@ -3488,7 +3536,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <Upload className="w-4 h-4 text-[#D4AF37]" />
                     )}
                     <span className="text-xs font-bold text-neutral-100">
-                      {isCompressing ? 'جاري معالجة وضغط الصور...' : 'رفع صور من جهازك (اختيار عدة صور)'}
+                      {isCompressing ? 'جاري الضغط لأقل حجم ممكن...' : 'رفع من الاستوديو (ضغط تلقائي لأقل مساحة)'}
                     </span>
                     <input
                       type="file"
@@ -3529,6 +3577,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {addCompressionNote && (
+                  <div className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-[11px] font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{addCompressionNote}</span>
+                  </div>
+                )}
 
                 {imageError && (
                   <div className="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex items-start gap-2">
@@ -3574,6 +3629,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             alt={`صورة ${idx + 1}`}
                             referrerPolicy="no-referrer"
                             onLoad={() => {
+                              setImageError(null);
                               if (brokenImageUrls[imgUrl]) {
                                 setBrokenImageUrls((prev) => {
                                   const next = { ...prev };
@@ -3583,22 +3639,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               }
                             }}
                             onError={() => {
-                              const driveFallback = trySwapGoogleDriveThumbnail(imgUrl);
-                              if (driveFallback && driveFallback !== imgUrl) {
-                                setNewImages((prev) => prev.map((u, i) => (i === idx ? driveFallback : u)));
+                              const fallbackUrl = tryFallbackImageUrl(imgUrl);
+                              if (fallbackUrl && fallbackUrl !== imgUrl) {
+                                setNewImages((prev) => prev.map((u, i) => (i === idx ? fallbackUrl : u)));
                                 return;
                               }
                               setBrokenImageUrls((prev) => ({ ...prev, [imgUrl]: true }));
-                              setImageError(
-                                getImageUrlHint(imgUrl) ||
-                                'تعذر عرض الصورة من هذا الرابط — تأكد أنه رابط صورة مباشر (.jpg / .png / .webp) وليس رابط صفحة موقع، أو ارفع الصورة من جهازك.'
-                              );
+                              setImageError(formatBrokenImageError(imgUrl));
                             }}
                             className="w-full h-full object-contain p-2"
                           />
+                          {imgUrl.startsWith('data:image/') && (
+                            <div className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-500/40 text-[9px] font-mono font-bold text-emerald-300 pointer-events-none z-10">
+                              {Math.max(1, Math.round(estimateDataUrlBytes(imgUrl) / 1024))} KB
+                            </div>
+                          )}
                           {brokenImageUrls[imgUrl] && (
-                            <div className="absolute inset-x-1 bottom-1 px-1.5 py-1 rounded bg-red-950/90 border border-red-500/60 text-[9.5px] font-bold text-red-200 text-center pointer-events-none z-10">
-                              فشل تحميل الرابط
+                            <div className="absolute inset-x-1 bottom-1 px-1.5 py-1 rounded bg-red-950/95 border border-red-500/60 text-[9px] font-bold text-red-200 text-center z-10 space-y-0.5">
+                              <div className="truncate">فشل تحميل الرابط</div>
+                              <div dir="ltr" className="text-[8px] text-neutral-300 truncate opacity-85">
+                                {imgUrl.replace(/^https?:\/\//i, '')}
+                              </div>
                             </div>
                           )}
 
@@ -5029,7 +5090,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <div className="flex flex-col sm:flex-row gap-2">
                         <label className="flex-1 py-2 px-3 bg-[#121218] hover:bg-[#1C1A13] rounded-lg text-center cursor-pointer text-xs font-semibold text-neutral-100 border border-[#D4AF37]/40 flex items-center justify-center gap-1.5 transition-colors">
                           {isEditCompressing ? <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" /> : <Upload className="w-4 h-4 text-[#D4AF37]" />}
-                          <span>{isEditCompressing ? 'جاري المعالجة...' : 'رفع صور إضافية من الجهاز'}</span>
+                          <span>{isEditCompressing ? 'جاري الضغط لأقل حجم...' : 'رفع من الاستوديو (ضغط فائق)'}</span>
                           <input
                             type="file"
                             multiple
@@ -5069,6 +5130,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </div>
                       </div>
 
+                      {editCompressionNote && (
+                        <div className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-[11px] font-semibold flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>{editCompressionNote}</span>
+                        </div>
+                      )}
+
                       {editImageError && (
                         <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex items-start gap-2">
                           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -5093,6 +5161,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 alt=""
                                 referrerPolicy="no-referrer"
                                 onLoad={() => {
+                                  setEditImageError(null);
                                   if (brokenImageUrls[img]) {
                                     setBrokenImageUrls((prev) => {
                                       const next = { ...prev };
@@ -5102,9 +5171,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   }
                                 }}
                                 onError={() => {
-                                  const driveFallback = trySwapGoogleDriveThumbnail(img);
-                                  if (driveFallback && driveFallback !== img && editingProduct) {
-                                    const updatedList = editImagesList.map((u, i) => (i === idx ? driveFallback : u));
+                                  const fallbackUrl = tryFallbackImageUrl(img);
+                                  if (fallbackUrl && fallbackUrl !== img && editingProduct) {
+                                    const updatedList = editImagesList.map((u, i) => (i === idx ? fallbackUrl : u));
                                     setEditingProduct({
                                       ...editingProduct,
                                       image: updatedList[0] || editingProduct.image,
@@ -5113,16 +5182,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                     return;
                                   }
                                   setBrokenImageUrls((prev) => ({ ...prev, [img]: true }));
-                                  setEditImageError(
-                                    getImageUrlHint(img) ||
-                                    'تعذر عرض الصورة من هذا الرابط — تأكد أنه رابط صورة مباشر (.jpg / .png / .webp) وليس رابط صفحة موقع.'
-                                  );
+                                  setEditImageError(formatBrokenImageError(img));
                                 }}
                                 className="w-full h-full object-contain p-2"
                               />
+                              {img.startsWith('data:image/') && (
+                                <div className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-500/40 text-[9px] font-mono font-bold text-emerald-300 pointer-events-none z-10">
+                                  {Math.max(1, Math.round(estimateDataUrlBytes(img) / 1024))} KB
+                                </div>
+                              )}
                               {brokenImageUrls[img] && (
-                                <div className="absolute inset-x-1 bottom-6 px-1 py-0.5 rounded bg-red-950/90 border border-red-500/60 text-[9px] font-bold text-red-200 text-center pointer-events-none z-10">
-                                  فشل تحميل الرابط
+                                <div className="absolute inset-x-1 bottom-6 px-1 py-0.5 rounded bg-red-950/95 border border-red-500/60 text-[9px] font-bold text-red-200 text-center z-10 space-y-0.5">
+                                  <div className="truncate">فشل تحميل الرابط</div>
+                                  <div dir="ltr" className="text-[8px] text-neutral-300 truncate opacity-85">
+                                    {img.replace(/^https?:\/\//i, '')}
+                                  </div>
                                 </div>
                               )}
 

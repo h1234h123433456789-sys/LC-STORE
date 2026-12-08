@@ -441,7 +441,7 @@ export function normalizeImageUrl(rawUrl: string): string {
   // If user pasted multiple words/text containing a URL, extract the first URL
   const embeddedUrlMatch = cleaned.match(/https?:\/\/[^\s"'<>]+/i);
   if (embeddedUrlMatch) {
-    cleaned = embeddedUrlMatch[0];
+    cleaned = embeddedUrlMatch[0].replace(/[),.;'"]+$/, '');
   } else if (cleaned.startsWith('//')) {
     cleaned = 'https:' + cleaned;
   } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned) && /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(cleaned)) {
@@ -460,8 +460,16 @@ export function normalizeImageUrl(rawUrl: string): string {
       }
     }
 
-    // 2. Convert Google Drive share links to direct lh3 image CDN URLs
-    if (host === 'drive.google.com' || host === 'drive.usercontent.google.com') {
+    // 2. Unwrap Bing Images redirect links (?mediaurl=...)
+    if (host.includes('bing.com') && parsed.pathname.includes('/images/')) {
+      const mediaUrl = parsed.searchParams.get('mediaurl');
+      if (mediaUrl && mediaUrl !== cleaned) {
+        return normalizeImageUrl(mediaUrl);
+      }
+    }
+
+    // 3. Convert Google Drive share links to direct lh3 image CDN URLs
+    if (host === 'drive.google.com' || host === 'drive.usercontent.google.com' || host === 'docs.google.com') {
       const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
       const idParam = parsed.searchParams.get('id');
       const fileId = fileMatch?.[1] || idParam;
@@ -470,14 +478,20 @@ export function normalizeImageUrl(rawUrl: string): string {
       }
     }
 
-    // 3. Convert Dropbox share links (?dl=0 / ?dl=1 -> ?raw=1)
+    // 4. Convert Dropbox share links (?dl=0 / ?dl=1 -> ?raw=1)
     if (host.includes('dropbox.com')) {
       parsed.searchParams.delete('dl');
       parsed.searchParams.set('raw', '1');
       return parsed.toString();
     }
 
-    // 4. Convert GitHub blob links to raw.githubusercontent.com
+    // 5. Convert Imgur single-image viewer links (imgur.com/<id>) to i.imgur.com/<id>.jpg
+    if ((host === 'imgur.com' || host === 'www.imgur.com' || host === 'm.imgur.com') && /^\/[a-zA-Z0-9]{5,10}\/?$/.test(parsed.pathname)) {
+      const imgurId = parsed.pathname.replace(/\//g, '');
+      return `https://i.imgur.com/${imgurId}.jpg`;
+    }
+
+    // 6. Convert GitHub blob links to raw.githubusercontent.com
     if (host === 'github.com' && parsed.pathname.includes('/blob/')) {
       const rawPath = parsed.pathname.replace('/blob/', '/');
       return `https://raw.githubusercontent.com${rawPath}${parsed.search}`;
@@ -491,20 +505,36 @@ export function normalizeImageUrl(rawUrl: string): string {
 
 /**
  * Checks whether a URL points to an HTML share page (rather than a direct image file)
- * so we can warn the admin if loading fails.
+ * so we can warn the admin with specific, actionable instructions.
  */
 export function getImageUrlHint(url: string): string | null {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.toLowerCase();
-    if (host === 'ibb.co' || host === 'postimg.cc' || host === 'imgur.com') {
-      return 'هذا رابط صفحة عرض وليس رابط الصورة المباشر — افتح الصورة واضغط "نسخ عنوان الصورة" (يجب أن ينتهي بـ .jpg أو .png أو .webp مثل i.ibb.co).';
+
+    if (host === 'ibb.co' || host === 'postimg.cc' || host === 'postimages.org' || host === 'freeimage.host' || host === 'top4top.io') {
+      return `الرابط من (${host}) هو رابط صفحة عرض وليس رابط الصورة المباشر! في ImgBB اختر «Direct links / الروابط المباشرة» (يبدأ بـ i.ibb.co وينتهي بـ .jpg أو .png).`;
+    }
+    if (host === 'imgur.com' || host === 'www.imgur.com' || host === 'm.imgur.com') {
+      return `رابط (${host}) هو رابط ألبوم/صفحة وليس صورة مباشرة — افتح الصورة واختر «نسخ عنوان الصورة» (يجب أن يبدأ بـ i.imgur.com).`;
+    }
+    if (host === 'images.app.goo.gl' || host === 'share.google' || (host.includes('google.') && parsed.pathname.includes('/search'))) {
+      return `هذا رابط صفحة بحث كوكل (${host}) وليس رابط الصورة! اضغط مطولاً على الصورة في المتصفح واختر «فتح الصورة في علامة تبويب جديدة» ثم انسخ الرابط من الأعلى.`;
+    }
+    if (host === 'photos.app.goo.gl' || host === 'photos.google.com') {
+      return `روابط Google Photos تفتح ألبوماً ولا تعمل كرابط صورة مباشر — يفضل رفع الصورة على imgbb.com ونسخ الرابط المباشر (Direct link).`;
     }
     if (host === 'lh3.googleusercontent.com' || host.includes('drive.google.com')) {
-      return 'في Google Drive تأكد من ضبط المشاركة على "أي شخص لديه الرابط" (Anyone with the link) حتى تظهر للزبائن.';
+      return 'في Google Drive تأكد أن الملف مضبوط على مشاركة «أي شخص لديه الرابط» (Anyone with the link) ليتمكن الزبائن من رؤيته.';
     }
-    if (host.includes('instagram.com') || host.includes('facebook.com') || host.includes('tiktok.com')) {
-      return 'روابط منشورات مواقع التواصل تمنع العرض المباشر — يفضل رفع الصورة على imgbb.com ثم نسخ "الرابط المباشر" (Direct link).';
+    if (host.includes('pinterest.com') || host === 'pin.it') {
+      return `هذا رابط منشور Pinterest (${host}) وليس رابط الصورة المباشر — اضغط مطولاً على الصورة نفسها واختر «نسخ عنوان الصورة» أو «فتح الصورة في علامة تبويب جديدة».`;
+    }
+    if (host.includes('instagram.com') || host.includes('facebook.com') || host.includes('fb.watch') || host.includes('tiktok.com') || host === 't.me') {
+      return `روابط (${host}) هي صفحات تواصل تمنع عرض الصورة مباشرة — احفظ الصورة وارفعها من جهازك أو عبر imgbb.com برابط مباشر.`;
+    }
+    if (host.includes('amazon.') || host.includes('aliexpress.') || host.includes('shein.') || host.includes('temu.') || host.includes('noon.')) {
+      return `هذا رابط صفحة المنتج في (${host}) وليس رابط الصورة! اضغط مطولاً على صورة المنتج واختر «فتح الصورة في علامة تبويب جديدة» ثم انسخ رابطها.`;
     }
     return null;
   } catch {
