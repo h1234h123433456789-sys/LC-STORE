@@ -235,6 +235,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             <img
                               src={displayThumb}
                               alt={item.product.name}
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
                             />
                           </div>

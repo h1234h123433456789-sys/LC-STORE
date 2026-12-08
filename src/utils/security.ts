@@ -422,11 +422,103 @@ export function sanitizeInput(input: string, maxLength = 300): string {
 }
 
 /**
+ * Normalizes pasted image URLs (strips bidi marks/spaces, adds https:// if missing,
+ * and converts common share links like Google Drive / Dropbox / Google Images
+ * into direct renderable image URLs).
+ */
+export function normalizeImageUrl(rawUrl: string): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  let cleaned = rawUrl
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
+    .trim();
+  if (!cleaned) return '';
+
+  // Allow relative local assets and base64 data URLs as-is
+  if ((cleaned.startsWith('/') && !cleaned.startsWith('//')) || /^data:image\//i.test(cleaned)) {
+    return cleaned;
+  }
+
+  // If user pasted multiple words/text containing a URL, extract the first URL
+  const embeddedUrlMatch = cleaned.match(/https?:\/\/[^\s"'<>]+/i);
+  if (embeddedUrlMatch) {
+    cleaned = embeddedUrlMatch[0];
+  } else if (cleaned.startsWith('//')) {
+    cleaned = 'https:' + cleaned;
+  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(cleaned) && /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|$)/.test(cleaned)) {
+    cleaned = 'https://' + cleaned;
+  }
+
+  try {
+    const parsed = new URL(cleaned);
+    const host = parsed.hostname.toLowerCase();
+
+    // 1. Unwrap Google Images search / redirect links (?imgurl=... or ?url=...)
+    if (host.includes('google.') && (parsed.pathname === '/imgres' || parsed.pathname === '/url')) {
+      const inner = parsed.searchParams.get('imgurl') || parsed.searchParams.get('url') || parsed.searchParams.get('q');
+      if (inner && inner !== cleaned) {
+        return normalizeImageUrl(inner);
+      }
+    }
+
+    // 2. Convert Google Drive share links to direct lh3 image CDN URLs
+    if (host === 'drive.google.com' || host === 'drive.usercontent.google.com') {
+      const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const idParam = parsed.searchParams.get('id');
+      const fileId = fileMatch?.[1] || idParam;
+      if (fileId) {
+        return `https://lh3.googleusercontent.com/d/${fileId}`;
+      }
+    }
+
+    // 3. Convert Dropbox share links (?dl=0 / ?dl=1 -> ?raw=1)
+    if (host.includes('dropbox.com')) {
+      parsed.searchParams.delete('dl');
+      parsed.searchParams.set('raw', '1');
+      return parsed.toString();
+    }
+
+    // 4. Convert GitHub blob links to raw.githubusercontent.com
+    if (host === 'github.com' && parsed.pathname.includes('/blob/')) {
+      const rawPath = parsed.pathname.replace('/blob/', '/');
+      return `https://raw.githubusercontent.com${rawPath}${parsed.search}`;
+    }
+
+    return parsed.toString();
+  } catch {
+    return cleaned;
+  }
+}
+
+/**
+ * Checks whether a URL points to an HTML share page (rather than a direct image file)
+ * so we can warn the admin if loading fails.
+ */
+export function getImageUrlHint(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'ibb.co' || host === 'postimg.cc' || host === 'imgur.com') {
+      return 'هذا رابط صفحة عرض وليس رابط الصورة المباشر — افتح الصورة واضغط "نسخ عنوان الصورة" (يجب أن ينتهي بـ .jpg أو .png أو .webp مثل i.ibb.co).';
+    }
+    if (host === 'lh3.googleusercontent.com' || host.includes('drive.google.com')) {
+      return 'في Google Drive تأكد من ضبط المشاركة على "أي شخص لديه الرابط" (Anyone with the link) حتى تظهر للزبائن.';
+    }
+    if (host.includes('instagram.com') || host.includes('facebook.com') || host.includes('tiktok.com')) {
+      return 'روابط منشورات مواقع التواصل تمنع العرض المباشر — يفضل رفع الصورة على imgbb.com ثم نسخ "الرابط المباشر" (Direct link).';
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Validates image URLs against XSS vectors (`javascript:`, `data:text/html`, `data:image/svg+xml`).
  */
 export function isSafeImageUrl(rawUrl: string): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
-  const trimmed = rawUrl.trim();
+  const trimmed = normalizeImageUrl(rawUrl);
+  if (!trimmed) return false;
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return true;
   }

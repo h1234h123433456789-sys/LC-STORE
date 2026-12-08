@@ -351,6 +351,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                               <img
                                 src={imgUrl}
                                 alt={`${product.name} - ${index + 1}`}
+                                referrerPolicy="no-referrer"
                                 className="w-full h-full object-contain"
                               />
                               <span className={`absolute bottom-0.5 right-0.5 text-[9px] font-mono px-1 rounded-sm leading-none ${
@@ -503,6 +504,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                                 <img
                                   src={v.image}
                                   alt={v.name}
+                                  referrerPolicy="no-referrer"
                                   className="w-6 h-6 rounded-md object-contain bg-[#09090B] border border-neutral-800 p-0.5 shrink-0"
                                 />
                               )}

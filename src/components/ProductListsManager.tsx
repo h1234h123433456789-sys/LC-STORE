@@ -722,7 +722,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                               : 'bg-[#121218] border-[#D4AF37]/20 text-neutral-300 hover:border-[#D4AF37]/50'
                           }`}
                         >
-                          <img src={p.image} alt={p.name} className="w-7 h-7 rounded object-contain bg-[#09090B] shrink-0" />
+                          <img src={p.image} alt={p.name} referrerPolicy="no-referrer" className="w-7 h-7 rounded object-contain bg-[#09090B] shrink-0" />
                           <span className="truncate flex-1">{p.name}</span>
                           <span className="px-1">{isPicked ? '✓' : '+'}</span>
                         </button>
@@ -987,6 +987,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                           <img
                             src={p.image}
                             alt={p.name}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-contain"
                           />
                         </div>
@@ -1145,7 +1146,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
                                 : 'bg-[#121218] border-[#D4AF37]/20 text-neutral-300 hover:border-[#D4AF37]/50'
                             }`}
                           >
-                            <img src={p.image} alt={p.name} className="w-7 h-7 rounded object-contain bg-[#09090B] shrink-0" />
+                            <img src={p.image} alt={p.name} referrerPolicy="no-referrer" className="w-7 h-7 rounded object-contain bg-[#09090B] shrink-0" />
                             <span className="truncate flex-1">{p.name}</span>
                             <span className="px-1">{isPicked ? '✓' : '+'}</span>
                           </button>

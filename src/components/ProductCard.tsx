@@ -241,6 +241,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                           <img
                             src={v.image}
                             alt={v.name}
+                            referrerPolicy="no-referrer"
                             className="w-3.5 h-3.5 rounded-xs object-contain bg-[#121218] border border-neutral-800 shrink-0"
                           />
                         )}

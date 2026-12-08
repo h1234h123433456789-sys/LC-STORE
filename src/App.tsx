@@ -788,7 +788,7 @@ export default function App() {
         hasCachedCatalog &&
         serverMeta === null &&
         catalogCachedAtRef.current > 0 &&
-        now - catalogCachedAtRef.current < 10 * 60 * 1000;
+        now - catalogCachedAtRef.current < 2 * 60 * 60 * 1000;
 
       if (versionMatches || freshWithinWindow) {
         hasReceivedServerProductsRef.current = true;
@@ -1014,7 +1014,22 @@ export default function App() {
     []
   );
 
-  // Sync with Firestore Cloud Database (Admin uses real-time snapshots; Storefront uses ultra-light versioned cache)
+  // Keep local catalog_meta version synchronized immediately after local Admin writes
+  useEffect(() => {
+    const handleLocalBump = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ version?: number }>).detail;
+      if (detail && typeof detail.version === 'number' && detail.version > 0) {
+        catalogMetaVersionRef.current = detail.version;
+        const now = Date.now();
+        catalogCachedAtRef.current = now;
+        writeCatalogMetaLocal(detail.version, now);
+      }
+    };
+    window.addEventListener('lc-catalog-meta-bumped', handleLocalBump);
+    return () => window.removeEventListener('lc-catalog-meta-bumped', handleLocalBump);
+  }, []);
+
+  // Sync with Firestore Cloud Database (Ultra-light versioned cache for products; real-time snapshots strictly for orders)
   useEffect(() => {
     try {
       localStorage.removeItem('lc_deleted_product_ids');
@@ -1022,13 +1037,7 @@ export default function App() {
       // ignore
     }
 
-    const adminActive = currentView === 'admin' && isAdminVerified;
-    let unsubProducts = () => {};
-    let unsubLists = () => {};
     let unsubOrders = () => {};
-    let unsubCategories = () => {};
-    let unsubFreeShipping = () => {};
-    let bootFallbackTimer: ReturnType<typeof setTimeout> | undefined;
     let isDisposed = false;
 
     testConnection().then((ok) => {
@@ -1075,82 +1084,24 @@ export default function App() {
           }
         }
 
-        if (adminActive) {
+        if (isAdminVerified) {
           flushPendingProductOps().catch(console.warn);
-        } else {
-          // Regular Storefront Shopper: check catalog_meta (1 tiny read) and only fetch catalog if changed or uncached
-          smartSyncStorefrontCatalog(false).catch(console.warn);
         }
+        // Single 100-byte catalog_meta check before any catalog download (saves massive Enterprise read units)
+        smartSyncStorefrontCatalog(false).catch(console.warn);
       })
       .catch(() => {
         if (isDisposed) return;
-        if (adminActive) {
+        if (isAdminVerified) {
           flushPendingProductOps().catch(console.warn);
-        } else {
-          smartSyncStorefrontCatalog(false).catch(console.warn);
         }
+        smartSyncStorefrontCatalog(false).catch(console.warn);
       });
 
-    if (adminActive) {
-      // Full Real-Time Sync strictly for Admin / Staff devices
-      unsubProducts = subscribeToProducts((remoteProducts) => {
-        applyRemoteProducts(remoteProducts);
-      });
-
-      // Boot fallback for iPhone Chrome / Safari WKWebView if WebChannel onSnapshot stalls
-      bootFallbackTimer = setTimeout(() => {
-        if (!hasReceivedServerProductsRef.current) {
-          fetchProductsFromServer()
-            .then((remoteProducts) => {
-              if (remoteProducts && !hasReceivedServerProductsRef.current) {
-                applyRemoteProducts(remoteProducts);
-              } else {
-                setIsLoadingCatalog(false);
-              }
-            })
-            .catch(() => {
-              setIsLoadingCatalog(false);
-            });
-        }
-      }, 1800);
-
-      unsubLists = subscribeToProductLists((remoteLists) => {
-        if (Array.isArray(remoteLists)) {
-          const sortedLists = sortProductLists(remoteLists);
-          setProductLists(sortedLists);
-          idbSet('lc_product_lists', sortedLists).catch(() => {});
-          try {
-            localStorage.setItem('lc_product_lists', JSON.stringify(sortedLists));
-          } catch (e) {
-            console.warn(e);
-          }
-        }
-      });
-
+    if (isAdminVerified) {
+      // Real-time orders listener for verified Admin devices (lightweight text docs only)
       unsubOrders = subscribeToOrders((remoteOrders, changes, isInitial) => {
         handleOrdersSnapshot(remoteOrders, changes, isInitial);
-      });
-
-      unsubCategories = subscribeToStoreCategories((remoteCats) => {
-        if (remoteCats && remoteCats.length > 0) {
-          setStoreCategories(remoteCats);
-          try {
-            localStorage.setItem('lc_master_categories', JSON.stringify(remoteCats));
-          } catch (e) {
-            console.warn(e);
-          }
-        }
-      });
-
-      unsubFreeShipping = subscribeToFreeShippingConfig((remoteConfig) => {
-        if (remoteConfig && typeof remoteConfig.enabled === 'boolean') {
-          setFreeShippingConfig(remoteConfig);
-          try {
-            localStorage.setItem('lc_free_shipping_config', JSON.stringify(remoteConfig));
-          } catch (e) {
-            console.warn(e);
-          }
-        }
       });
     } else if (user?.uid || user?.id) {
       // Logged-in customer: listen ONLY to their own orders (max 50), zero reads of other customers' orders
@@ -1162,11 +1113,7 @@ export default function App() {
     const handleQuotaExceededEvent = () => {
       console.warn('Quota exceeded event caught! Immediately unsubscribing all Firestore snapshot listeners.');
       try {
-        unsubProducts();
-        unsubLists();
         unsubOrders();
-        unsubCategories();
-        unsubFreeShipping();
       } catch (e) {
         console.warn('Error unsubscribing on quota exceeded:', e);
       }
@@ -1184,12 +1131,10 @@ export default function App() {
         const hasPendingOps =
           Object.keys(pendingSavesRef.current).length > 0 || pendingDeletesRef.current.length > 0;
 
-        if (isAdminSessionActive()) {
-          if (hasPendingOps || hiddenDuration > 120000 || !hasReceivedServerProductsRef.current) {
-            syncAllFromServer().catch(console.warn);
-          }
-        } else if (hiddenDuration > 120000 || !hasReceivedServerProductsRef.current) {
-          // Checks only 1 tiny catalog_meta doc unless admin updated products
+        if (isAdminSessionActive() && hasPendingOps) {
+          flushPendingProductOps().catch(console.warn);
+        } else if (hiddenDuration > 180000 || !hasReceivedServerProductsRef.current) {
+          // Checks only 1 tiny catalog_meta doc (~100B) unless admin updated products from another device
           smartSyncStorefrontCatalog(false).catch(console.warn);
         }
 
@@ -1229,10 +1174,9 @@ export default function App() {
 
     const handleOnlineSync = () => {
       if (isAdminSessionActive()) {
-        syncAllFromServer().catch(console.warn);
-      } else {
-        smartSyncStorefrontCatalog(false).catch(console.warn);
+        flushPendingProductOps().catch(console.warn);
       }
+      smartSyncStorefrontCatalog(false).catch(console.warn);
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -1240,28 +1184,20 @@ export default function App() {
 
     return () => {
       isDisposed = true;
-      if (bootFallbackTimer) clearTimeout(bootFallbackTimer);
-      unsubProducts();
-      unsubLists();
       unsubOrders();
-      unsubCategories();
-      unsubFreeShipping();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnlineSync);
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
   }, [
-    currentView,
     isAdminVerified,
     user?.id,
     user?.uid,
-    applyRemoteProducts,
     flushPendingProductOps,
     handleOrdersSnapshot,
     isAdminSessionActive,
     refreshShuffleSeed,
     smartSyncStorefrontCatalog,
-    syncAllFromServer,
   ]);
 
   // Sync to IndexedDB (unlimited) + LocalStorage (only when < 1.8MB) cleanly

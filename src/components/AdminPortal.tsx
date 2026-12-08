@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Package, 
@@ -77,6 +77,8 @@ import {
   hashPin,
   verifyPin,
   isSafeImageUrl,
+  normalizeImageUrl,
+  getImageUrlHint,
   sanitizeInput
 } from '../utils/security';
 
@@ -264,7 +266,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     onAdminAuthChanged?.(isAuthenticated);
   }, [isAuthenticated, onAdminAuthChanged]);
 
-  // Check Server Passcode status & existing Firestore Admin PIN on mount (without blocking on Google Sign-In)
+  const currentStaffSessionRef = useRef(currentStaffSession);
+  useEffect(() => {
+    currentStaffSessionRef.current = currentStaffSession;
+  }, [currentStaffSession]);
+
+  // Check Server Passcode status & existing Firestore Admin PIN on mount (only when login screen is needed)
   useEffect(() => {
     fetch('/api/admin/status')
       .then((r) => r.json())
@@ -279,6 +286,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       .catch(() => {
         setServerAuthStatus({ loaded: true, configured: false, envConfigured: false, canClaim: true });
       });
+
+    if (isAuthenticated) {
+      setCloudHasPin(true);
+      setCloudChecked(true);
+      return;
+    }
 
     Promise.all([
       getAdminPinFromFirestore().catch(() => null),
@@ -296,17 +309,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }).catch(() => {
       setCloudChecked(true);
     });
-  }, []);
+  }, [isAuthenticated]);
 
-  // Real-time subscribe to Admin PIN, Staff & Users once Admin Portal is authenticated
+  // Subscribe to Admin PIN & Staff once authenticated (avoid duplicate reads or re-subscribing)
   useEffect(() => {
     if (!isAuthenticated) return;
-
-    getAdminPinFromFirestore().then((cloudPinHash) => {
-      if (cloudPinHash) {
-        setAdminPinHash(cloudPinHash.trim());
-      }
-    }).catch(() => {});
 
     const unsubPin = subscribeToAdminPin((cloudPinHash) => {
       if (cloudPinHash && cloudPinHash.trim()) {
@@ -317,11 +324,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const unsubStaff = subscribeToAdminStaff((remoteStaff) => {
       if (Array.isArray(remoteStaff) && remoteStaff.length > 0) {
         setStaffMembers(remoteStaff);
-        if (currentStaffSession) {
+        const activeStaff = currentStaffSessionRef.current;
+        if (activeStaff) {
           const exists = remoteStaff.some(
             (s) =>
-              s.id === currentStaffSession.id ||
-              s.name.trim().toLowerCase() === currentStaffSession.name.trim().toLowerCase()
+              s.id === activeStaff.id ||
+              s.name.trim().toLowerCase() === activeStaff.name.trim().toLowerCase()
           );
           if (!exists) {
             setIsAuthenticated(false);
@@ -333,15 +341,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
     });
 
-    const unsubUsers = subscribeToUsers((users) => {
-      setRegisteredUsers(users);
-    });
-
     const handleQuotaExceededEvent = () => {
       try {
         unsubPin();
         unsubStaff();
-        unsubUsers();
       } catch (e) {
         console.warn('Error unsubscribing AdminPortal on quota exceeded:', e);
       }
@@ -351,10 +354,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => {
       unsubPin();
       unsubStaff();
+      window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
+    };
+  }, [isAuthenticated, onClearAdminSession]);
+
+  // Subscribe to customer accounts ONLY while the Accounts tab is open (saves read units)
+  useEffect(() => {
+    if (!isAuthenticated || activeTab !== 'accounts') return;
+
+    const unsubUsers = subscribeToUsers((users) => {
+      setRegisteredUsers(users);
+    });
+
+    const handleQuotaExceededEvent = () => {
+      try {
+        unsubUsers();
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
+
+    return () => {
       unsubUsers();
       window.removeEventListener('firestore-quota-exceeded', handleQuotaExceededEvent);
     };
-  }, [isAuthenticated, currentStaffSession]);
+  }, [isAuthenticated, activeTab]);
 
   // Edit Product Modal State
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -362,6 +387,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [editPriceInput, setEditPriceInput] = useState<string>('25000');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [editImageUrlInput, setEditImageUrlInput] = useState('');
+  const [editImageError, setEditImageError] = useState<string | null>(null);
   const [isEditCompressing, setIsEditCompressing] = useState(false);
 
   // New Product Form State (Price in Iraqi Dinars IQD stored as string while typing)
@@ -374,6 +400,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [isCompressing, setIsCompressing] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [brokenImageUrls, setBrokenImageUrls] = useState<Record<string, boolean>>({});
   const [formSuccess, setFormSuccess] = useState(false);
   const [selectedListIdsForNewProd, setSelectedListIdsForNewProd] = useState<string[]>([]);
   const [quickListNameInput, setQuickListNameInput] = useState('');
@@ -1052,15 +1079,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
+  const trySwapGoogleDriveThumbnail = (url: string): string | null => {
+    const match = url.match(/^https:\/\/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+    if (match?.[1]) {
+      return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1600`;
+    }
+    return null;
+  };
+
   const handleAddImageUrl = () => {
-    const url = imageUrlInput.trim();
-    if (!url) return;
-    if (!isSafeImageUrl(url)) {
-      setImageError('رابط الصورة غير آمن! يرجى استخدام رابط https أو رفع الصورة مباشرة.');
+    const normalized = normalizeImageUrl(imageUrlInput);
+    if (!normalized) return;
+    if (!isSafeImageUrl(normalized)) {
+      setImageError('رابط الصورة غير صالح! يرجى لصق رابط صحيح يبدأ بـ https:// أو رفع الصورة من الجهاز.');
       return;
     }
-    setImageError(null);
-    setNewImages((prev) => [...prev, url]);
+    const hint = getImageUrlHint(normalized);
+    setImageError(hint);
+    setBrokenImageUrls((prev) => {
+      if (!prev[normalized]) return prev;
+      const next = { ...prev };
+      delete next[normalized];
+      return next;
+    });
+    setNewImages((prev) => (prev.includes(normalized) ? prev : [...prev, normalized]));
     setImageUrlInput('');
   };
 
@@ -1133,6 +1175,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const resolvedIQD = toIQD(p.priceUSD);
     setEditPriceInput(resolvedIQD > 0 ? String(resolvedIQD) : '25000');
     setEditOptionInput('');
+    setEditImageUrlInput('');
+    setEditImageError(null);
   };
 
   // Add Product Submit
@@ -1161,8 +1205,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
     });
 
-    // Ensure all variant images are included in the product gallery
+    // Auto-include any pending pasted URL even if admin forgot to press "إضافة"
     const galleryImages = [...newImages];
+    if (imageUrlInput.trim()) {
+      const pendingUrl = normalizeImageUrl(imageUrlInput);
+      if (isSafeImageUrl(pendingUrl) && !galleryImages.includes(pendingUrl)) {
+        galleryImages.push(pendingUrl);
+      }
+    }
     mergedVariants.forEach((v) => {
       if (v.image && !galleryImages.includes(v.image)) {
         galleryImages.push(v.image);
@@ -1239,7 +1289,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!editingProduct) return;
     const baseImages = editingProduct.images && editingProduct.images.length > 0
       ? [...editingProduct.images]
-      : [editingProduct.image].filter(Boolean);
+      : [editingProduct.image].filter((img) => Boolean(img && img !== '/icon.svg' && img !== '/icon-light.svg'));
+
+    // Auto-include any pending pasted URL in Edit modal even if admin forgot to click "إضافة"
+    if (editImageUrlInput.trim()) {
+      const pendingEditUrl = normalizeImageUrl(editImageUrlInput);
+      if (isSafeImageUrl(pendingEditUrl) && !baseImages.includes(pendingEditUrl)) {
+        baseImages.push(pendingEditUrl);
+      }
+    }
 
     const pendingEditParts = editOptionInput
       .split(/[,،\n]+/)
@@ -1279,8 +1337,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       categoryLabel: categoryText,
       priceUSD: finalEditPriceIQD,
       priceIQD: finalEditPriceIQD,
-      image: baseImages[0] || editingProduct.image,
-      images: baseImages,
+      image: baseImages[0] || editingProduct.image || '/icon.svg',
+      images: baseImages.length > 0 ? baseImages : [editingProduct.image || '/icon.svg'],
       variantOptions: currentVariants.map((v) => ({
         name: v.name,
         stockCount: Math.max(0, Math.floor(Number(v.stockCount) || 0)),
@@ -1301,6 +1359,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     onUpdateProduct(updatedProd);
     setEditOptionInput('');
     setEditCategoryInput('');
+    setEditImageUrlInput('');
+    setEditImageError(null);
     setEditingProduct(null);
   };
 
@@ -1335,18 +1395,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const handleAddEditImageUrl = () => {
     if (!editingProduct || !editImageUrlInput.trim()) return;
-    const url = editImageUrlInput.trim();
-    if (!isSafeImageUrl(url)) {
-      alert('رابط الصورة غير آمن! يرجى استخدام رابط https أو رفع الصورة مباشرة.');
+    const normalized = normalizeImageUrl(editImageUrlInput);
+    if (!normalized || !isSafeImageUrl(normalized)) {
+      setEditImageError('رابط الصورة غير صالح! يرجى لصق رابط صحيح يبدأ بـ https:// أو رفع الصورة مباشرة.');
       return;
     }
+    setEditImageError(getImageUrlHint(normalized));
+    setBrokenImageUrls((prev) => {
+      if (!prev[normalized]) return prev;
+      const next = { ...prev };
+      delete next[normalized];
+      return next;
+    });
     const existing = editingProduct.images && editingProduct.images.length > 0 
-      ? editingProduct.images 
+      ? editingProduct.images.filter((img) => img && img !== '/icon.svg' && img !== '/icon-light.svg')
       : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
-    const combined = [...existing, url];
+    const combined = existing.includes(normalized) ? existing : [...existing, normalized];
     setEditingProduct({
       ...editingProduct,
-      image: combined[0] || editingProduct.image,
+      image: combined[0] || normalized,
       images: combined
     });
     setEditImageUrlInput('');
@@ -2238,6 +2305,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               <img
                                 src={item?.selectedOptionImage || item?.product?.image || '/icon.svg'}
                                 alt={item?.product?.name || 'منتج'}
+                                referrerPolicy="no-referrer"
                                 className="w-10 h-10 object-contain rounded-md border border-[#D4AF37]/30 bg-[#121218] shrink-0"
                               />
                               <div className="min-w-0 flex-1">
@@ -2602,6 +2670,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               <img
                                 src={item?.selectedOptionImage || item.product?.image || '/icon.svg'}
                                 alt={item.product?.name}
+                                referrerPolicy="no-referrer"
                                 className="w-10 h-10 object-contain rounded bg-[#09090B] p-0.5 border border-[#D4AF37]/30 shrink-0"
                               />
                               <div className="min-w-0 flex-1 text-right">
@@ -2808,7 +2877,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         }`}
                       >
                         <div className="relative w-12 h-12 bg-[#121218] rounded-lg overflow-hidden border border-[#D4AF37]/30 p-1 flex items-center justify-center">
-                          <img src={p.image} alt="" className="w-full h-full object-contain" />
+                          <img src={p.image} alt="" referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                           <span className={`absolute top-0.5 right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
                             isSelected ? 'bg-[#D4AF37] text-black' : 'bg-[#22222C] text-neutral-400'
                           }`}>
@@ -2884,6 +2953,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <img
                             src={p.image}
                             alt={p.name}
+                            referrerPolicy="no-referrer"
                             className="w-16 h-16 object-contain rounded-lg border border-[#D4AF37]/35 bg-[#09090B] p-1"
                           />
                           {imageCount > 1 && (
@@ -2944,6 +3014,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                         <img
                                           src={v.image}
                                           alt={v.name}
+                                          referrerPolicy="no-referrer"
                                           className="w-7 h-7 rounded object-contain bg-[#09090B] border border-[#D4AF37]/30 shrink-0 p-0.5"
                                         />
                                       ) : (
@@ -3432,22 +3503,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   {/* Add via URL */}
                   <div className="flex gap-2">
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       dir="ltr"
-                      placeholder="أو الصق رابط صورة https://..."
+                      placeholder="أو الصق رابط صورة مباشر https://..."
                       value={imageUrlInput}
-                      onChange={(e) => setImageUrlInput(e.target.value)}
+                      onChange={(e) => {
+                        setImageUrlInput(e.target.value);
+                        if (imageError) setImageError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddImageUrl();
+                        }
+                      }}
                       className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-neutral-100 placeholder-neutral-400 text-xs outline-none text-left"
                     />
                     <button
                       type="button"
                       onClick={handleAddImageUrl}
-                      className="px-3 py-2 gold-gradient-bg hover:brightness-105 text-black rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                      className="px-3 py-2 gold-gradient-bg hover:brightness-105 text-black rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0"
                     >
                       إضافة
                     </button>
                   </div>
                 </div>
+
+                {imageError && (
+                  <div className="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>{imageError}</span>
+                  </div>
+                )}
 
                 {/* Thumbnails Gallery of Added Images */}
                 {newImages.length > 0 && (
@@ -3478,14 +3566,41 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
                       {newImages.map((imgUrl, idx) => (
                         <div
-                          key={idx}
-                          className="relative rounded-xl overflow-hidden border-2 border-[#D4AF37]/40 bg-[#121218] aspect-square shadow-md flex flex-col justify-between"
+                          key={`${imgUrl}-${idx}`}
+                          className={`relative rounded-xl overflow-hidden border-2 ${brokenImageUrls[imgUrl] ? 'border-red-500/70' : 'border-[#D4AF37]/40'} bg-[#121218] aspect-square shadow-md flex flex-col justify-between`}
                         >
                           <img
                             src={imgUrl}
                             alt={`صورة ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            onLoad={() => {
+                              if (brokenImageUrls[imgUrl]) {
+                                setBrokenImageUrls((prev) => {
+                                  const next = { ...prev };
+                                  delete next[imgUrl];
+                                  return next;
+                                });
+                              }
+                            }}
+                            onError={() => {
+                              const driveFallback = trySwapGoogleDriveThumbnail(imgUrl);
+                              if (driveFallback && driveFallback !== imgUrl) {
+                                setNewImages((prev) => prev.map((u, i) => (i === idx ? driveFallback : u)));
+                                return;
+                              }
+                              setBrokenImageUrls((prev) => ({ ...prev, [imgUrl]: true }));
+                              setImageError(
+                                getImageUrlHint(imgUrl) ||
+                                'تعذر عرض الصورة من هذا الرابط — تأكد أنه رابط صورة مباشر (.jpg / .png / .webp) وليس رابط صفحة موقع، أو ارفع الصورة من جهازك.'
+                              );
+                            }}
                             className="w-full h-full object-contain p-2"
                           />
+                          {brokenImageUrls[imgUrl] && (
+                            <div className="absolute inset-x-1 bottom-1 px-1.5 py-1 rounded bg-red-950/90 border border-red-500/60 text-[9.5px] font-bold text-red-200 text-center pointer-events-none z-10">
+                              فشل تحميل الرابط
+                            </div>
+                          )}
 
                           {/* Always-Visible Delete Button with Touch-Friendly Target */}
                           <button
@@ -3712,7 +3827,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             <div className="flex items-center gap-2.5">
                               <div className="w-12 h-12 rounded-lg border border-[#D4AF37]/35 bg-[#09090B] flex items-center justify-center overflow-hidden shrink-0 p-1">
                                 {opt.image ? (
-                                  <img src={opt.image} alt={opt.name} className="w-full h-full object-contain" />
+                                  <img src={opt.image} alt={opt.name} referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                                 ) : (
                                   <ImageIcon className="w-5 h-5 text-neutral-400" />
                                 )}
@@ -3832,7 +3947,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                         }`}
                                         title={`ربط الصورة ${imgIdx + 1} بالخيار ${opt.name}`}
                                       >
-                                        <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                                        <img src={imgUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                                       </button>
                                     );
                                   })}
@@ -4927,22 +5042,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                         <div className="flex-1 flex gap-1.5">
                           <input
-                            type="url"
+                            type="text"
+                            inputMode="url"
                             dir="ltr"
-                            placeholder="أو الصق رابط صورة https://..."
+                            placeholder="أو الصق رابط صورة مباشر https://..."
                             value={editImageUrlInput}
-                            onChange={(e) => setEditImageUrlInput(e.target.value)}
+                            onChange={(e) => {
+                              setEditImageUrlInput(e.target.value);
+                              if (editImageError) setEditImageError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddEditImageUrl();
+                              }
+                            }}
                             className="flex-1 px-3 py-2 bg-[#121218] border border-[#D4AF37]/35 rounded-lg text-xs text-neutral-100 placeholder-neutral-400 outline-none text-left"
                           />
                           <button
                             type="button"
                             onClick={handleAddEditImageUrl}
-                            className="px-3 py-2 gold-gradient-bg hover:brightness-105 text-black rounded-lg text-xs font-bold cursor-pointer transition-colors"
+                            className="px-3 py-2 gold-gradient-bg hover:brightness-105 text-black rounded-lg text-xs font-bold cursor-pointer transition-colors shrink-0"
                           >
                             إضافة
                           </button>
                         </div>
                       </div>
+
+                      {editImageError && (
+                        <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-200 text-[11px] flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          <span>{editImageError}</span>
+                        </div>
+                      )}
 
                       {/* Grid of Existing Images */}
                       {editImagesList.length === 0 ? (
@@ -4953,10 +5085,46 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                           {editImagesList.map((img, idx) => (
                             <div
-                              key={idx}
-                              className="relative rounded-xl overflow-hidden border-2 border-[#D4AF37]/40 bg-[#121218] aspect-square shadow flex flex-col justify-between"
+                              key={`${img}-${idx}`}
+                              className={`relative rounded-xl overflow-hidden border-2 ${brokenImageUrls[img] ? 'border-red-500/70' : 'border-[#D4AF37]/40'} bg-[#121218] aspect-square shadow flex flex-col justify-between`}
                             >
-                              <img src={img} alt="" className="w-full h-full object-contain p-2" />
+                              <img
+                                src={img}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                onLoad={() => {
+                                  if (brokenImageUrls[img]) {
+                                    setBrokenImageUrls((prev) => {
+                                      const next = { ...prev };
+                                      delete next[img];
+                                      return next;
+                                    });
+                                  }
+                                }}
+                                onError={() => {
+                                  const driveFallback = trySwapGoogleDriveThumbnail(img);
+                                  if (driveFallback && driveFallback !== img && editingProduct) {
+                                    const updatedList = editImagesList.map((u, i) => (i === idx ? driveFallback : u));
+                                    setEditingProduct({
+                                      ...editingProduct,
+                                      image: updatedList[0] || editingProduct.image,
+                                      images: updatedList
+                                    });
+                                    return;
+                                  }
+                                  setBrokenImageUrls((prev) => ({ ...prev, [img]: true }));
+                                  setEditImageError(
+                                    getImageUrlHint(img) ||
+                                    'تعذر عرض الصورة من هذا الرابط — تأكد أنه رابط صورة مباشر (.jpg / .png / .webp) وليس رابط صفحة موقع.'
+                                  );
+                                }}
+                                className="w-full h-full object-contain p-2"
+                              />
+                              {brokenImageUrls[img] && (
+                                <div className="absolute inset-x-1 bottom-6 px-1 py-0.5 rounded bg-red-950/90 border border-red-500/60 text-[9px] font-bold text-red-200 text-center pointer-events-none z-10">
+                                  فشل تحميل الرابط
+                                </div>
+                              )}
 
                               {/* Always-Visible Delete Button with Touch-Friendly Target */}
                               <button
@@ -5199,7 +5367,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   <div className="flex items-center gap-2">
                                     <div className="w-10 h-10 rounded-lg border border-[#D4AF37]/30 bg-[#09090B] flex items-center justify-center overflow-hidden shrink-0 p-0.5">
                                       {opt.image ? (
-                                        <img src={opt.image} alt={opt.name} className="w-full h-full object-contain" />
+                                        <img src={opt.image} alt={opt.name} referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                                       ) : (
                                         <ImageIcon className="w-4 h-4 text-neutral-400" />
                                       )}
@@ -5333,7 +5501,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                                 : 'border-neutral-700 opacity-65 hover:opacity-100'
                                             }`}
                                           >
-                                            <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                                            <img src={imgUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                                           </button>
                                         );
                                       })}

@@ -374,20 +374,34 @@ export async function fetchCatalogMetaFromServer(): Promise<CatalogMeta | null> 
   }
 }
 
-export async function bumpCatalogMetaVersion(): Promise<void> {
-  if (isQuotaExceededInSession()) return;
+export async function bumpCatalogMetaVersion(): Promise<number | null> {
+  const nextVersion = Date.now();
+  const nextUpdatedAt = new Date().toISOString();
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('lc-catalog-meta-bumped', {
+          detail: { version: nextVersion, updatedAt: nextUpdatedAt },
+        })
+      );
+    }
+  } catch {
+    // ignore
+  }
+  if (isQuotaExceededInSession()) return null;
   try {
     const docRef = doc(db, 'settings', 'catalog_meta');
     await setDoc(
       docRef,
       {
-        version: Date.now(),
-        updatedAt: new Date().toISOString(),
+        version: nextVersion,
+        updatedAt: nextUpdatedAt,
       },
       { merge: true }
     );
+    return nextVersion;
   } catch {
-    // Non-blocking optimization metadata
+    return null;
   }
 }
 
@@ -570,14 +584,16 @@ export async function fetchProductsFromServer(): Promise<Product[] | null> {
 
     const items = await Promise.race([
       sdkFetch().catch(() => null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
     ]);
 
     if (items && Array.isArray(items)) {
       return items;
     }
 
-    // Fallback to direct HTTPS REST API (critical on iPhone Chrome WKWebView / VPN networks)
+    if (isQuotaExceededInSession()) return null;
+
+    // Fallback to direct HTTPS REST API (only if SDK stalled or blocked)
     const restItems = await fetchCollectionViaRest<Product>('products', 250);
     if (restItems && Array.isArray(restItems)) {
       return restItems;
@@ -614,12 +630,14 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
 
     const lists = await Promise.race([
       sdkFetch().catch(() => null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 12000)),
     ]);
 
     if (lists && Array.isArray(lists)) {
       return sortProductLists(lists);
     }
+
+    if (isQuotaExceededInSession()) return null;
 
     const restLists = await fetchCollectionViaRest<ProductList>('productLists', 100);
     if (restLists && Array.isArray(restLists)) {
@@ -645,7 +663,7 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
 export async function fetchOrdersFromServer(): Promise<Order[] | null> {
   if (isQuotaExceededInSession()) return null;
   try {
-    const q = query(collection(db, 'orders'), limit(250));
+    const q = query(collection(db, 'orders'), limit(120));
     let snapshot;
     try {
       snapshot = await getDocsFromServer(q);

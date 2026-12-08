@@ -468,6 +468,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                               <img
                                 src={item?.selectedOptionImage || item?.product?.image || '/icon.svg'}
                                 alt={item?.product?.name || 'منتج'}
+                                referrerPolicy="no-referrer"
                                 className="w-10 h-10 rounded-lg object-contain bg-[#121218] p-0.5 border border-[#D4AF37]/30 shrink-0"
                               />
                               <div>

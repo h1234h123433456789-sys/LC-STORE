@@ -187,6 +187,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
                   draggable={false}
                   loading="lazy"
                   decoding="async"
+                  referrerPolicy="no-referrer"
                   onLoad={updateMeasurement}
                   className="w-full h-full object-contain object-center rounded-md pointer-events-none transition-transform duration-200 group-hover:scale-110"
                 />
@@ -209,6 +210,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
                   draggable={false}
                   loading="lazy"
                   decoding="async"
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-contain object-center rounded-md pointer-events-none transition-transform duration-200 group-hover:scale-110"
                 />
               </div>

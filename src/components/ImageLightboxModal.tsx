@@ -195,7 +195,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
                       : 'border-[#D4AF37]/25 opacity-70 hover:opacity-100 hover:border-[#D4AF37]/60'
                   }`}
                 >
-                  <img src={img} alt={`مصغرة ${idx + 1}`} className="w-full h-full object-contain" />
+                  <img src={img} alt={`مصغرة ${idx + 1}`} referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                 </button>
               ))}
             </footer>
