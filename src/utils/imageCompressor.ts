@@ -78,16 +78,16 @@ function encodeCanvasSmallest(canvas: HTMLCanvasElement, hasAlpha: boolean, qual
  */
 function compressLoadedImage(
   img: HTMLImageElement,
-  initialMaxDim = 420,
-  initialQuality = 0.62,
-  targetMaxChars = 28000
+  initialMaxDim = 360,
+  initialQuality = 0.54,
+  targetMaxChars = 11500
 ): string {
+  // Quality floor stays >= 0.40 and dimension >= 280px so product photos remain crisp without blur/artifacts
   const attempts: Array<[number, number]> = [
     [initialMaxDim, initialQuality],
-    [initialMaxDim, Math.min(0.48, initialQuality)],
-    [Math.round(initialMaxDim * 0.8), 0.45],
-    [Math.round(initialMaxDim * 0.66), 0.38],
-    [240, 0.34],
+    [initialMaxDim, Math.min(0.46, initialQuality)],
+    [Math.round(initialMaxDim * 0.88), 0.44],
+    [280, 0.40],
   ];
 
   let bestResult = '';
@@ -124,13 +124,13 @@ export function estimateDataUrlBytes(src?: string): number {
 
 /**
  * Compresses and resizes an uploaded Gallery/Camera image file using adaptive WebP/JPEG compression
- * for the smallest possible storage & bandwidth footprint (~10-26 KB per product photo).
+ * for the smallest possible storage & bandwidth footprint (~6-9 KB per product photo) while preserving sharpness.
  */
 export async function compressImageFile(
   file: File,
-  maxWidth = 420,
-  _maxHeight = 420,
-  quality = 0.62
+  maxWidth = 360,
+  _maxHeight = 360,
+  quality = 0.54
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -139,7 +139,7 @@ export async function compressImageFile(
       const img = new Image();
       img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
       img.onload = () => {
-        const result = compressLoadedImage(img, maxWidth, quality, 28000);
+        const result = compressLoadedImage(img, maxWidth, quality, 11500);
         resolve(result || (reader.result as string));
       };
       img.src = reader.result as string;
