@@ -19,41 +19,112 @@ function checkCanvasHasAlpha(ctx: CanvasRenderingContext2D, width: number, heigh
 }
 
 /**
- * Draws an HTMLImageElement onto a resized canvas preserving full alpha transparency.
+ * Applies a subtle, alpha-safe crisp-edge sharpening pass after downsampling
+ * so 320px-380px WebP product images retain clear text and sharp contours at ~6-10 KB.
  */
-function drawResizedCanvas(img: HTMLImageElement, maxWidth: number, maxHeight: number): {
+function applyMildCrispSharpen(ctx: CanvasRenderingContext2D, width: number, height: number, strength = 0.16): void {
+  if (width < 4 || height < 4) return;
+  try {
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const src = new Uint8ClampedArray(imageData.data);
+    const dst = imageData.data;
+    const rowStride = width * 4;
+    const centerWeight = 1 + 4 * strength;
+
+    for (let y = 1; y < height - 1; y++) {
+      const rowOffset = y * rowStride;
+      for (let x = 1; x < width - 1; x++) {
+        const idx = rowOffset + x * 4;
+        const a = src[idx + 3];
+        // Skip transparent or semi-transparent cutout edges to prevent halo artifacts
+        if (
+          a < 250 ||
+          src[idx - 4 + 3] < 250 ||
+          src[idx + 4 + 3] < 250 ||
+          src[idx - rowStride + 3] < 250 ||
+          src[idx + rowStride + 3] < 250
+        ) {
+          continue;
+        }
+
+        for (let c = 0; c < 3; c++) {
+          const val =
+            src[idx + c] * centerWeight -
+            (src[idx - 4 + c] + src[idx + 4 + c] + src[idx - rowStride + c] + src[idx + rowStride + c]) * strength;
+          dst[idx + c] = val < 0 ? 0 : val > 255 ? 255 : Math.round(val);
+        }
+      }
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+  } catch {
+    // Ignore if canvas security check blocks pixel access
+  }
+}
+
+/**
+ * Draws an HTMLImageElement onto a resized canvas using progressive multi-step downsampling
+ * + subtle crisp-edge enhancement, preserving full alpha transparency.
+ */
+function drawResizedCanvas(img: HTMLImageElement | HTMLCanvasElement, maxWidth: number, maxHeight: number): {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D | null;
   width: number;
   height: number;
 } {
-  let width = img.naturalWidth || img.width || maxWidth;
-  let height = img.naturalHeight || img.height || maxHeight;
+  const srcWidth = img instanceof HTMLImageElement ? (img.naturalWidth || img.width || maxWidth) : img.width;
+  const srcHeight = img instanceof HTMLImageElement ? (img.naturalHeight || img.height || maxHeight) : img.height;
 
-  if (width > maxWidth || height > maxHeight) {
-    const ratio = Math.min(maxWidth / width, maxHeight / height);
-    width = Math.max(1, Math.round(width * ratio));
-    height = Math.max(1, Math.round(height * ratio));
+  let targetW = srcWidth;
+  let targetH = srcHeight;
+
+  if (targetW > maxWidth || targetH > maxHeight) {
+    const ratio = Math.min(maxWidth / targetW, maxHeight / targetH);
+    targetW = Math.max(1, Math.round(targetW * ratio));
+    targetH = Math.max(1, Math.round(targetH * ratio));
+  }
+
+  let source: HTMLImageElement | HTMLCanvasElement = img;
+  let curW = srcWidth;
+  let curH = srcHeight;
+
+  while (curW * 0.5 > targetW * 1.15 && curH * 0.5 > targetH * 1.15) {
+    const stepW = Math.max(targetW, Math.round(curW * 0.5));
+    const stepH = Math.max(targetH, Math.round(curH * 0.5));
+    const stepCanvas = document.createElement('canvas');
+    stepCanvas.width = stepW;
+    stepCanvas.height = stepH;
+    const stepCtx = stepCanvas.getContext('2d');
+    if (!stepCtx) break;
+    stepCtx.clearRect(0, 0, stepW, stepH);
+    stepCtx.imageSmoothingEnabled = true;
+    stepCtx.imageSmoothingQuality = 'high';
+    stepCtx.drawImage(source, 0, 0, stepW, stepH);
+    source = stepCanvas;
+    curW = stepW;
+    curH = stepH;
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = targetW;
+  canvas.height = targetH;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) {
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, targetW, targetH);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, width, height);
+    ctx.drawImage(source, 0, 0, targetW, targetH);
+    if (srcWidth > targetW * 1.2 || srcHeight > targetH * 1.2) {
+      applyMildCrispSharpen(ctx, targetW, targetH, 0.16);
+    }
   }
-  return { canvas, ctx, width, height };
+  return { canvas, ctx, width: targetW, height: targetH };
 }
 
 /**
- * Encodes a canvas into the smallest crisp WebP (preserving transparency) or JPEG/PNG fallback.
+ * Encodes a canvas into crisp WebP (preserving transparency) or JPEG/PNG fallback.
  */
 function encodeCanvasSmallest(canvas: HTMLCanvasElement, hasAlpha: boolean, quality: number): string {
-  // WebP preserves full alpha transparency AND yields 40%-75% smaller sizes than JPEG/PNG
   const webp = canvas.toDataURL('image/webp', quality);
   const supportsWebp = webp.startsWith('data:image/webp');
 
@@ -72,22 +143,20 @@ function encodeCanvasSmallest(canvas: HTMLCanvasElement, hasAlpha: boolean, qual
 }
 
 /**
- * Adaptive ultra-compact compression for HTMLImageElement:
- * Shrinks phone camera / gallery photos down to ~10KB-26KB WebP/JPEG
- * while staying sharp on mobile & desktop product cards and keeping transparency.
+ * High-Efficiency Crisp Compression:
+ * Aims for ~6-10 KB per product photo using progressive downsampling + crisp-edge pass
+ * while maintaining >=320px resolution and >=0.50 WebP quality so visuals remain clean.
  */
 function compressLoadedImage(
   img: HTMLImageElement,
-  initialMaxDim = 360,
-  initialQuality = 0.54,
-  targetMaxChars = 11500
+  initialMaxDim = 380,
+  initialQuality = 0.60,
+  targetMaxChars = 12500
 ): string {
-  // Quality floor stays >= 0.40 and dimension >= 280px so product photos remain crisp without blur/artifacts
   const attempts: Array<[number, number]> = [
     [initialMaxDim, initialQuality],
-    [initialMaxDim, Math.min(0.46, initialQuality)],
-    [Math.round(initialMaxDim * 0.88), 0.44],
-    [280, 0.40],
+    [350, 0.55],
+    [320, 0.50],
   ];
 
   let bestResult = '';
@@ -96,7 +165,6 @@ function compressLoadedImage(
     const { canvas, ctx, width, height } = drawResizedCanvas(img, dim, dim);
     if (!ctx) continue;
 
-    // Inspect actual pixel alpha instead of file extension so opaque PNG screenshots compress tightly
     const hasAlpha = checkCanvasHasAlpha(ctx, width, height);
     const encoded = encodeCanvasSmallest(canvas, hasAlpha, q);
 
@@ -123,14 +191,14 @@ export function estimateDataUrlBytes(src?: string): number {
 }
 
 /**
- * Compresses and resizes an uploaded Gallery/Camera image file using adaptive WebP/JPEG compression
- * for the smallest possible storage & bandwidth footprint (~6-9 KB per product photo) while preserving sharpness.
+ * Compresses and resizes an uploaded Gallery/Camera image file using progressive downsampling,
+ * subtle edge sharpening, and WebP encoding to achieve ~6-10 KB with clear visual quality.
  */
 export async function compressImageFile(
   file: File,
-  maxWidth = 360,
-  _maxHeight = 360,
-  quality = 0.54
+  maxWidth = 380,
+  _maxHeight = 380,
+  quality = 0.60
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -139,7 +207,7 @@ export async function compressImageFile(
       const img = new Image();
       img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
       img.onload = () => {
-        const result = compressLoadedImage(img, maxWidth, quality, 11500);
+        const result = compressLoadedImage(img, maxWidth, quality, 12500);
         resolve(result || (reader.result as string));
       };
       img.src = reader.result as string;
@@ -188,10 +256,9 @@ export async function fitProductForFirestore(product: Product): Promise<Product>
 
   let current: Product = { ...product };
   const passes: Array<[number, number]> = [
-    [400, 0.55],
-    [340, 0.45],
-    [280, 0.38],
-    [240, 0.32],
+    [350, 0.55],
+    [320, 0.50],
+    [280, 0.46],
   ];
 
   for (const [dim, q] of passes) {
