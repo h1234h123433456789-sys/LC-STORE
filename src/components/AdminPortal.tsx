@@ -50,7 +50,7 @@ import {
   MessageCircle,
   Truck
 } from 'lucide-react';
-import { Product, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants } from '../types';
+import { Product, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD } from '../utils/formatters';
 import { compressImageFile, estimateDataUrlBytes } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
@@ -219,8 +219,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [adminConfirmPinInput, setAdminConfirmPinInput] = useState('');
   const [adminResetPinError, setAdminResetPinError] = useState<string | null>(null);
 
-  // Active View Tab (orders | delivered | products | add | lists | accounts | staff)
-  const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'products' | 'add' | 'lists' | 'accounts' | 'staff'>('orders');
+  // Active View Tab (orders | delivered | products | outofstock | add | lists | accounts | staff)
+  const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'products' | 'outofstock' | 'add' | 'lists' | 'accounts' | 'staff'>('orders');
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'delivered'>('all');
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [deliveredSearchTerm, setDeliveredSearchTerm] = useState('');
@@ -230,6 +230,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [registeredUsers, setRegisteredUsers] = useState<UserAccountData[]>([]);
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [productSearchTerm, setProductSearchTerm] = useState('');
+  const [outOfStockSearchTerm, setOutOfStockSearchTerm] = useState('');
+  const [restockCustomQty, setRestockCustomQty] = useState<Record<string, string>>({});
   const [userFilterTab, setUserFilterTab] = useState<'all' | 'active' | 'blocked'>('all');
   const [blockingUser, setBlockingUser] = useState<UserAccountData | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
@@ -1518,6 +1520,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     .filter((o) => o && (o.status === 'pending' || o.status === 'approved'))
     .reduce((sum, o) => sum + (o?.totalUSD || 0), 0);
 
+  // Store Inventory Partitioning: Active In-Stock vs Depleted (hidden from storefront)
+  const inStockProducts = (products || []).filter((p) => Boolean(p) && isProductInStock(p));
+  const outOfStockProducts = (products || []).filter((p) => Boolean(p) && !isProductInStock(p));
+
   // Delivered Orders & Profit Metrics
   const deliveredOrdersList = (orders || []).filter((o) => o && o.status === 'delivered');
   const totalDeliveredProfitIQD = deliveredOrdersList.reduce((sum, o) => sum + (o?.totalUSD || 0), 0);
@@ -1875,7 +1881,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <div className="bg-[#121218] border border-[#D4AF37]/35 p-4 rounded-xl flex items-center justify-between shadow-sm">
             <div>
               <span className="text-[11px] text-neutral-400 font-semibold block mb-1">المنتجات المعروضة بالمتجر</span>
-              <span className="text-2xl font-bold text-neutral-100 font-mono">{products.length}</span>
+              <span className="text-2xl font-bold text-neutral-100 font-mono">{inStockProducts.length}</span>
+              {outOfStockProducts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('outofstock')}
+                  className="block text-[10px] font-bold text-red-400 hover:text-red-300 mt-0.5 cursor-pointer underline-offset-2 hover:underline"
+                >
+                  + {outOfStockProducts.length} نفذ مخزونها (مخفية)
+                </button>
+              )}
             </div>
             <div className="w-10 h-10 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
               <Package className="w-5 h-5" />
@@ -1935,7 +1950,31 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               }`}
             >
               <Package className={`w-3.5 h-3.5 ${activeTab === 'products' ? 'text-black' : 'text-[#D4AF37]'}`} />
-              <span>معروضات ومخزون المتجر ({products.length})</span>
+              <span>معروضات ومخزون المتجر ({inStockProducts.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('outofstock')}
+              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === 'outofstock'
+                  ? 'bg-red-600 text-white border border-red-500 shadow-sm'
+                  : outOfStockProducts.length > 0
+                  ? 'text-red-300 bg-red-950/35 border border-red-500/35 hover:bg-red-950/60'
+                  : 'text-neutral-400 hover:text-red-300 hover:bg-[#09090B]'
+              }`}
+            >
+              <EyeOff className={`w-3.5 h-3.5 ${activeTab === 'outofstock' ? 'text-white' : 'text-red-400'}`} />
+              <span>منتجات نفذ مخزونها</span>
+              <span className={`px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full ${
+                activeTab === 'outofstock'
+                  ? 'bg-white/20 text-white'
+                  : outOfStockProducts.length > 0
+                  ? 'bg-red-600 text-white'
+                  : 'bg-[#1C1C24] text-neutral-400'
+              }`}>
+                {outOfStockProducts.length}
+              </span>
             </button>
 
             <button
@@ -2797,11 +2836,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </button>
             </div>
 
+            {/* Out-of-stock quick jump banner */}
+            {outOfStockProducts.length > 0 && (
+              <div className="bg-red-950/40 border border-red-500/40 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 text-xs">
+                  <div className="w-8 h-8 rounded-lg bg-red-950/70 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0">
+                    <EyeOff className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-red-200">
+                      يوجد {outOfStockProducts.length} {outOfStockProducts.length === 1 ? 'منتج نفذ مخزونه' : 'منتجات نفذ مخزونها'} (مخفي عن الزبائن تلقائياً)
+                    </p>
+                    <p className="text-[11px] text-red-300/80">
+                      تم نقل المنتجات المنتهية إلى خانة "منتجات نفذ مخزونها" لكي لا تظهر للزبائن، ويمكنك إعادة تعبئتها في أي وقت.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('outofstock')}
+                  className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 transition-colors"
+                >
+                  عرض وإعادة تعبئة ({outOfStockProducts.length})
+                </button>
+              </div>
+            )}
+
             {/* Admin Product Search Bar (Always right at top of Products tab) */}
-            {products.length > 0 && (() => {
+            {inStockProducts.length > 0 && (() => {
               const q = productSearchTerm.trim().toLowerCase();
               const matchedCount = q
-                ? products.filter((p) => {
+                ? inStockProducts.filter((p) => {
                     if (!p) return false;
                     return (
                       (p.name || '').toLowerCase().includes(q) ||
@@ -2810,7 +2875,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       (p.description || '').toLowerCase().includes(q)
                     );
                   }).length
-                : products.length;
+                : inStockProducts.length;
 
               return (
                 <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
@@ -2820,7 +2885,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       type="text"
                       value={productSearchTerm}
                       onChange={(e) => setProductSearchTerm(e.target.value)}
-                      placeholder="ابحث عن منتج بالاسم أو القسم أو المواصفات..."
+                      placeholder="ابحث عن منتج متوفر بالاسم أو القسم أو المواصفات..."
                       className="w-full pr-9 pl-8 py-2.5 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none text-base sm:text-xs text-right transition-colors"
                     />
                     {productSearchTerm && (
@@ -2837,8 +2902,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   <div className="flex items-center justify-between sm:justify-end gap-2 text-[11px] font-bold text-[#E8C96D] shrink-0 px-1">
                     <span>
                       {q
-                        ? `نتائج البحث: ${matchedCount} من أصل ${products.length} منتج`
-                        : `إجمالي المنتجات: ${products.length} منتج`}
+                        ? `نتائج البحث: ${matchedCount} من أصل ${inStockProducts.length} منتج متوفر`
+                        : `إجمالي المعروضة: ${inStockProducts.length} منتج`}
                     </span>
                   </div>
                 </div>
@@ -2846,7 +2911,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             })()}
 
             {/* Dedicated Marquee Strip Management Box */}
-            {products.length > 0 && (
+            {inStockProducts.length > 0 && (
               <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#D4AF37]/20">
                   <div className="flex items-center gap-2">
@@ -2858,14 +2923,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         إدارة شريط صور المنتجات المتحرك (بالصفحة الرئيسية)
                       </h4>
                       <p className="text-[11px] text-neutral-400">
-                        حدد المنتجات التي تريد ظهور صورها في المستطيل المتحرك أسفل قسم الترحيب
+                        حدد المنتجات المتوفرة التي تريد ظهور صورها في المستطيل المتحرك أسفل قسم الترحيب
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
                     {(() => {
-                      const count = products.filter((p) => p.isFeaturedInStrip).length;
+                      const count = inStockProducts.filter((p) => p.isFeaturedInStrip).length;
                       if (count < 6) {
                         return (
                           <span className="text-xs font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 px-3 py-1 rounded-lg">
@@ -2882,11 +2947,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </div>
                 </div>
 
-                {/* Horizontal checklist of products */}
+                {/* Horizontal checklist of available products */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 pt-1 max-h-48 overflow-y-auto">
-                  {products.map((p) => {
+                  {inStockProducts.map((p) => {
                     const isSelected = Boolean(p.isFeaturedInStrip);
-                    const currentCount = products.filter((item) => item.isFeaturedInStrip).length;
+                    const currentCount = inStockProducts.filter((item) => item.isFeaturedInStrip).length;
 
                     return (
                       <div
@@ -2945,7 +3010,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             {(() => {
               const q = productSearchTerm.trim().toLowerCase();
               const filteredAdminProducts = q
-                ? products.filter((p) => {
+                ? inStockProducts.filter((p) => {
                     if (!p) return false;
                     return (
                       (p.name || '').toLowerCase().includes(q) ||
@@ -2954,9 +3019,42 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       (p.description || '').toLowerCase().includes(q)
                     );
                   })
-                : products;
+                : inStockProducts;
 
-              if (products.length === 0) {
+              const outOfStockMatchesCount = q
+                ? outOfStockProducts.filter((p) => {
+                    if (!p) return false;
+                    return (
+                      (p.name || '').toLowerCase().includes(q) ||
+                      (p.categoryLabel || '').toLowerCase().includes(q) ||
+                      (p.shortDesc || '').toLowerCase().includes(q) ||
+                      (p.description || '').toLowerCase().includes(q)
+                    );
+                  }).length
+                : 0;
+
+              if (inStockProducts.length === 0) {
+                if (outOfStockProducts.length > 0) {
+                  return (
+                    <div className="py-16 text-center space-y-3 bg-[#121218] border border-red-500/40 rounded-2xl shadow-sm">
+                      <EyeOff className="w-12 h-12 text-red-400 mx-auto" />
+                      <h4 className="text-base font-bold text-neutral-100">
+                        جميع منتجات المتجر نفذ مخزونها حالياً ({outOfStockProducts.length} منتج)
+                      </h4>
+                      <p className="text-xs text-neutral-400 max-w-md mx-auto">
+                        المنتجات التي وصلت إلى الصفر مخفية تلقائياً عن الزبائن، ويمكنك إعادة إضافة الكمية لأي منها لتظهر مجدداً.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('outofstock')}
+                        className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-500 rounded-xl shadow-sm cursor-pointer"
+                      >
+                        الانتقال لخانة المنتجات التي نفذ مخزونها ({outOfStockProducts.length})
+                      </button>
+                    </div>
+                  );
+                }
+
                 return (
                   <div className="py-16 text-center space-y-3 bg-[#121218] border border-[#D4AF37]/35 rounded-2xl shadow-sm">
                     <Package className="w-12 h-12 text-[#D4AF37] mx-auto" />
@@ -2972,14 +3070,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 return (
                   <div className="py-12 text-center space-y-3 bg-[#121218] border border-[#D4AF37]/35 rounded-2xl shadow-sm">
                     <Search className="w-10 h-10 text-[#D4AF37] mx-auto" />
-                    <h4 className="text-sm font-bold text-neutral-100">لا توجد منتجات مطابقة لبحثك "{productSearchTerm}"</h4>
-                    <button
-                      type="button"
-                      onClick={() => setProductSearchTerm('')}
-                      className="px-4 py-2 text-xs font-bold text-black gold-gradient-bg rounded-lg cursor-pointer"
-                    >
-                      عرض جميع المنتجات ({products.length})
-                    </button>
+                    <h4 className="text-sm font-bold text-neutral-100">لا توجد منتجات متوفرة مطابقة لبحثك "{productSearchTerm}"</h4>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProductSearchTerm('')}
+                        className="px-4 py-2 text-xs font-bold text-black gold-gradient-bg rounded-lg cursor-pointer"
+                      >
+                        عرض جميع المنتجات المتوفرة ({inStockProducts.length})
+                      </button>
+                      {outOfStockMatchesCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOutOfStockSearchTerm(productSearchTerm);
+                            setActiveTab('outofstock');
+                          }}
+                          className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-500 rounded-lg cursor-pointer"
+                        >
+                          تم العثور على {outOfStockMatchesCount} في خانة نفذ مخزونها ←
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               }
@@ -2988,7 +3100,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {filteredAdminProducts.map((p) => {
                   const imageCount = p.images?.length || 1;
-                  const currentStock = typeof p.stockCount === 'number' ? Math.max(0, p.stockCount) : (p.inStock === false ? 0 : 10);
+                  const currentStock = getTotalProductStock(p);
                   const isOut = currentStock <= 0;
 
                   return (
@@ -3246,6 +3358,323 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </div>
                   );
                 })}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* ================= TAB 2.5: OUT OF STOCK PRODUCTS (HIDDEN FROM STOREFRONT) ================= */}
+        {activeTab === 'outofstock' && (
+          <div key="tab-outofstock" className="space-y-4 animate-mac-tab">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-neutral-100 flex items-center gap-2">
+                  <EyeOff className="w-4 h-4 text-red-400" />
+                  <span>منتجات نفذ مخزونها (مخفية عن الزبائن)</span>
+                </h3>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  أي منتج يصل مخزونه إلى (0) يختفي تلقائياً من متجر الزبائن ويبقى محفوظاً هنا. عند إضافة كمية جديدة يعود للظهور للزبائن فوراً.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('products')}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#E8C96D] bg-[#1C1A13] border border-[#D4AF37]/40 hover:border-[#D4AF37] rounded-lg cursor-pointer shrink-0"
+              >
+                <Package className="w-4 h-4" />
+                <span>المنتجات المعروضة ({inStockProducts.length})</span>
+              </button>
+            </div>
+
+            {outOfStockProducts.length > 0 && (() => {
+              const q = outOfStockSearchTerm.trim().toLowerCase();
+              const matchedCount = q
+                ? outOfStockProducts.filter((p) =>
+                    (p.name || '').toLowerCase().includes(q) ||
+                    (p.categoryLabel || '').toLowerCase().includes(q) ||
+                    (p.shortDesc || '').toLowerCase().includes(q) ||
+                    (p.description || '').toLowerCase().includes(q)
+                  ).length
+                : outOfStockProducts.length;
+
+              return (
+                <div className="bg-[#121218] border border-red-500/35 rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-red-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={outOfStockSearchTerm}
+                      onChange={(e) => setOutOfStockSearchTerm(e.target.value)}
+                      placeholder="ابحث داخل المنتجات التي نفذ مخزونها..."
+                      className="w-full pr-9 pl-8 py-2.5 bg-[#09090B] border border-red-500/30 focus:border-red-400 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none text-base sm:text-xs text-right transition-colors"
+                    />
+                    {outOfStockSearchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setOutOfStockSearchTerm('')}
+                        aria-label="مسح البحث"
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-100 p-1 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-bold text-red-300 shrink-0 px-1">
+                    {q
+                      ? `نتائج البحث: ${matchedCount} من أصل ${outOfStockProducts.length}`
+                      : `الإجمالي المخفي عن الزبائن: ${outOfStockProducts.length} منتج`}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {(() => {
+              if (outOfStockProducts.length === 0) {
+                return (
+                  <div className="py-16 text-center space-y-3 bg-[#121218] border border-[#D4AF37]/35 rounded-2xl shadow-sm">
+                    <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
+                    <h4 className="text-base font-bold text-neutral-100">لا توجد منتجات نفذ مخزونها حالياً</h4>
+                    <p className="text-xs text-neutral-400 max-w-md mx-auto">
+                      جميع منتجات متجرك متوفرة حالياً وتظهر للزبائن. عند نفاذ كمية أي منتج سيظهر هنا تلقائياً لحين إعادة تزويده.
+                    </p>
+                  </div>
+                );
+              }
+
+              const q = outOfStockSearchTerm.trim().toLowerCase();
+              const filteredOutOfStock = q
+                ? outOfStockProducts.filter((p) =>
+                    (p.name || '').toLowerCase().includes(q) ||
+                    (p.categoryLabel || '').toLowerCase().includes(q) ||
+                    (p.shortDesc || '').toLowerCase().includes(q) ||
+                    (p.description || '').toLowerCase().includes(q)
+                  )
+                : outOfStockProducts;
+
+              if (filteredOutOfStock.length === 0) {
+                return (
+                  <div className="py-12 text-center space-y-3 bg-[#121218] border border-red-500/35 rounded-2xl shadow-sm">
+                    <Search className="w-10 h-10 text-red-400 mx-auto" />
+                    <h4 className="text-sm font-bold text-neutral-100">لا توجد نتائج مطابقة لبحثك "{outOfStockSearchTerm}"</h4>
+                    <button
+                      type="button"
+                      onClick={() => setOutOfStockSearchTerm('')}
+                      className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-500 rounded-lg cursor-pointer"
+                    >
+                      عرض كل المنتجات المنتهية ({outOfStockProducts.length})
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredOutOfStock.map((p) => {
+                    const imageCount = p.images?.length || 1;
+                    const prodVariants = getProductVariants(p);
+                    const customVal = restockCustomQty[p.id] ?? '';
+
+                    const handleQuickRestockSimple = (qtyToAdd: number) => {
+                      const nextStock = Math.max(1, Math.floor(qtyToAdd));
+                      onUpdateProduct({
+                        ...p,
+                        stockCount: nextStock,
+                        inStock: true
+                      });
+                      setRestockCustomQty((prev) => {
+                        const next = { ...prev };
+                        delete next[p.id];
+                        return next;
+                      });
+                      showToast(`تمت إضافة ${nextStock} قطعة لـ "${p.name}" وعاد للظهور للزبائن ✅`);
+                    };
+
+                    return (
+                      <div
+                        key={`oos-${p.id}`}
+                        className="p-4 bg-[#121218] border border-red-500/45 hover:border-red-400 rounded-xl space-y-3 transition-all shadow-sm"
+                      >
+                        <div className="flex gap-3">
+                          <div className="relative shrink-0">
+                            <img
+                              src={p.image}
+                              alt={p.name}
+                              referrerPolicy="no-referrer"
+                              className="w-16 h-16 object-contain rounded-lg border border-red-500/40 bg-[#09090B] p-1 opacity-80"
+                            />
+                            {imageCount > 1 && (
+                              <span className="absolute -bottom-1 -right-1 px-1.5 py-0.2 bg-[#D4AF37] text-black text-[9px] font-bold rounded-full">
+                                {imageCount} صور
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                              <span className="px-1.5 py-0.2 rounded bg-red-950/70 border border-red-500/40 text-[9.5px] font-bold text-red-300 flex items-center gap-1">
+                                <EyeOff className="w-2.5 h-2.5" />
+                                <span>مخفي عن الزبائن</span>
+                              </span>
+                              <span className="text-[11px] text-[#E8C96D] font-semibold">{p.categoryLabel}</span>
+                            </div>
+                            <h4 className="text-xs font-bold text-neutral-100 truncate">{p.name}</h4>
+                            <div className="text-sm font-bold text-[#E8C96D] font-mono mt-1">
+                              {formatPrice(p.priceUSD, currency)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {prodVariants.length > 0 ? (
+                          <div className="p-2.5 rounded-xl bg-[#09090B] border border-red-500/35 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-red-300">
+                                {p.customOptionLabel?.trim() || 'إعادة تعبئة مخزون الخانات / الألوان'}:
+                              </span>
+                              <span className="text-[10px] font-mono font-bold text-red-400">
+                                الإجمالي: 0 قطعة
+                              </span>
+                            </div>
+                            <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                              {prodVariants.map((v, vIdx) => (
+                                <div
+                                  key={v.name}
+                                  className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-[#121218] border border-red-500/25"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {v.image ? (
+                                      <img
+                                        src={v.image}
+                                        alt={v.name}
+                                        referrerPolicy="no-referrer"
+                                        className="w-7 h-7 rounded object-contain bg-[#09090B] border border-[#D4AF37]/30 shrink-0 p-0.5"
+                                      />
+                                    ) : (
+                                      <div className="w-7 h-7 rounded bg-[#09090B] border border-[#D4AF37]/25 flex items-center justify-center text-[9px] text-neutral-400 shrink-0">
+                                        صورة
+                                      </div>
+                                    )}
+                                    <div className="min-w-0">
+                                      <span className="text-[11px] font-bold text-neutral-100 block truncate">
+                                        {v.name}
+                                      </span>
+                                      <span className="text-[9px] font-mono font-bold text-red-400">
+                                        نفذ (0)
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {[1, 5, 10].map((addAmt) => (
+                                      <button
+                                        key={addAmt}
+                                        type="button"
+                                        onClick={() => {
+                                          const nextVariants = prodVariants.map((item, idx) =>
+                                            idx === vIdx ? { ...item, stockCount: item.stockCount + addAmt } : item
+                                          );
+                                          const nextTotal = nextVariants.reduce((s, item) => s + item.stockCount, 0);
+                                          onUpdateProduct({
+                                            ...p,
+                                            variantOptions: nextVariants,
+                                            customOptions: nextVariants.map((item) => item.name),
+                                            stockCount: nextTotal,
+                                            inStock: nextTotal > 0
+                                          });
+                                          showToast(`تمت إضافة +${addAmt} لخيار "${v.name}" في "${p.name}" وعاد للظهور للزبائن ✅`);
+                                        }}
+                                        className="px-2 py-1 rounded bg-[#1C1A13] hover:bg-[#D4AF37] hover:text-black border border-[#D4AF37]/40 text-[#E8C96D] font-mono font-bold text-[10px] cursor-pointer transition-colors"
+                                        title={`إضافة ${addAmt} قطع وإظهار المنتج بالمتجر`}
+                                      >
+                                        +{addAmt}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="p-3 rounded-xl bg-red-950/35 border border-red-500/35 space-y-2.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-red-300">المخزون: نفذ (0 قطعة)</span>
+                              <span className="text-[10px] text-neutral-400">أضف عدداً لإعادته للمتجر</span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              {[1, 5, 10].map((qty) => (
+                                <button
+                                  key={qty}
+                                  type="button"
+                                  onClick={() => handleQuickRestockSimple(qty)}
+                                  className="flex-1 py-1.5 rounded-lg bg-[#1C1A13] hover:bg-[#D4AF37] hover:text-black border border-[#D4AF37]/45 text-[#E8C96D] text-xs font-mono font-bold cursor-pointer transition-colors"
+                                >
+                                  +{qty}
+                                </button>
+                              ))}
+                            </div>
+
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const parsed = Math.floor(Number(normalizeDigitsOnly(customVal)) || 0);
+                                if (parsed <= 0) {
+                                  showToast('أدخل عدداً أكبر من الصفر لإعادة عرض المنتج');
+                                  return;
+                                }
+                                handleQuickRestockSimple(parsed);
+                              }}
+                              className="flex items-center gap-1.5"
+                            >
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="كمية مخصصة..."
+                                value={customVal}
+                                onChange={(e) =>
+                                  setRestockCustomQty((prev) => ({
+                                    ...prev,
+                                    [p.id]: normalizeDigitsOnly(e.target.value)
+                                  }))
+                                }
+                                className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#09090B] border border-[#D4AF37]/35 focus:border-[#D4AF37] rounded-lg text-xs font-mono text-neutral-100 placeholder-neutral-500 outline-none text-center"
+                              />
+                              <button
+                                type="submit"
+                                className="px-3 py-1.5 rounded-lg gold-gradient-bg text-black text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+                              >
+                                إعادة عرض
+                              </button>
+                            </form>
+                          </div>
+                        )}
+
+                        <div className="pt-2 border-t border-red-500/20 flex items-center justify-between text-xs gap-2">
+                          <span className="text-[10px] text-neutral-400">
+                            بمجرد زيادة العدد يرجع للمتجر تلقائياً
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditProductModal(p)}
+                              className="p-1.5 text-neutral-400 hover:text-[#E8C96D] bg-[#09090B] border border-[#D4AF37]/30 rounded-md cursor-pointer"
+                              title="تعديل تفاصيل وسعر ومخزون المنتج"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteProduct(p.id)}
+                              className="p-1.5 text-neutral-400 hover:text-red-500 bg-[#09090B] border border-[#D4AF37]/30 rounded-md cursor-pointer"
+                              title="حذف المنتج نهائياً"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })()}

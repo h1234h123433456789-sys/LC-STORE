@@ -389,11 +389,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         </span>
                       ) : (
                         <span className="text-emerald-300 font-bold text-xs bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/40 flex items-center gap-1.5">
-                          <Package className="w-3.5 h-3.5 text-emerald-600" />
+                          <Package className="w-3.5 h-3.5 text-emerald-500" />
                           <span>
                             {activeVariant
-                              ? `المخزون المتوفر (${activeVariant.name}): ${stockCount} قطعة`
-                              : `المخزون المتوفر: ${stockCount} قطعة`}
+                              ? `متوفر للطلب (${activeVariant.name})`
+                              : 'متوفر للطلب'}
                           </span>
                         </span>
                       )}
@@ -479,7 +479,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         </span>
                         {activeVariant && (
                           <span className="text-[11px] font-bold text-[#E8C96D] bg-[#121218] px-2.5 py-0.5 rounded-lg border border-[#D4AF37]/40">
-                            المحدد: {activeVariant.name} ({activeVariant.stockCount > 0 ? `متوفر ${activeVariant.stockCount} قطعة` : 'نفذ من المخزون'})
+                            المحدد: {activeVariant.name} ({activeVariant.stockCount > 0 ? 'متوفر' : 'نفذ من المخزون'})
                           </span>
                         )}
                       </div>
@@ -515,7 +515,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                                     isSelected ? 'text-black/80 font-extrabold' : isVarOut ? 'text-red-500' : 'text-[#E8C96D]'
                                   }`}
                                 >
-                                  {isVarOut ? 'نفذ من المخزون' : `المتوفر: ${v.stockCount}`}
+                                  {isVarOut ? 'نفذ من المخزون' : 'متوفر'}
                                 </span>
                               </div>
                               {isSelected && <Check className="w-3.5 h-3.5 text-black shrink-0" />}
@@ -530,7 +530,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <div className="bg-[#09090B] p-3 rounded-xl border border-[#D4AF37]/30 flex items-center justify-between">
                     <div className="text-xs">
                       <span className="font-bold text-neutral-100 block">
-                        الكمية المطلوبة {stockCount > 0 ? `(المتوفر${activeVariant ? ` لـ ${activeVariant.name}` : ''}: ${stockCount})` : '(نفذ المخزون)'}:
+                        الكمية المطلوبة {isOutOfStock ? '(غير متوفر حالياً)' : ''}:
                       </span>
                       {quantity > 1 && (
                         <span className="text-[11px] text-[#E8C96D] font-bold font-mono">
@@ -555,7 +555,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         disabled={isOutOfStock || quantity >= stockCount}
                         onClick={() => setQuantity((q) => Math.min(stockCount, q + 1))}
                         className="p-1.5 rounded-lg hover:bg-[#09090B] text-neutral-400 hover:text-neutral-100 disabled:opacity-40 transition-colors cursor-pointer active:scale-90"
-                        title={quantity >= stockCount ? 'وصلت للحد الأقصى المتوفر في المخزون' : 'زيادة الكمية'}
+                        title="زيادة الكمية"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>

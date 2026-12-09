@@ -176,18 +176,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               </span>
               {isSelectedOptionOutOfStock ? (
                 <span className="text-[9.5px] text-red-300 font-bold shrink-0 flex items-center gap-1 bg-red-950/60 px-1.5 py-0.5 rounded border border-red-500/40">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-950/600 inline-block" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" />
                   <span>{activeVariant ? `نفذ (${activeVariant.name})` : 'نفذ من المخزون'}</span>
-                </span>
-              ) : stockCount <= 3 ? (
-                <span className="text-[9.5px] text-amber-300 font-bold shrink-0 flex items-center gap-1 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-500/40">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-950/600 inline-block animate-pulse" />
-                  <span>{activeVariant ? `${activeVariant.name}: متبقي ${stockCount}!` : `متبقي ${stockCount} فقط!`}</span>
                 </span>
               ) : (
                 <span className="text-[9.5px] text-emerald-300 font-bold shrink-0 flex items-center gap-1 bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/40">
-                  <Package className="w-2.5 h-2.5 text-emerald-600" />
-                  <span>{activeVariant ? `مخزون ${activeVariant.name}: ${stockCount}` : `المخزون: ${stockCount}`}</span>
+                  <Package className="w-2.5 h-2.5 text-emerald-500" />
+                  <span>{activeVariant ? `${activeVariant.name}: متوفر` : 'متوفر للطلب'}</span>
                 </span>
               )}
             </div>
@@ -235,7 +230,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                             ? 'bg-[#1C1C24] text-neutral-400 border-neutral-800 line-through'
                             : 'bg-[#09090B] text-neutral-200 border-[#D4AF37]/30 hover:border-[#D4AF37]'
                         }`}
-                        title={isVarOut ? `${v.name} (نفذ من المخزون)` : `${v.name} (المتوفر: ${v.stockCount})`}
+                        title={isVarOut ? `${v.name} (نفذ من المخزون)` : `${v.name} (متوفر)`}
                       >
                         {v.image && (
                           <img
@@ -246,9 +241,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                           />
                         )}
                         <span>{v.name}</span>
-                        <span className={`text-[9px] font-mono ${isSelected ? 'text-black/80' : isVarOut ? 'text-red-500' : 'text-[#E8C96D]'}`}>
-                          ({isVarOut ? 'نفذ' : v.stockCount})
-                        </span>
+                        {isVarOut && (
+                          <span className="text-[9px] font-mono text-red-500">
+                            (نفذ)
+                          </span>
+                        )}
                       </button>
                     );
                   })}

@@ -243,9 +243,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           <div className="flex-1 min-w-0 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
                               <h4 className="text-xs sm:text-sm font-bold text-neutral-100 line-clamp-1">{item.product.name}</h4>
-                              <span className="text-[10px] text-neutral-400 font-mono shrink-0">
-                                المتوفر: {maxStock}
-                              </span>
                             </div>
                             {item.selectedOption && (
                               <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1C1A13] border border-[#D4AF37]/40 text-[10px] font-bold text-[#E8C96D]">

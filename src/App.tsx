@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
-import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, doesProductBelongToList, sortProductLists } from './types';
+import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, isProductInStock, doesProductBelongToList, sortProductLists } from './types';
 import { INITIAL_PRODUCTS } from './data/initialProducts';
 import { 
   testConnection, 
@@ -1266,6 +1266,11 @@ export default function App() {
     };
   }, [isAnyModalOpen]);
 
+  // Customer-visible store catalog: completely exclude products whose total inventory is 0
+  const inStockStoreProducts = useMemo(() => {
+    return products.filter((p) => isProductInStock(p));
+  }, [products]);
+
   // Dynamic Categories filtered by the active List (Hierarchical 2-tier structure)
   const dynamicCategories = useMemo(() => {
     if (activeListId !== 'all') {
@@ -1280,8 +1285,8 @@ export default function App() {
           }
         });
 
-        // Also include categories of products that belong to this list
-        const listProducts = products.filter((p) =>
+        // Also include categories of available products that belong to this list
+        const listProducts = inStockStoreProducts.filter((p) =>
           doesProductBelongToList(p, activeList, productLists)
         );
 
@@ -1299,10 +1304,10 @@ export default function App() {
       }
     }
 
-    // Default: all categories across the entire store
+    // Default: categories across available products in the store
     const list = [{ id: 'all', label: 'كافة الأقسام' }];
     const unique = new Map<string, string>();
-    products.forEach((p) => {
+    inStockStoreProducts.forEach((p) => {
       if (p && p.categoryLabel && p.categoryLabel.trim()) {
         unique.set(p.categoryLabel.trim(), p.categoryLabel.trim());
       }
@@ -1319,7 +1324,7 @@ export default function App() {
       list.push({ id, label });
     });
     return list;
-  }, [products, activeListId, productLists]);
+  }, [inStockStoreProducts, activeListId, productLists]);
 
   // Helper to get effective available stock count for a product (or a specific variant option)
   const getProductStock = (p: Product, selectedOption?: string): number => {
@@ -1408,7 +1413,7 @@ export default function App() {
     const storeProduct = products.find((p) => p.id === productId);
     const maxStock = storeProduct ? getProductStock(storeProduct, selectedOption) : 999;
     if (quantity > maxStock) {
-      showToast(`الكمية المتوفرة في المخزون هي ${maxStock} قطعة فقط`);
+      showToast('عذراً، هذا هو الحد الأقصى المسموح به للطلب حالياً');
     }
     const clampedQty = Math.max(1, Math.min(quantity, maxStock || 1));
 
@@ -1996,18 +2001,18 @@ export default function App() {
     }
   };
 
-  // Randomized product list for storefront & marquee (fresh random order every visit)
+  // Randomized product list for storefront & marquee (fresh random order every visit, in-stock only)
   const randomizedProducts = useMemo(() => {
-    return [...products].sort(
+    return [...inStockStoreProducts].sort(
       (a, b) =>
         getSeededProductWeight(a?.id || '', shuffleSeed) -
         getSeededProductWeight(b?.id || '', shuffleSeed)
     );
-  }, [products, shuffleSeed]);
+  }, [inStockStoreProducts, shuffleSeed]);
 
-  // Filtered products for customer storefront
+  // Filtered products for customer storefront (strictly excludes depleted products)
   const filteredProducts = useMemo(() => {
-    return products
+    return inStockStoreProducts
       .filter((p) => {
         if (!p) return false;
 
@@ -2049,7 +2054,7 @@ export default function App() {
           getSeededProductWeight(b?.id || '', shuffleSeed)
         );
       });
-  }, [products, activeListId, productLists, activeCategory, searchQuery, sortBy, shuffleSeed]);
+  }, [inStockStoreProducts, activeListId, productLists, activeCategory, searchQuery, sortBy, shuffleSeed]);
 
   const totalCartCount = cart.reduce((sum, item) => sum + (item?.quantity || 0), 0);
 
@@ -2189,7 +2194,7 @@ export default function App() {
           const el = document.getElementById('catalog');
           el?.scrollIntoView({ behavior: 'smooth' });
         }}
-        hasProducts={products.length > 0}
+        hasProducts={inStockStoreProducts.length > 0}
         freeShippingConfig={freeShippingConfig}
       />
 
@@ -2205,7 +2210,7 @@ export default function App() {
       <main id="catalog" className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-3.5">
         
         {/* Admin-Created Custom Lists & Collections (Compact Box) */}
-        {productLists.length > 0 && products.length > 0 && (
+        {productLists.length > 0 && inStockStoreProducts.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -2245,11 +2250,11 @@ export default function App() {
                 }`}
               >
                 <span>كافة المعروضات</span>
-                <span className="mr-1 text-[9.5px] opacity-85 font-mono">({products.length})</span>
+                <span className="mr-1 text-[9.5px] opacity-85 font-mono">({inStockStoreProducts.length})</span>
               </button>
 
               {productLists.map((list) => {
-                const count = products.filter((p) =>
+                const count = inStockStoreProducts.filter((p) =>
                   doesProductBelongToList(p, list, productLists)
                 ).length;
                 const isSelected = activeListId === list.id;
@@ -2318,7 +2323,7 @@ export default function App() {
         )}
 
         {/* Dynamic Category Filter Controls & Search Studio Box (Compact) */}
-        {products.length > 0 && (
+        {inStockStoreProducts.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -2421,6 +2426,8 @@ export default function App() {
                   ? 'تجاوز المتجر حد القراءة المجاني اليومي مؤقتاً'
                   : products.length === 0
                   ? 'المتجر قيد التجهيز والتحديث'
+                  : inStockStoreProducts.length === 0
+                  ? 'لا توجد منتجات متوفرة حالياً'
                   : 'لا توجد منتجات مطابقة لهذا البحث'}
               </h3>
               <p className="text-xs text-neutral-400 leading-relaxed">
@@ -2430,6 +2437,8 @@ export default function App() {
                   ? 'انتهت حصة القراءة المجانية اليومية في الخادم وسيعود التحميل تلقائياً بعد تجدد الحصة اليومية (11:00 صباحاً بتوقيت العراق).'
                   : products.length === 0
                   ? 'أهلاً بكم في متجر LC! إذا تأخر ظهور المنتجات على الشبكة يمكنك الضغط على زر التحديث بالأسفل.'
+                  : inStockStoreProducts.length === 0
+                  ? 'جميع المعروضات نفذت كميتها مؤقتاً وسيتم إعادة تزويدها وتوفيرها في المتجر قريباً.'
                   : 'يمكنك مسح البحث أو اختيار تصنيف آخر لعرض باقي المعروضات.'}
               </p>
             </div>

@@ -89,6 +89,25 @@ export function getProductVariants(product?: Product | null): ProductVariantOpti
   return [];
 }
 
+export function getTotalProductStock(product?: Product | null): number {
+  if (!product) return 0;
+  const variants = getProductVariants(product);
+  if (variants.length > 0) {
+    return variants.reduce(
+      (sum, v) => sum + Math.max(0, Math.floor(Number(v.stockCount) || 0)),
+      0
+    );
+  }
+  if (product.inStock === false) return 0;
+  return typeof product.stockCount === 'number'
+    ? Math.max(0, Math.floor(product.stockCount))
+    : 10;
+}
+
+export function isProductInStock(product?: Product | null): boolean {
+  return getTotalProductStock(product) > 0;
+}
+
 export interface CartItem {
   product: Product;
   quantity: number;
