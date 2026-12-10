@@ -48,9 +48,10 @@ import {
   Key,
   Smartphone,
   MessageCircle,
-  Truck
+  Truck,
+  Minus
 } from 'lucide-react';
-import { Product, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
+import { Product, CartItem, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD } from '../utils/formatters';
 import { compressImageFile, estimateDataUrlBytes } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
@@ -106,6 +107,7 @@ interface AdminPortalProps {
   onDeleteCategory?: (cat: string) => void;
   onRenameCategory?: (oldCat: string, newCat: string) => void;
   onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'delivered') => void;
+  onUpdateOrderPricing?: (orderId: string, updatedItems: CartItem[]) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => void;
   freeShippingConfig?: FreeShippingConfig;
   onUpdateFreeShippingConfig?: (config: FreeShippingConfig) => void;
@@ -135,6 +137,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onDeleteCategory,
   onRenameCategory,
   onUpdateOrderStatus,
+  onUpdateOrderPricing,
   onDeleteOrder,
   freeShippingConfig = { enabled: true, minOrderAmountIQD: 50000 },
   onUpdateFreeShippingConfig,
@@ -553,6 +556,107 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [rejectReason, setRejectReason] = useState<string>('الزبون لم يستلم الطلب عند وصول المندوب');
   const [customRejectReason, setCustomRejectReason] = useState('');
   const [isRejectingOrder, setIsRejectingOrder] = useState(false);
+
+  // Per-order-item price adjustment drafts: keyed by `${orderId}::${itemIdx}`
+  const [orderItemPriceDrafts, setOrderItemPriceDrafts] = useState<Record<string, string>>({});
+  const [savingOrderPriceId, setSavingOrderPriceId] = useState<string | null>(null);
+
+  const getOrderItemEffectiveUnitPrice = (ord: Order, idx: number, item: CartItem): number => {
+    const key = `${ord.id}::${idx}`;
+    if (Object.prototype.hasOwnProperty.call(orderItemPriceDrafts, key)) {
+      const cleaned = normalizeDigitsOnly(orderItemPriceDrafts[key] || '');
+      if (!cleaned) return 0;
+      const parsed = Number(cleaned);
+      return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+    }
+    return Math.max(0, Math.round(toIQD(item?.product?.priceUSD ?? 0)));
+  };
+
+  const hasUnsavedOrderPriceChanges = (ord: Order): boolean => {
+    return (ord.items || []).some((item, idx) => {
+      const key = `${ord.id}::${idx}`;
+      if (!Object.prototype.hasOwnProperty.call(orderItemPriceDrafts, key)) return false;
+      const savedPrice = Math.max(0, Math.round(toIQD(item?.product?.priceUSD ?? 0)));
+      const effectivePrice = getOrderItemEffectiveUnitPrice(ord, idx, item);
+      return effectivePrice !== savedPrice;
+    });
+  };
+
+  const setOrderItemDraftPrice = (orderId: string, idx: number, rawDigits: string) => {
+    const key = `${orderId}::${idx}`;
+    setOrderItemPriceDrafts((prev) => ({
+      ...prev,
+      [key]: normalizeDigitsOnly(rawDigits)
+    }));
+  };
+
+  const stepOrderItemDraftPrice = (ord: Order, idx: number, item: CartItem, deltaIQD: number) => {
+    const current = getOrderItemEffectiveUnitPrice(ord, idx, item);
+    const next = Math.max(0, current + deltaIQD);
+    setOrderItemDraftPrice(ord.id, idx, String(next));
+  };
+
+  const clearOrderPriceDrafts = (orderId: string) => {
+    setOrderItemPriceDrafts((prev) => {
+      const next: Record<string, string> = {};
+      Object.keys(prev).forEach((k) => {
+        if (!k.startsWith(`${orderId}::`)) {
+          next[k] = prev[k];
+        }
+      });
+      return next;
+    });
+  };
+
+  const buildOrderWithEffectivePrices = (ord: Order): Order => {
+    const updatedItems: CartItem[] = (ord.items || []).map((item, idx) => {
+      const effectivePrice = getOrderItemEffectiveUnitPrice(ord, idx, item);
+      return {
+        ...item,
+        product: {
+          ...item.product,
+          priceUSD: effectivePrice,
+          priceIQD: effectivePrice
+        }
+      };
+    });
+    const newSubtotal = updatedItems.reduce(
+      (sum, it) => sum + Math.max(0, Math.round(Number(it?.product?.priceUSD ?? 0))) * (it?.quantity || 1),
+      0
+    );
+    const minAmountIQD = freeShippingConfig?.minOrderAmountIQD || 50000;
+    const nextIsFreeShipping = Boolean(
+      freeShippingConfig?.enabled ? (minAmountIQD > 0 && newSubtotal >= minAmountIQD) : ord.isFreeShipping
+    );
+    const nextShippingUSD = nextIsFreeShipping ? 0 : 5000;
+    return {
+      ...ord,
+      items: updatedItems,
+      subtotalUSD: newSubtotal,
+      shippingUSD: nextShippingUSD,
+      totalUSD: newSubtotal,
+      isFreeShipping: nextIsFreeShipping
+    };
+  };
+
+  const handleSaveOrderPriceAdjustments = async (ord: Order) => {
+    if (!onUpdateOrderPricing) return;
+    setSavingOrderPriceId(ord.id);
+    try {
+      const updated = buildOrderWithEffectivePrices(ord);
+      await onUpdateOrderPricing(ord.id, updated.items);
+      clearOrderPriceDrafts(ord.id);
+    } finally {
+      setSavingOrderPriceId(null);
+    }
+  };
+
+  const handleApproveOrderWithPriceSync = async (ord: Order) => {
+    if (onUpdateOrderPricing && hasUnsavedOrderPriceChanges(ord)) {
+      await handleSaveOrderPriceAdjustments(ord);
+    }
+    onUpdateOrderStatus(ord.id, 'approved');
+  };
 
   // PIN Change State & Visual Toggles
   const [newPinCode, setNewPinCode] = useState('');
@@ -2381,153 +2485,299 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                     {/* Items Purchased List */}
                     <div className="space-y-2 text-xs">
-                      <div className="font-bold text-neutral-200">المنتجات في الطلب:</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {(ord.items || []).map((item, idx) => (
-                          <div
-                            key={`${item?.product?.id || idx}-${item?.selectedOption || ''}`}
-                            className="p-2.5 rounded-lg bg-[#09090B] border border-[#D4AF37]/25 flex items-center justify-between gap-2"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <img
-                                src={item?.selectedOptionImage || item?.product?.image || '/icon.svg'}
-                                alt={item?.product?.name || 'منتج'}
-                                referrerPolicy="no-referrer"
-                                className="w-10 h-10 object-contain rounded-md border border-[#D4AF37]/30 bg-[#121218] shrink-0"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-neutral-100 text-xs sm:text-sm">{item?.product?.name || 'منتج'}</span>
-                                </div>
-                                {item?.selectedOption && (
-                                  <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1C1A13] border border-[#D4AF37]/60 text-[11px] font-extrabold text-[#E8C96D] shadow-2xs">
-                                    <span>{item.selectedOptionLabel || item.product?.customOptionLabel || 'الخانة المحددة'}:</span>
-                                    <span className="text-neutral-100 underline">{item.selectedOption}</span>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-bold text-neutral-200">المنتجات في الطلب:</span>
+                        {onUpdateOrderPricing && (ord.status === 'pending' || ord.status === 'rejected') && (
+                          <span className="text-[11px] text-[#E8C96D]/90 flex items-center gap-1">
+                            <Edit3 className="w-3 h-3" />
+                            <span>يمكنك تعديل سعر أي منتج بالزيادة أو النقصان قبل الموافقة على الطلب</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {(ord.items || []).map((item, idx) => {
+                          const canAdjustPrices = Boolean(onUpdateOrderPricing) && (ord.status === 'pending' || ord.status === 'rejected');
+                          const draftKey = `${ord.id}::${idx}`;
+                          const hasDraftVal = Object.prototype.hasOwnProperty.call(orderItemPriceDrafts, draftKey);
+                          const savedUnitPrice = Math.max(0, Math.round(toIQD(item?.product?.priceUSD ?? 0)));
+                          const effectiveUnitPrice = getOrderItemEffectiveUnitPrice(ord, idx, item);
+                          const qty = item?.quantity || 1;
+                          const effectiveLineTotal = effectiveUnitPrice * qty;
+                          const catalogMatch = products.find((p) => p.id === item?.product?.id);
+                          const catalogUnitPrice = catalogMatch ? Math.max(0, Math.round(toIQD(catalogMatch.priceUSD))) : null;
+                          const isCustomAdjusted = catalogUnitPrice !== null && effectiveUnitPrice !== catalogUnitPrice;
+                          const isDirtyItem = hasDraftVal && effectiveUnitPrice !== savedUnitPrice;
+
+                          return (
+                            <div
+                              key={`${item?.product?.id || idx}-${item?.selectedOption || ''}`}
+                              className={`p-3 rounded-xl bg-[#09090B] border space-y-2.5 transition-colors ${
+                                isDirtyItem
+                                  ? 'border-amber-400/70 bg-amber-950/10'
+                                  : isCustomAdjusted
+                                  ? 'border-[#D4AF37]/55'
+                                  : 'border-[#D4AF37]/25'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  <img
+                                    src={item?.selectedOptionImage || item?.product?.image || '/icon.svg'}
+                                    alt={item?.product?.name || 'منتج'}
+                                    referrerPolicy="no-referrer"
+                                    className="w-10 h-10 object-contain rounded-md border border-[#D4AF37]/30 bg-[#121218] shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-bold text-neutral-100 text-xs sm:text-sm">{item?.product?.name || 'منتج'}</span>
+                                      {isCustomAdjusted && catalogUnitPrice !== null && (
+                                        <span
+                                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                            effectiveUnitPrice < catalogUnitPrice
+                                              ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+                                              : 'bg-amber-950/70 text-amber-300 border-amber-500/40'
+                                          }`}
+                                        >
+                                          {effectiveUnitPrice < catalogUnitPrice ? 'سعر مخفّض' : 'سعر مضاف'}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {item?.selectedOption && (
+                                      <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1C1A13] border border-[#D4AF37]/60 text-[11px] font-extrabold text-[#E8C96D] shadow-2xs">
+                                        <span>{item.selectedOptionLabel || item.product?.customOptionLabel || 'الخانة المحددة'}:</span>
+                                        <span className="text-neutral-100 underline">{item.selectedOption}</span>
+                                      </div>
+                                    )}
+                                    <div className="flex items-center gap-2 text-[11px] text-neutral-400 mt-1 flex-wrap">
+                                      <span>الكمية المطلوبة: <strong className="text-neutral-100 font-mono">{qty}</strong></span>
+                                      <span>·</span>
+                                      <span>سعر القطعة: <strong className="text-neutral-200 font-mono">{effectiveUnitPrice.toLocaleString('ar-IQ')} د.ع</strong></span>
+                                    </div>
                                   </div>
-                                )}
-                                <div className="flex items-center gap-2 text-[11px] text-neutral-400 mt-1">
-                                  <span>الكمية المطلوبة: <strong className="text-neutral-100 font-mono">{item?.quantity || 1}</strong></span>
+                                </div>
+                                <div className="text-left shrink-0">
+                                  <span className="font-bold text-[#E8C96D] tabular-nums block font-mono">
+                                    {effectiveLineTotal.toLocaleString('ar-IQ')} د.ع
+                                  </span>
+                                  {isCustomAdjusted && catalogUnitPrice !== null && (
+                                    <span className="text-[10px] text-neutral-500 line-through font-mono block">
+                                      {(catalogUnitPrice * qty).toLocaleString('ar-IQ')} د.ع
+                                    </span>
+                                  )}
                                 </div>
                               </div>
+
+                              {/* Admin Inline Price Control Bar for Pending / Re-openable Orders */}
+                              {canAdjustPrices && (
+                                <div className="pt-2 border-t border-[#D4AF37]/20 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[11px] text-neutral-400 font-semibold">تعديل سعر القطعة:</span>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => stepOrderItemDraftPrice(ord, idx, item, -1000)}
+                                      disabled={effectiveUnitPrice <= 0}
+                                      className="h-7 px-2 rounded-lg bg-[#181820] hover:bg-red-950/60 border border-[#D4AF37]/30 hover:border-red-500/50 text-red-300 disabled:opacity-35 font-mono text-[11px] font-bold flex items-center gap-0.5 transition-colors cursor-pointer"
+                                      title="تنقيص 1,000 د.ع من سعر القطعة"
+                                    >
+                                      <Minus className="w-3 h-3" />
+                                      <span>1,000</span>
+                                    </button>
+
+                                    <div className="relative flex items-center">
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        dir="ltr"
+                                        value={hasDraftVal ? orderItemPriceDrafts[draftKey] : String(savedUnitPrice)}
+                                        onChange={(e) => setOrderItemDraftPrice(ord.id, idx, e.target.value)}
+                                        className="w-24 h-7 px-2 text-center font-mono text-xs font-bold bg-[#121218] text-[#E8C96D] border border-[#D4AF37]/45 rounded-lg outline-none focus:border-[#D4AF37]"
+                                        aria-label={`سعر القطعة لـ ${item?.product?.name || 'المنتج'}`}
+                                      />
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => stepOrderItemDraftPrice(ord, idx, item, 1000)}
+                                      className="h-7 px-2 rounded-lg bg-[#181820] hover:bg-emerald-950/60 border border-[#D4AF37]/30 hover:border-emerald-500/50 text-emerald-300 font-mono text-[11px] font-bold flex items-center gap-0.5 transition-colors cursor-pointer"
+                                      title="زيادة 1,000 د.ع على سعر القطعة"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      <span>1,000</span>
+                                    </button>
+
+                                    {catalogUnitPrice !== null && effectiveUnitPrice !== catalogUnitPrice && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setOrderItemDraftPrice(ord.id, idx, String(catalogUnitPrice))}
+                                        className="h-7 px-2 rounded-lg bg-[#181820] hover:bg-[#242430] border border-neutral-700 text-neutral-300 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                        title={`إرجاع لسعر المتجر الأصلي (${catalogUnitPrice.toLocaleString('ar-IQ')} د.ع)`}
+                                      >
+                                        <RotateCcw className="w-3 h-3" />
+                                        <span>الأصلي</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                            <span className="font-bold text-[#E8C96D] tabular-nums shrink-0">
-                              {formatPrice((item?.product?.priceUSD || 0) * (item?.quantity || 1), ord.currency)}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
 
                     {/* Footer Row: Total Cash to Collect & Action Buttons (Approve / Reject) */}
-                    <div className="pt-3 border-t border-[#D4AF37]/25 flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="text-xs text-neutral-300 font-semibold">سعر المنتجات:</span>
-                        <span className="text-lg font-bold gold-gradient-text tabular-nums font-mono">
-                          {formatPrice(ord.totalUSD, ord.currency)}
-                        </span>
-                        {(ord.isFreeShipping || ord.shippingUSD === 0) ? (
-                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-emerald-950/60 text-emerald-300 border border-emerald-500/40">
-                            + توصيل مجاني 🎉
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40 font-mono">
-                            + 5,000 د.ع توصيل
-                          </span>
-                        )}
-                      </div>
+                    {(() => {
+                      const hasUnsavedChanges = hasUnsavedOrderPriceChanges(ord);
+                      const effectiveOrder = hasUnsavedChanges ? buildOrderWithEffectivePrices(ord) : ord;
+                      const displayedSubtotal = Math.max(
+                        0,
+                        Math.round(
+                          hasUnsavedChanges
+                            ? effectiveOrder.totalUSD
+                            : toIQD(ord.totalUSD)
+                        )
+                      );
+                      const displayedIsFreeShipping = effectiveOrder.isFreeShipping || effectiveOrder.shippingUSD === 0;
+                      const isSavingThisOrder = savingOrderPriceId === ord.id;
 
-                      {/* Primary Owner Actions */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        {ord.status === 'pending' && (
-                          <>
+                      return (
+                        <div className="pt-3 border-t border-[#D4AF37]/25 flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="text-xs text-neutral-300 font-semibold">
+                              {hasUnsavedChanges ? 'سعر المنتجات بعد التعديل:' : 'سعر المنتجات:'}
+                            </span>
+                            <span className={`text-lg font-bold tabular-nums font-mono ${hasUnsavedChanges ? 'text-amber-300' : 'gold-gradient-text'}`}>
+                              {displayedSubtotal.toLocaleString('ar-IQ')} د.ع
+                            </span>
+                            {displayedIsFreeShipping ? (
+                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-emerald-950/60 text-emerald-300 border border-emerald-500/40">
+                                + توصيل مجاني 🎉
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40 font-mono">
+                                + 5,000 د.ع توصيل
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Primary Owner Actions */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {hasUnsavedChanges && onUpdateOrderPricing && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isSavingThisOrder}
+                                  onClick={() => handleSaveOrderPriceAdjustments(ord)}
+                                  className="px-3.5 py-2 text-xs font-bold text-black gold-gradient-bg hover:brightness-110 disabled:opacity-60 rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                                >
+                                  {isSavingThisOrder ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                  <span>حفظ السعر المعدل</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingThisOrder}
+                                  onClick={() => clearOrderPriceDrafts(ord.id)}
+                                  className="px-3 py-2 text-xs font-bold text-neutral-300 hover:text-white bg-[#181820] hover:bg-[#242430] border border-neutral-700 rounded-lg transition-all cursor-pointer"
+                                >
+                                  إلغاء التعديل
+                                </button>
+                              </>
+                            )}
+
+                            {ord.status === 'pending' && (
+                              <>
+                                <button
+                                  disabled={isSavingThisOrder}
+                                  onClick={() => handleApproveOrderWithPriceSync(ord)}
+                                  className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                                >
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  <span>{hasUnsavedChanges ? 'حفظ السعر والموافقة على الطلب' : 'موافقة على الطلب'}</span>
+                                </button>
+
+                                <button
+                                  onClick={() => {
+                                    setOrderToReject(ord);
+                                    setRejectReason('الزبون ألغى الطلب أو تعذر التواصل معه');
+                                    setCustomRejectReason('');
+                                  }}
+                                  className="px-3.5 py-2 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-600 border border-red-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                                >
+                                  <XCircle className="w-4 h-4" />
+                                  <span>رفض الطلب</span>
+                                </button>
+                              </>
+                            )}
+
+                            {ord.status === 'approved' && (
+                              <>
+                                <button
+                                  onClick={() => onUpdateOrderStatus(ord.id, 'delivered')}
+                                  className="px-4 py-2 text-xs font-bold text-black gold-gradient-bg hover:brightness-110 rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                                >
+                                  <Banknote className="w-4 h-4 fill-black" />
+                                  <span>تم التوصيل واستلام الكاش من الزبون</span>
+                                </button>
+
+                                {/* Rejection button in approved state in case customer didn't receive */}
+                                <button
+                                  onClick={() => {
+                                    setOrderToReject(ord);
+                                    setRejectReason('الزبون لم يستلم الطلب عند وصول المندوب');
+                                    setCustomRejectReason('');
+                                  }}
+                                  className="px-3.5 py-2 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-600 border border-red-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                                  title="رفض الطلب إذا تعذر التسليم أو رفض الزبون الاستلام"
+                                >
+                                  <XCircle className="w-4 h-4" />
+                                  <span>رفض الطلب (لم يستلم الزبون)</span>
+                                </button>
+                              </>
+                            )}
+
+                            {ord.status === 'rejected' && (
+                              <button
+                                disabled={isSavingThisOrder}
+                                onClick={async () => {
+                                  await handleApproveOrderWithPriceSync(ord);
+                                  showToast(`تم إعادة تفعيل الطلب #${ord.orderNumber} والموافقة عليه`);
+                                }}
+                                className="px-3 py-2 text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 disabled:opacity-60 border border-emerald-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>{hasUnsavedChanges ? 'حفظ السعر وإعادة الموافقة' : 'إعادة فتح والموافقة على الطلب'}</span>
+                              </button>
+                            )}
+
                             <button
-                              onClick={() => onUpdateOrderStatus(ord.id, 'approved')}
-                              className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                              onClick={() => handleSendOrderWhatsApp(effectiveOrder)}
+                              className="px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 border border-emerald-500 rounded-lg flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                              title="إرسال رسالة تفاصيل الطلب وتأكيده للزبون عبر الواتساب"
                             >
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>موافقة على الطلب</span>
+                              <MessageCircle className="w-4 h-4 text-white" />
+                              <span>إرسال واتساب للزبون</span>
                             </button>
 
                             <button
-                              onClick={() => {
-                                setOrderToReject(ord);
-                                setRejectReason('الزبون ألغى الطلب أو تعذر التواصل معه');
-                                setCustomRejectReason('');
-                              }}
-                              className="px-3.5 py-2 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-600 border border-red-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                              onClick={() => setWaybillOrder(effectiveOrder)}
+                              className="px-3 py-2 text-xs font-bold text-[#E8C96D] bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                              title="عرض وطباعة بوليصة التوصيل للمندوب"
                             >
-                              <XCircle className="w-4 h-4" />
-                              <span>رفض الطلب</span>
+                              <Printer className="w-4 h-4 text-[#D4AF37]" />
+                              <span>طباعة بوليصة للمندوب</span>
                             </button>
-                          </>
-                        )}
 
-                        {ord.status === 'approved' && (
-                          <>
                             <button
-                              onClick={() => onUpdateOrderStatus(ord.id, 'delivered')}
-                              className="px-4 py-2 text-xs font-bold text-black gold-gradient-bg hover:brightness-110 rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                              onClick={() => onDeleteOrder(ord.id)}
+                              className="p-2 text-neutral-400 hover:text-red-500 transition-colors cursor-pointer"
+                              title="حذف سجل الطلب"
                             >
-                              <Banknote className="w-4 h-4 fill-black" />
-                              <span>تم التوصيل واستلام الكاش من الزبون</span>
+                              <Trash2 className="w-4 h-4" />
                             </button>
-
-                            {/* Rejection button in approved state in case customer didn't receive */}
-                            <button
-                              onClick={() => {
-                                setOrderToReject(ord);
-                                setRejectReason('الزبون لم يستلم الطلب عند وصول المندوب');
-                                setCustomRejectReason('');
-                              }}
-                              className="px-3.5 py-2 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-600 border border-red-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-                              title="رفض الطلب إذا تعذر التسليم أو رفض الزبون الاستلام"
-                            >
-                              <XCircle className="w-4 h-4" />
-                              <span>رفض الطلب (لم يستلم الزبون)</span>
-                            </button>
-                          </>
-                        )}
-
-                        {ord.status === 'rejected' && (
-                          <button
-                            onClick={() => {
-                              onUpdateOrderStatus(ord.id, 'approved');
-                              showToast(`تم إعادة تفعيل الطلب #${ord.orderNumber} والموافقة عليه`);
-                            }}
-                            className="px-3 py-2 text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 border border-emerald-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>إعادة فتح والموافقة على الطلب</span>
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => handleSendOrderWhatsApp(ord)}
-                          className="px-3 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 border border-emerald-500 rounded-lg flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                          title="إرسال رسالة تفاصيل الطلب وتأكيده للزبون عبر الواتساب"
-                        >
-                          <MessageCircle className="w-4 h-4 text-white" />
-                          <span>إرسال واتساب للزبون</span>
-                        </button>
-
-                        <button
-                          onClick={() => setWaybillOrder(ord)}
-                          className="px-3 py-2 text-xs font-bold text-[#E8C96D] bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-                          title="عرض وطباعة بوليصة التوصيل للمندوب"
-                        >
-                          <Printer className="w-4 h-4 text-[#D4AF37]" />
-                          <span>طباعة بوليصة للمندوب</span>
-                        </button>
-
-                        <button
-                          onClick={() => onDeleteOrder(ord.id)}
-                          className="p-2 text-neutral-400 hover:text-red-500 transition-colors cursor-pointer"
-                          title="حذف سجل الطلب"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                   </div>
                 ))}

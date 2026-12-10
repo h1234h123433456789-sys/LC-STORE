@@ -21,6 +21,7 @@ import {
   deleteProductListFromFirestore,
   saveOrderToFirestore,
   updateOrderStatusInFirestore,
+  updateOrderPricingInFirestore,
   deleteOrderFromFirestore,
   subscribeToStoreCategories,
   saveStoreCategoriesToFirestore,
@@ -1983,6 +1984,67 @@ export default function App() {
     }
   };
 
+  const handleUpdateOrderPricing = async (orderId: string, updatedItems: CartItem[]) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+
+    const sanitizedItems: CartItem[] = (updatedItems || []).map((it) => {
+      const rawPrice = Number(it?.product?.priceUSD ?? 0);
+      const unitPriceIQD = Number.isFinite(rawPrice) ? Math.max(0, Math.round(rawPrice)) : 0;
+      return {
+        ...it,
+        product: {
+          ...it.product,
+          priceUSD: unitPriceIQD,
+          priceIQD: unitPriceIQD
+        }
+      };
+    });
+
+    const newSubtotalIQD = sanitizedItems.reduce((sum, it) => {
+      const unitPrice = Math.max(0, Math.round(Number(it?.product?.priceUSD ?? 0) || 0));
+      return sum + unitPrice * (it?.quantity || 1);
+    }, 0);
+
+    const minAmountIQD = freeShippingConfig?.minOrderAmountIQD || 50000;
+    const nextIsFreeShipping = Boolean(
+      freeShippingConfig?.enabled
+        ? minAmountIQD > 0 && newSubtotalIQD >= minAmountIQD
+        : targetOrder.isFreeShipping
+    );
+    const nextShippingUSD = nextIsFreeShipping ? 0 : 5000;
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              items: sanitizedItems,
+              subtotalUSD: newSubtotalIQD,
+              shippingUSD: nextShippingUSD,
+              totalUSD: newSubtotalIQD,
+              isFreeShipping: nextIsFreeShipping
+            }
+          : o
+      )
+    );
+
+    showToast('تم تعديل سعر المنتج وتحديث إجمالي الطلب بنجاح ✅');
+
+    try {
+      await updateOrderPricingInFirestore(orderId, {
+        items: sanitizedItems,
+        subtotalUSD: newSubtotalIQD,
+        shippingUSD: nextShippingUSD,
+        totalUSD: newSubtotalIQD,
+        isFreeShipping: nextIsFreeShipping
+      });
+    } catch (e) {
+      console.warn('Firebase order pricing update error:', e);
+      showToast('تعذر حفظ تعديل السعر في السحابة، يرجى التحقق من الاتصال.');
+    }
+  };
+
   const handleDeleteOrder = async (orderId: string) => {
     const targetOrder = orders.find((o) => o.id === orderId);
     // If the deleted order had already deducted stock (approved or delivered), restore its quantities to inventory
@@ -2106,6 +2168,7 @@ export default function App() {
             onDeleteCategory={handleDeleteStoreCategory}
             onRenameCategory={handleRenameStoreCategory}
             onUpdateOrderStatus={handleUpdateOrderStatus}
+            onUpdateOrderPricing={handleUpdateOrderPricing}
             onDeleteOrder={handleDeleteOrder}
             freeShippingConfig={freeShippingConfig}
             onUpdateFreeShippingConfig={handleUpdateFreeShippingConfig}

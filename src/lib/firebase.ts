@@ -795,6 +795,29 @@ export async function updateOrderStatusInFirestore(orderId: string, status: Orde
   }
 }
 
+export async function updateOrderPricingInFirestore(
+  orderId: string,
+  updates: {
+    items: Order['items'];
+    subtotalUSD: number;
+    shippingUSD: number;
+    totalUSD: number;
+    isFreeShipping: boolean;
+  }
+) {
+  if (isQuotaExceededInSession()) {
+    console.warn('Skipping updateOrderPricingInFirestore: Firestore quota exceeded.');
+    return;
+  }
+  try {
+    const docRef = doc(db, 'orders', orderId);
+    await updateDoc(docRef, sanitizeDocData(updates));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+    throw error;
+  }
+}
+
 export async function deleteOrderFromFirestore(orderId: string) {
   if (isQuotaExceededInSession()) {
     console.warn('Skipping deleteOrderFromFirestore: Firestore quota exceeded.');

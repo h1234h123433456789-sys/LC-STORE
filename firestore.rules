@@ -186,7 +186,16 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().ownerUid == existing().ownerUid
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stockDeducted', 'adminNotes']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'stockDeducted',
+          'adminNotes',
+          'items',
+          'subtotalUSD',
+          'shippingUSD',
+          'totalUSD',
+          'isFreeShipping'
+        ]);
       allow delete: if isValidId(orderId);
     }
 
