@@ -51,7 +51,7 @@ import {
   Truck,
   Minus
 } from 'lucide-react';
-import { Product, CartItem, Order, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
+import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD } from '../utils/formatters';
 import { compressImageFile, estimateDataUrlBytes } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
@@ -67,6 +67,7 @@ import {
   subscribeToAdminStaff,
   saveAdminStaffToFirestore,
   getAdminStaffFromFirestore,
+  fetchOrderAuditLogsPage,
   isQuotaExceededInSession
 } from '../lib/firebase';
 import { requestNotificationPermission, sendDeviceNotification, registerAdminDeviceForBackgroundPush } from '../lib/notifications';
@@ -106,7 +107,7 @@ interface AdminPortalProps {
   onAddCategories?: (cats: string[]) => void;
   onDeleteCategory?: (cat: string) => void;
   onRenameCategory?: (oldCat: string, newCat: string) => void;
-  onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'delivered') => void;
+  onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'delivered', note?: string) => void;
   onUpdateOrderPricing?: (orderId: string, updatedItems: CartItem[]) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => void;
   freeShippingConfig?: FreeShippingConfig;
@@ -222,12 +223,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [adminConfirmPinInput, setAdminConfirmPinInput] = useState('');
   const [adminResetPinError, setAdminResetPinError] = useState<string | null>(null);
 
-  // Active View Tab (orders | delivered | products | outofstock | add | lists | accounts | staff)
-  const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'products' | 'outofstock' | 'add' | 'lists' | 'accounts' | 'staff'>('orders');
+  // Active View Tab (orders | delivered | products | outofstock | add | lists | accounts | staff | audit)
+  const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'products' | 'outofstock' | 'add' | 'lists' | 'accounts' | 'staff' | 'audit'>('orders');
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'delivered'>('all');
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [deliveredSearchTerm, setDeliveredSearchTerm] = useState('');
   const [deliveredSortOrder, setDeliveredSortOrder] = useState<'newest' | 'oldest' | 'highest-price'>('newest');
+
+  // On-demand, zero-cache Staff & Manager Order Audit Logs State (loaded ONLY when audit tab opens)
+  const [auditLogs, setAuditLogs] = useState<OrderAuditLog[]>([]);
+  const [auditLogsLoading, setAuditLogsLoading] = useState(false);
+  const [auditLogsLoadingMore, setAuditLogsLoadingMore] = useState(false);
+  const [auditLogsHasMore, setAuditLogsHasMore] = useState(false);
+  const [auditLogsCursorMs, setAuditLogsCursorMs] = useState<number | null>(null);
+  const [auditLogsError, setAuditLogsError] = useState<string | null>(null);
+  const [auditActionFilter, setAuditActionFilter] = useState<'all' | OrderAuditAction>('all');
+  const [auditActorFilter, setAuditActorFilter] = useState<string>('all');
+  const [auditSearchTerm, setAuditSearchTerm] = useState('');
 
   // Registered Customer Accounts State (kept strictly in React memory while authenticated — never in localStorage)
   const [registeredUsers, setRegisteredUsers] = useState<UserAccountData[]>([]);
@@ -912,11 +924,58 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
+  const loadAuditLogsInitial = async () => {
+    if (auditLogsLoading) return;
+    setAuditLogsLoading(true);
+    setAuditLogsError(null);
+    try {
+      const res = await fetchOrderAuditLogsPage({ pageSize: 25, cursorMs: null });
+      if (res.failed) {
+        setAuditLogsError('تعذر تحميل سجل حركات الموظفين حالياً، يرجى المحاولة لاحقاً.');
+      } else {
+        setAuditLogs(res.logs);
+        setAuditLogsHasMore(res.hasMore);
+        setAuditLogsCursorMs(res.nextCursorMs);
+      }
+    } catch {
+      setAuditLogsError('تعذر الاتصال بالخادم لتحميل السجل.');
+    } finally {
+      setAuditLogsLoading(false);
+    }
+  };
+
+  const loadMoreAuditLogs = async () => {
+    if (auditLogsLoadingMore || !auditLogsHasMore || !auditLogsCursorMs) return;
+    setAuditLogsLoadingMore(true);
+    setAuditLogsError(null);
+    try {
+      const res = await fetchOrderAuditLogsPage({ pageSize: 25, cursorMs: auditLogsCursorMs });
+      if (res.failed) {
+        setAuditLogsError('تعذر تحميل المزيد من السجلات.');
+      } else {
+        setAuditLogs((prev) => {
+          const seen = new Set(prev.map((l) => l.id));
+          const appended = res.logs.filter((l) => !seen.has(l.id));
+          return [...prev, ...appended];
+        });
+        setAuditLogsHasMore(res.hasMore);
+        setAuditLogsCursorMs(res.nextCursorMs);
+      }
+    } catch {
+      setAuditLogsError('تعذر الاتصال بالخادم.');
+    } finally {
+      setAuditLogsLoadingMore(false);
+    }
+  };
+
   const handleLogoutAdmin = () => {
     setIsAuthenticated(false);
     setAdminBearerToken(null);
     setCurrentStaffSession(null);
     setRegisteredUsers([]);
+    setAuditLogs([]);
+    setAuditLogsCursorMs(null);
+    setAuditLogsHasMore(false);
     onAdminAuthChanged?.(false);
     if (onLockAdmin) {
       onLockAdmin();
@@ -2136,6 +2195,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             >
               <Users className={`w-3.5 h-3.5 ${activeTab === 'staff' ? 'text-black' : 'text-[#D4AF37]'}`} />
               <span>فريق الإدارة والموظفين ({staffMembers.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('audit');
+                loadAuditLogsInitial();
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === 'audit'
+                  ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
+              }`}
+            >
+              <ShieldCheck className={`w-3.5 h-3.5 ${activeTab === 'audit' ? 'text-black' : 'text-[#D4AF37]'}`} />
+              <span>سجل الموظفين والمدير</span>
             </button>
           </div>
         </div>
@@ -5208,6 +5283,279 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
         )}
 
+        {/* ================= TAB: IMMUTABLE STAFF & MANAGER ORDER AUDIT LOG ================= */}
+        {activeTab === 'audit' && (() => {
+          const actorOptions = Array.from(
+            new Set([
+              ...staffMembers.map((m) => m.name).filter(Boolean),
+              ...auditLogs.map((l) => l.actorName).filter(Boolean)
+            ])
+          );
+
+          const filteredAuditLogs = auditLogs.filter((log) => {
+            if (auditActionFilter !== 'all' && log.action !== auditActionFilter) return false;
+            if (auditActorFilter !== 'all' && log.actorName.trim() !== auditActorFilter.trim()) return false;
+            if (auditSearchTerm.trim()) {
+              const q = auditSearchTerm.trim().toLowerCase();
+              const hay = `${log.orderNumber} ${log.actorName} ${log.customerName} ${log.customerPhone} ${log.itemsSummary} ${log.note || ''}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          });
+
+          const getActionMeta = (action: OrderAuditAction) => {
+            switch (action) {
+              case 'approved':
+                return {
+                  label: 'موافقة على الطلب',
+                  badgeClass: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40',
+                  icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                };
+              case 'rejected':
+                return {
+                  label: 'رفض الطلب',
+                  badgeClass: 'bg-red-950/60 text-red-300 border-red-500/40',
+                  icon: <XCircle className="w-3.5 h-3.5 text-red-400" />
+                };
+              case 'deleted':
+                return {
+                  label: 'حذف الطلب',
+                  badgeClass: 'bg-rose-950/70 text-rose-300 border-rose-500/50',
+                  icon: <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                };
+              case 'delivered':
+                return {
+                  label: 'تم التوصيل واستلام الكاش',
+                  badgeClass: 'bg-[#1C1A13] text-[#E8C96D] border-[#D4AF37]/50',
+                  icon: <Banknote className="w-3.5 h-3.5 text-[#D4AF37]" />
+                };
+              case 'price_adjusted':
+                return {
+                  label: 'تعديل سعر الطلب',
+                  badgeClass: 'bg-amber-950/60 text-amber-300 border-amber-500/40',
+                  icon: <Edit3 className="w-3.5 h-3.5 text-amber-400" />
+                };
+            }
+          };
+
+          return (
+            <div key="tab-audit" className="space-y-5 animate-mac-tab text-right">
+              {/* Security Banner Header */}
+              <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-lg font-bold text-neutral-100">سجل رقابة الموظفين والمدير</h2>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-500/40">
+                      <Lock className="w-3 h-3" />
+                      <span>محمي ولا يمكن تعديله أو حذفه</span>
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-400 leading-relaxed max-w-2xl">
+                    توثيق آلي غير قابل للتلاعب لكل طلب يتم قبولُه أو رفضه أو حذفه أو تسليمه أو تعديل سعره مع اسم الموظف أو المدير. يتم تحميل السجل عند فتح الخانة فقط (25 سجلاً في كل صفحة) بدون استهلاك مساحة كاش المتجر.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={loadAuditLogsInitial}
+                  disabled={auditLogsLoading}
+                  className="py-2.5 px-4 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs active:scale-95 transition-all shadow-xs flex items-center gap-2 cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <RotateCcw className={`w-4 h-4 text-[#D4AF37] ${auditLogsLoading ? 'animate-spin' : ''}`} />
+                  <span>{auditLogsLoading ? 'جاري التحميل...' : 'تحديث السجل'}</span>
+                </button>
+              </div>
+
+              {/* Filters & Search Bar */}
+              <div className="bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-4 space-y-3 shadow-xs">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {/* Search */}
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="ابحث برقم الطلب أو اسم الموظف أو الزبون..."
+                      value={auditSearchTerm}
+                      onChange={(e) => setAuditSearchTerm(e.target.value)}
+                      className="w-full pr-9 pl-4 py-2 bg-[#09090B] border border-[#D4AF37]/35 rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none focus:border-[#D4AF37]"
+                    />
+                    <Search className="w-4 h-4 text-[#D4AF37] absolute right-3 top-2.5 pointer-events-none" />
+                    {auditSearchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setAuditSearchTerm('')}
+                        className="absolute left-3 top-2.5 text-neutral-400 hover:text-neutral-100"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Actor / Staff Filter */}
+                  <div>
+                    <select
+                      value={auditActorFilter}
+                      onChange={(e) => setAuditActorFilter(e.target.value)}
+                      className="w-full bg-[#09090B] border border-[#D4AF37]/35 rounded-xl px-3 py-2 text-xs text-neutral-100 font-semibold outline-none focus:border-[#D4AF37] cursor-pointer"
+                    >
+                      <option value="all" className="bg-[#121218] text-neutral-100">جميع الموظفين والمدير</option>
+                      {actorOptions.map((actorName) => (
+                        <option key={actorName} value={actorName} className="bg-[#121218] text-neutral-100">
+                          {actorName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between md:justify-end text-xs text-neutral-400 px-1">
+                    <span>
+                      المعروض: <strong className="text-[#E8C96D] font-mono">{filteredAuditLogs.length}</strong> من أصل <strong className="text-neutral-200 font-mono">{auditLogs.length}</strong> محمّل
+                    </span>
+                  </div>
+                </div>
+
+                {/* Action Type Pills */}
+                <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[#D4AF37]/20">
+                  {[
+                    { id: 'all', label: 'كافة الحركات' },
+                    { id: 'approved', label: 'الموافقات' },
+                    { id: 'rejected', label: 'الرفض' },
+                    { id: 'deleted', label: 'الحذف' },
+                    { id: 'delivered', label: 'التسليم والكاش' },
+                    { id: 'price_adjusted', label: 'تعديل الأسعار' }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setAuditActionFilter(tab.id as 'all' | OrderAuditAction)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        auditActionFilter === tab.id
+                          ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-xs'
+                          : 'bg-[#09090B] text-neutral-300 hover:text-[#E8C96D] border border-[#D4AF37]/25'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Error State */}
+              {auditLogsError && (
+                <div className="p-4 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs font-bold flex items-center justify-between gap-2">
+                  <span>{auditLogsError}</span>
+                  <button
+                    type="button"
+                    onClick={loadAuditLogsInitial}
+                    className="px-3 py-1 rounded-lg bg-red-600 text-white text-[11px] cursor-pointer"
+                  >
+                    إعادة المحاولة
+                  </button>
+                </div>
+              )}
+
+              {/* Loading State */}
+              {auditLogsLoading ? (
+                <div className="py-16 text-center space-y-3 bg-[#121218] border border-[#D4AF37]/30 rounded-2xl">
+                  <Loader2 className="w-8 h-8 text-[#D4AF37] animate-spin mx-auto" />
+                  <p className="text-xs text-neutral-300 font-semibold">جاري جلب سجل حركات الموظفين والمدير مباشرة...</p>
+                </div>
+              ) : filteredAuditLogs.length === 0 ? (
+                <div className="py-14 text-center space-y-2.5 bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-6">
+                  <ShieldCheck className="w-10 h-10 text-[#D4AF37]/60 mx-auto" />
+                  <h4 className="text-sm font-bold text-neutral-100">لا توجد حركات مسجلة مطابقة حالياً</h4>
+                  <p className="text-xs text-neutral-400 max-w-md mx-auto">
+                    أي طلب تتم الموافقة عليه أو رفضه أو حذفه من الآن فصاعداً سيتوثق هنا تلقائياً باسم الموظف أو المدير ولا يمكن لأي شخص تغييره أو مسحه.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredAuditLogs.map((log) => {
+                    const meta = getActionMeta(log.action);
+                    return (
+                      <div
+                        key={log.id}
+                        className="bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-4 space-y-2.5 shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#D4AF37]/15">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${meta.badgeClass}`}>
+                              {meta.icon}
+                              <span>{meta.label}</span>
+                            </span>
+
+                            <span className="font-mono text-xs font-bold text-[#E8C96D] bg-[#1C1A13] border border-[#D4AF37]/35 px-2.5 py-1 rounded-lg dir-ltr">
+                              #{log.orderNumber}
+                            </span>
+
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#09090B] border border-[#D4AF37]/40 text-xs font-bold text-neutral-100">
+                              <span>👤</span>
+                              <span>{log.actorName}</span>
+                              <span className={`text-[10px] px-1.5 py-0.2 rounded ${
+                                log.actorRole === 'admin'
+                                  ? 'bg-[#D4AF37]/20 text-[#E8C96D]'
+                                  : 'bg-sky-950/60 text-sky-300'
+                              }`}>
+                                {log.actorRole === 'admin' ? 'مدير' : 'موظف'}
+                              </span>
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                            <Clock className="w-3.5 h-3.5 text-[#D4AF37]/70" />
+                            <span>{formatDateTime(log.createdAt)}</span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                          <div className="text-neutral-300">
+                            <span className="text-neutral-500">الزبون: </span>
+                            <strong className="text-neutral-100">{log.customerName || 'غير محدد'}</strong>
+                            {log.customerPhone && (
+                              <span className="text-[#E8C96D] font-mono mr-2 dir-ltr">({log.customerPhone})</span>
+                            )}
+                          </div>
+                          <div className="text-neutral-300 truncate" title={log.itemsSummary}>
+                            <span className="text-neutral-500">المنتجات: </span>
+                            <span className="text-neutral-200">{log.itemsSummary}</span>
+                          </div>
+                          <div className="text-left sm:text-left">
+                            <span className="text-neutral-500 ml-1">القيمة:</span>
+                            <strong className="font-mono text-[#E8C96D]">
+                              {formatPrice(log.totalIQD, 'IQD')}
+                            </strong>
+                          </div>
+                        </div>
+
+                        {log.note && (
+                          <div className="text-[11px] bg-[#09090B] border border-[#D4AF37]/20 rounded-xl px-3 py-2 text-neutral-300">
+                            <span className="text-[#E8C96D] font-bold ml-1">التفاصيل / السبب:</span>
+                            <span>{log.note}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Pagination Load More */}
+                  {auditLogsHasMore && (
+                    <div className="pt-2 text-center">
+                      <button
+                        type="button"
+                        onClick={loadMoreAuditLogs}
+                        disabled={auditLogsLoadingMore}
+                        className="px-6 py-2.5 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
+                      >
+                        {auditLogsLoadingMore && <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />}
+                        <span>{auditLogsLoadingMore ? 'جاري تحميل أقدم السجلات...' : 'عرض 25 سجل أقدم'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
       </div>
 
       {/* Modal: Add New Staff Member */}
@@ -6688,10 +7036,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   if (!orderToReject) return;
                   setIsRejectingOrder(true);
                   try {
-                    onUpdateOrderStatus(orderToReject.id, 'rejected');
                     const chosenReason = rejectReason === 'سبب آخر...' && customRejectReason.trim() 
                       ? customRejectReason.trim() 
                       : rejectReason;
+                    onUpdateOrderStatus(orderToReject.id, 'rejected', chosenReason);
                     showToast(`تم رفض الطلب #${orderToReject.orderNumber} بنجاح (${chosenReason})`);
                     setOrderToReject(null);
                   } catch (e) {

@@ -113,6 +113,28 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["email", "role", "createdAt"]
+    },
+    "OrderAuditLog": {
+      "title": "OrderAuditLog",
+      "description": "Append-only immutable audit trail of staff and manager actions on orders (approve, reject, delete, deliver, price adjustment).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "action": { "type": "string", "enum": ["approved", "rejected", "deleted", "delivered", "price_adjusted"] },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "actorRole": { "type": "string", "enum": ["admin", "manager"] },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "totalIQD": { "type": "number" },
+        "itemsSummary": { "type": "string", "maxLength": 300 },
+        "note": { "type": "string", "maxLength": 350 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["id", "orderId", "orderNumber", "action", "actorId", "actorName", "actorRole", "customerName", "customerPhone", "totalIQD", "itemsSummary", "createdAt", "createdAtMs"]
     }
   },
   "firestore": {
@@ -139,6 +161,10 @@
     "/admins/{adminId}": {
       "schema": "AdminRecord",
       "description": "Trusted admin role registry"
+    },
+    "/orderAuditLogs/{logId}": {
+      "schema": "OrderAuditLog",
+      "description": "Immutable append-only log of staff and manager order actions (updates and deletes strictly denied)"
     }
   }
 }

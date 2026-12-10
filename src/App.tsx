@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
-import { Product, CartItem, User, Order, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, isProductInStock, doesProductBelongToList, sortProductLists } from './types';
+import { Product, CartItem, User, Order, OrderAuditAction, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, isProductInStock, doesProductBelongToList, sortProductLists } from './types';
 import { INITIAL_PRODUCTS } from './data/initialProducts';
 import { 
   testConnection, 
@@ -23,6 +23,7 @@ import {
   updateOrderStatusInFirestore,
   updateOrderPricingInFirestore,
   deleteOrderFromFirestore,
+  appendOrderAuditLog,
   subscribeToStoreCategories,
   saveStoreCategoriesToFirestore,
   subscribeToFreeShippingConfig,
@@ -57,7 +58,7 @@ import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { SplashScreen } from './components/SplashScreen';
 import { sendDeviceNotification } from './lib/notifications';
-import { formatPrice } from './utils/formatters';
+import { formatPrice, toIQD } from './utils/formatters';
 import { idbGet, idbSet } from './utils/idbCache';
 import { fitProductForFirestore } from './utils/imageCompressor';
 import {
@@ -1952,9 +1953,48 @@ export default function App() {
     }, 0);
   };
 
+  const buildOrderItemsSummary = (items: CartItem[] | undefined): string => {
+    const safeItems = Array.isArray(items) ? items : [];
+    const shown = safeItems
+      .slice(0, 4)
+      .map((it) => `${it?.product?.name || 'منتج'} × ${it?.quantity || 1}`)
+      .join('، ');
+    const extraCount = safeItems.length > 4 ? ` (+${safeItems.length - 4})` : '';
+    return `${shown}${extraCount}`.slice(0, 290) || 'طلب متجر';
+  };
+
+  const recordOrderActionAudit = (
+    targetOrder: Order | undefined,
+    action: OrderAuditAction,
+    note?: string
+  ) => {
+    if (!targetOrder) return;
+    const actor = adminSession?.staff;
+    const actorId = actor?.id || 'admin-master';
+    const actorName = actor?.name || 'المدير العام';
+    const actorRole: 'admin' | 'manager' = actor?.role === 'admin' ? 'admin' : 'manager';
+
+    appendOrderAuditLog({
+      orderId: targetOrder.id,
+      orderNumber: targetOrder.orderNumber || targetOrder.id,
+      action,
+      actorId,
+      actorName,
+      actorRole,
+      customerName: targetOrder.customer?.name || 'زبون',
+      customerPhone: targetOrder.customer?.phone || '',
+      totalIQD: Math.max(0, Math.round(toIQD(targetOrder.totalUSD || 0))),
+      itemsSummary: buildOrderItemsSummary(targetOrder.items),
+      ...(note ? { note } : {})
+    }).catch((err) => {
+      console.warn('Order audit log write error:', err);
+    });
+  };
+
   const handleUpdateOrderStatus = async (
     orderId: string,
-    newStatus: 'pending' | 'approved' | 'rejected' | 'delivered'
+    newStatus: 'pending' | 'approved' | 'rejected' | 'delivered',
+    note?: string
   ) => {
     const targetOrder = orders.find((o) => o.id === orderId);
     if (targetOrder && targetOrder.status !== newStatus) {
@@ -1977,6 +2017,10 @@ export default function App() {
     if (newStatus === 'rejected') showToast('تم رفض الطلب وإرجاع الكمية إلى المخزون');
     if (newStatus === 'delivered') showToast('تم تأكيد تسليم الطلب واستلام المبلغ كاش');
 
+    if (targetOrder && (newStatus === 'approved' || newStatus === 'rejected' || newStatus === 'delivered')) {
+      recordOrderActionAudit(targetOrder, newStatus, note);
+    }
+
     try {
       await updateOrderStatusInFirestore(orderId, newStatus);
     } catch (e) {
@@ -1987,6 +2031,8 @@ export default function App() {
   const handleUpdateOrderPricing = async (orderId: string, updatedItems: CartItem[]) => {
     const targetOrder = orders.find((o) => o.id === orderId);
     if (!targetOrder) return;
+
+    const oldTotalIQD = Math.max(0, Math.round(toIQD(targetOrder.totalUSD || 0)));
 
     const sanitizedItems: CartItem[] = (updatedItems || []).map((it) => {
       const rawPrice = Number(it?.product?.priceUSD ?? 0);
@@ -2031,6 +2077,19 @@ export default function App() {
 
     showToast('تم تعديل سعر المنتج وتحديث إجمالي الطلب بنجاح ✅');
 
+    if (oldTotalIQD !== newSubtotalIQD) {
+      recordOrderActionAudit(
+        {
+          ...targetOrder,
+          items: sanitizedItems,
+          subtotalUSD: newSubtotalIQD,
+          totalUSD: newSubtotalIQD
+        },
+        'price_adjusted',
+        `تعديل مجموع المنتجات من ${oldTotalIQD.toLocaleString('ar-IQ')} د.ع إلى ${newSubtotalIQD.toLocaleString('ar-IQ')} د.ع`
+      );
+    }
+
     try {
       await updateOrderPricingInFirestore(orderId, {
         items: sanitizedItems,
@@ -2050,6 +2109,16 @@ export default function App() {
     // If the deleted order had already deducted stock (approved or delivered), restore its quantities to inventory
     if (targetOrder && (targetOrder.status === 'approved' || targetOrder.status === 'delivered')) {
       adjustStockForOrderItems(targetOrder.items, 'restore');
+    }
+
+    if (targetOrder) {
+      recordOrderActionAudit(
+        targetOrder,
+        'deleted',
+        targetOrder.status === 'approved' || targetOrder.status === 'delivered'
+          ? 'حذف طلب مفعّل مع إرجاع الكمية للمخزون'
+          : undefined
+      );
     }
 
     // Save to locally deleted order IDs list

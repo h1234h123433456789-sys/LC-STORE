@@ -149,6 +149,35 @@ service cloud.firestore {
         && data.createdAt is string && data.createdAt.size() <= 64;
     }
 
+    function isValidOrderAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'orderNumber', 'action',
+          'actorId', 'actorName', 'actorRole',
+          'customerName', 'customerPhone', 'totalIQD',
+          'itemsSummary', 'createdAt', 'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderId', 'orderNumber', 'action',
+          'actorId', 'actorName', 'actorRole',
+          'customerName', 'customerPhone', 'totalIQD',
+          'itemsSummary', 'note', 'createdAt', 'createdAtMs'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.orderId)
+        && data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40
+        && data.action in ['approved', 'rejected', 'deleted', 'delivered', 'price_adjusted']
+        && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.actorRole in ['admin', 'manager']
+        && data.customerName is string && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() <= 30
+        && data.totalIQD is number && data.totalIQD >= 0 && data.totalIQD <= 1000000000
+        && data.itemsSummary is string && data.itemsSummary.size() <= 300
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 350))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.createdAtMs is number && data.createdAtMs > 0;
+    }
+
     // ================= DEFAULT DENY SAFETY NET =================
     match /{document=**} {
       allow read, write: if false;
@@ -231,6 +260,17 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isAdmin() && isValidId(adminId) && isValidAdminRecord(incoming());
       allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ================= IMMUTABLE STAFF & MANAGER AUDIT LOGS =================
+    match /orderAuditLogs/{logId} {
+      allow get: if isValidId(logId);
+      allow list: if isAdmin() || resource != null;
+      allow create: if isValidId(logId)
+        && isValidOrderAuditLog(incoming())
+        && incoming().id == logId;
+      allow update: if false;
+      allow delete: if false;
     }
 
     // ================= CONNECTION HEALTH CHECK =================

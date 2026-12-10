@@ -158,6 +158,25 @@ export interface Order {
   stockDeducted?: boolean;
 }
 
+export type OrderAuditAction = 'approved' | 'rejected' | 'deleted' | 'delivered' | 'price_adjusted';
+
+export interface OrderAuditLog {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  action: OrderAuditAction;
+  actorId: string;
+  actorName: string;
+  actorRole: 'admin' | 'manager';
+  customerName: string;
+  customerPhone: string;
+  totalIQD: number;
+  itemsSummary: string;
+  note?: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
 export interface FreeShippingConfig {
   enabled: boolean;
   minOrderAmountIQD: number; // Minimum order subtotal in IQD to unlock free shipping

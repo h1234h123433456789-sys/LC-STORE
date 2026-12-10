@@ -29,7 +29,7 @@ import {
   persistentMultipleTabManager
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Product, ProductList, Order, User, AdminStaffMember, FreeShippingConfig, sortProductLists } from '../types';
+import { Product, ProductList, Order, OrderAuditLog, User, AdminStaffMember, FreeShippingConfig, sortProductLists } from '../types';
 import { hashPin, hashPassword, verifyPassword, verifyPin, sanitizeInput } from '../utils/security';
 
 export const STORE_OWNER_ADMIN_EMAIL = 'h1234h123433456789@gmail.com';
@@ -829,6 +829,153 @@ export async function deleteOrderFromFirestore(orderId: string) {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
     throw error;
+  }
+}
+
+// ================= IMMUTABLE STAFF & MANAGER ORDER AUDIT LOGS =================
+// Strictly append-only and fetched on-demand via REST runQuery (cache: 'no-store')
+// so it NEVER consumes storefront/IndexedDB cache or slows down normal browsing.
+
+let lastAuditCreatedAtMs = 0;
+
+export async function appendOrderAuditLog(entry: Omit<OrderAuditLog, 'id' | 'createdAt' | 'createdAtMs'>): Promise<void> {
+  if (isQuotaExceededInSession()) {
+    console.warn('Skipping appendOrderAuditLog: Firestore quota exceeded.');
+    return;
+  }
+  try {
+    const nowMs = Date.now();
+    const monotonicMs = nowMs > lastAuditCreatedAtMs ? nowMs : lastAuditCreatedAtMs + 1;
+    lastAuditCreatedAtMs = monotonicMs;
+
+    const randPart = Math.random().toString(36).slice(2, 7).replace(/[^a-zA-Z0-9]/g, 'x');
+    const id = `aud-${monotonicMs}-${randPart}`;
+    const safeOrderId = sanitizeInput(entry.orderId || '', 120).replace(/[^a-zA-Z0-9_\-]/g, '') || 'order-ref';
+
+    const payload: OrderAuditLog = {
+      id,
+      orderId: safeOrderId,
+      orderNumber: sanitizeInput(entry.orderNumber || 'LC', 40) || 'LC',
+      action: entry.action,
+      actorId: sanitizeInput(entry.actorId || 'admin-master', 120) || 'admin-master',
+      actorName: sanitizeInput(entry.actorName || 'المدير العام', 100) || 'المدير العام',
+      actorRole: entry.actorRole === 'admin' ? 'admin' : 'manager',
+      customerName: sanitizeInput(entry.customerName || 'زبون', 120),
+      customerPhone: sanitizeInput(entry.customerPhone || '', 30),
+      totalIQD: Number.isFinite(entry.totalIQD) ? Math.max(0, Math.round(entry.totalIQD)) : 0,
+      itemsSummary: sanitizeInput(entry.itemsSummary || 'طلب متجر', 290),
+      ...(entry.note && entry.note.trim() ? { note: sanitizeInput(entry.note, 340) } : {}),
+      createdAt: new Date(monotonicMs).toISOString(),
+      createdAtMs: monotonicMs
+    };
+
+    const docRef = doc(db, 'orderAuditLogs', id);
+    await setDoc(docRef, sanitizeDocData(payload));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'orderAuditLogs');
+  }
+}
+
+export interface FetchAuditLogsPageResult {
+  logs: OrderAuditLog[];
+  hasMore: boolean;
+  nextCursorMs: number | null;
+  failed: boolean;
+}
+
+export async function fetchOrderAuditLogsPage(options?: {
+  pageSize?: number;
+  cursorMs?: number | null;
+}): Promise<FetchAuditLogsPageResult> {
+  if (isQuotaExceededInSession() || typeof fetch === 'undefined') {
+    return { logs: [], hasMore: false, nextCursorMs: null, failed: isQuotaExceededInSession() };
+  }
+
+  const pageSize = Math.min(50, Math.max(5, options?.pageSize || 25));
+  const cursorMs = typeof options?.cursorMs === 'number' && options.cursorMs > 0 ? Math.floor(options.cursorMs) : null;
+
+  try {
+    const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
+    const projectId = encodeURIComponent(firebaseConfig.projectId);
+    const apiKey = encodeURIComponent(firebaseConfig.apiKey || '');
+    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents:runQuery?key=${apiKey}`;
+
+    const structuredQuery: Record<string, any> = {
+      from: [{ collectionId: 'orderAuditLogs' }],
+      orderBy: [{ field: { fieldPath: 'createdAtMs' }, direction: 'DESCENDING' }],
+      limit: pageSize + 1
+    };
+
+    if (cursorMs !== null) {
+      structuredQuery.where = {
+        fieldFilter: {
+          field: { fieldPath: 'createdAtMs' },
+          op: 'LESS_THAN',
+          value: { integerValue: String(cursorMs) }
+        }
+      };
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery }),
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      if (res.status === 429) {
+        setQuotaExceededInSession();
+      }
+      return { logs: [], hasMore: false, nextCursorMs: null, failed: true };
+    }
+
+    const rows: Array<{ document?: { name?: string; fields?: Record<string, any> } }> = await res.json();
+    const parsed: OrderAuditLog[] = [];
+
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        const docItem = row?.document;
+        if (!docItem || typeof docItem.name !== 'string' || !docItem.fields) continue;
+        const docId = docItem.name.split('/').pop() || '';
+        const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields } }) || {};
+        parsed.push({
+          id: decoded.id || docId,
+          orderId: decoded.orderId || '',
+          orderNumber: decoded.orderNumber || '',
+          action: decoded.action || 'approved',
+          actorId: decoded.actorId || '',
+          actorName: decoded.actorName || 'موظف',
+          actorRole: decoded.actorRole === 'admin' ? 'admin' : 'manager',
+          customerName: decoded.customerName || '',
+          customerPhone: decoded.customerPhone || '',
+          totalIQD: typeof decoded.totalIQD === 'number' ? decoded.totalIQD : Number(decoded.totalIQD || 0),
+          itemsSummary: decoded.itemsSummary || '',
+          note: typeof decoded.note === 'string' ? decoded.note : undefined,
+          createdAt: decoded.createdAt || '',
+          createdAtMs: typeof decoded.createdAtMs === 'number' ? decoded.createdAtMs : Number(decoded.createdAtMs || 0)
+        });
+      }
+    }
+
+    const hasMore = parsed.length > pageSize;
+    const pageLogs = hasMore ? parsed.slice(0, pageSize) : parsed;
+    const lastLog = pageLogs.length > 0 ? pageLogs[pageLogs.length - 1] : null;
+
+    return {
+      logs: pageLogs,
+      hasMore,
+      nextCursorMs: hasMore && lastLog ? lastLog.createdAtMs : null,
+      failed: false
+    };
+  } catch (error) {
+    console.warn('Error fetching order audit logs page:', error);
+    return { logs: [], hasMore: false, nextCursorMs: null, failed: true };
   }
 }
 
