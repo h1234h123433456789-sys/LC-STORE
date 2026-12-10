@@ -211,8 +211,12 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                           </h4>
                           <div className="flex items-center gap-3 text-xs text-neutral-400 mt-0.5">
                             <span className="font-mono dir-ltr">{user?.phone || 'بدون هاتف'}</span>
-                            <span className="text-neutral-300">·</span>
-                            <span className="font-mono dir-ltr truncate max-w-[180px]">{user?.email || user?.contactValue}</span>
+                            {user?.email && user.email.trim() && user.email !== user.phone && (
+                              <>
+                                <span className="text-neutral-300">·</span>
+                                <span className="font-mono dir-ltr truncate max-w-[180px]">{user.email}</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>

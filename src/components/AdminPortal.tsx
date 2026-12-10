@@ -4674,7 +4674,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </div>
                         <div className="flex items-center gap-2 text-neutral-300 truncate">
                           <Mail className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                          <span className="font-mono dir-ltr truncate text-neutral-300" title={usr.email}>{usr.email}</span>
+                          <span className="font-mono dir-ltr truncate text-neutral-300" title={usr.email || 'حساب برقم الهاتف'}>
+                            {usr.email && usr.email.trim() ? usr.email : 'حساب برقم الهاتف'}
+                          </span>
                         </div>
                       </div>
 

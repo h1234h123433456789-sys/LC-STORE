@@ -30,7 +30,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { Product, ProductList, Order, User, AdminStaffMember, FreeShippingConfig, sortProductLists } from '../types';
-import { hashPin, sanitizeInput } from '../utils/security';
+import { hashPin, hashPassword, verifyPassword, verifyPin, sanitizeInput } from '../utils/security';
 
 export const STORE_OWNER_ADMIN_EMAIL = 'h1234h123433456789@gmail.com';
 
@@ -511,7 +511,7 @@ export function subscribeToCustomerOrders(
   ) => void,
   onError?: (err: unknown) => void
 ) {
-  if (!ownerUid || !auth.currentUser || isQuotaExceededInSession()) {
+  if (!ownerUid || isQuotaExceededInSession()) {
     return () => {};
   }
   const q = query(collection(db, 'orders'), where('ownerUid', '==', ownerUid), limit(50));
@@ -546,7 +546,7 @@ export function subscribeToCustomerOrders(
 }
 
 export async function fetchCustomerOrdersFromServer(ownerUid: string): Promise<Order[] | null> {
-  if (!ownerUid || !auth.currentUser || isQuotaExceededInSession()) return null;
+  if (!ownerUid || isQuotaExceededInSession()) return null;
   try {
     const q = query(collection(db, 'orders'), where('ownerUid', '==', ownerUid), limit(50));
     let snapshot;
@@ -809,18 +809,50 @@ export async function deleteOrderFromFirestore(orderId: string) {
   }
 }
 
-// ================= USER ACCOUNTS & AUTH (FIREBASE VERIFIED) =================
+// ================= USER ACCOUNTS & PHONE AUTH =================
 
 export interface UserAccountData {
   id: string;
   uid: string;
   name: string;
-  email: string;
+  email?: string;
   phone: string;
+  contactType?: 'phone' | 'email';
   createdAt: string;
   isBlocked?: boolean;
   blockedAt?: string | null;
   blockReason?: string | null;
+}
+
+export function normalizeCustomerPhone(rawPhone: string): {
+  displayPhone: string;
+  digits: string;
+  canonicalPhone: string;
+} {
+  const western = String(rawPhone || '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .trim();
+  const rawDigits = western.replace(/\D/g, '');
+  let canonical = rawDigits;
+  if (canonical.startsWith('00964') && canonical.length >= 14) {
+    canonical = canonical.slice(5);
+  } else if (canonical.startsWith('964') && canonical.length >= 12) {
+    canonical = canonical.slice(3);
+  }
+  if (canonical.length === 10 && canonical.startsWith('7')) {
+    canonical = `0${canonical}`;
+  }
+  return {
+    displayPhone: sanitizeInput(western, 30),
+    digits: rawDigits,
+    canonicalPhone: canonical || rawDigits,
+  };
+}
+
+function buildPhoneUserId(canonicalPhone: string): string {
+  const safeDigits = canonicalPhone.replace(/[^a-zA-Z0-9_\-]/g, '');
+  return `usr_${safeDigits}`;
 }
 
 export async function getUserProfileByUid(uid: string): Promise<UserAccountData | null> {
@@ -828,8 +860,8 @@ export async function getUserProfileByUid(uid: string): Promise<UserAccountData 
   try {
     const userSnap = await getDoc(doc(db, 'users', uid));
     if (!userSnap.exists()) return null;
-    const raw = userSnap.data() as UserAccountData & { password?: string };
-    const { password: _removed, ...safeData } = raw;
+    const raw = userSnap.data() as UserAccountData & { password?: string; passwordHash?: string };
+    const { password: _removedPwd, passwordHash: _removedHash, ...safeData } = raw;
     return {
       ...safeData,
       id: userSnap.id,
@@ -839,6 +871,192 @@ export async function getUserProfileByUid(uid: string): Promise<UserAccountData 
     handleFirestoreError(error, OperationType.GET, `users/${uid}`);
     return null;
   }
+}
+
+async function findRawUserDocByPhone(
+  phoneInput: string
+): Promise<(UserAccountData & { password?: string; passwordHash?: string }) | null> {
+  const { canonicalPhone, digits, displayPhone } = normalizeCustomerPhone(phoneInput);
+  if (!canonicalPhone || canonicalPhone.length < 7) return null;
+
+  const deterministicId = buildPhoneUserId(canonicalPhone);
+  try {
+    const directSnap = await getDoc(doc(db, 'users', deterministicId));
+    if (directSnap.exists()) {
+      const data = directSnap.data() as UserAccountData & { password?: string; passwordHash?: string };
+      return {
+        ...data,
+        id: directSnap.id,
+        uid: data.uid || directSnap.id
+      };
+    }
+  } catch {
+    // fallback to query below
+  }
+
+  try {
+    const candidates = Array.from(
+      new Set([canonicalPhone, digits, displayPhone].filter((v) => v && v.length >= 7))
+    ).slice(0, 5);
+    if (candidates.length === 0) return null;
+
+    const q = query(collection(db, 'users'), where('phone', 'in', candidates), limit(5));
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const firstDoc = snap.docs[0];
+      const data = firstDoc.data() as UserAccountData & { password?: string; passwordHash?: string };
+      return {
+        ...data,
+        id: firstDoc.id,
+        uid: data.uid || firstDoc.id
+      };
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'users');
+  }
+  return null;
+}
+
+export async function registerCustomerWithPhone({
+  name,
+  phone,
+  password,
+}: {
+  name: string;
+  phone: string;
+  password: string;
+}): Promise<User> {
+  const cleanName = sanitizeInput(name.trim(), 100);
+  const { canonicalPhone } = normalizeCustomerPhone(phone);
+  const cleanPassword = password.trim();
+
+  if (!cleanName || cleanName.length < 2) {
+    throw new Error('يرجى كتابة الاسم الكامل بشكل واضح');
+  }
+  if (!canonicalPhone || canonicalPhone.length < 8) {
+    throw new Error('يرجى إدخال رقم هاتف صحيح يتكون من 8 أرقام على الأقل');
+  }
+  if (!cleanPassword || cleanPassword.length < 4) {
+    throw new Error('يرجى اختيار كلمة مرور من 4 أحرف أو أرقام على الأقل');
+  }
+  if (isQuotaExceededInSession()) {
+    throw new Error('الخادم مشغول حالياً، يرجى المحاولة بعد قليل');
+  }
+
+  const existing = await findRawUserDocByPhone(canonicalPhone);
+  if (existing?.isBlocked) {
+    throw new Error(
+      existing.blockReason
+        ? `عذراً، تم حظر هذا الحساب من الطلب والاستخدام: (${existing.blockReason}).`
+        : 'عذراً، تم حظر هذا الحساب من الطلب والاستخدام من قبل إدارة المتجر.'
+    );
+  }
+
+  if (existing && existing.passwordHash) {
+    throw new Error('رقم الهاتف هذا مسجل مسبقاً! يرجى الانتقال إلى تبويب "تسجيل الدخول".');
+  }
+
+  const passwordHash = await hashPassword(cleanPassword, canonicalPhone);
+  const nowIso = new Date().toISOString();
+  const targetUserId = existing?.id || buildPhoneUserId(canonicalPhone);
+  const userDocRef = doc(db, 'users', targetUserId);
+
+  if (existing) {
+    await updateDoc(userDocRef, {
+      name: cleanName,
+      phone: canonicalPhone,
+      contactType: 'phone',
+      passwordHash,
+    });
+  } else {
+    const payload = {
+      id: targetUserId,
+      uid: targetUserId,
+      name: cleanName,
+      phone: canonicalPhone,
+      contactType: 'phone' as const,
+      passwordHash,
+      isBlocked: false,
+      createdAt: nowIso,
+    };
+    await setDoc(userDocRef, sanitizeDocData(payload));
+  }
+
+  return {
+    id: targetUserId,
+    uid: targetUserId,
+    name: cleanName,
+    email: existing?.email || '',
+    phone: canonicalPhone,
+    contactType: 'phone',
+    contactValue: canonicalPhone,
+    joinedAt: existing?.createdAt || nowIso,
+    isBlocked: false,
+  };
+}
+
+export async function loginCustomerWithPhone({
+  phone,
+  password,
+}: {
+  phone: string;
+  password: string;
+}): Promise<User> {
+  const { canonicalPhone } = normalizeCustomerPhone(phone);
+  const cleanPassword = password.trim();
+
+  if (!canonicalPhone || canonicalPhone.length < 8) {
+    throw new Error('يرجى إدخال رقم هاتف صحيح');
+  }
+  if (!cleanPassword) {
+    throw new Error('يرجى إدخال كلمة المرور');
+  }
+  if (isQuotaExceededInSession()) {
+    throw new Error('الخادم مشغول حالياً، يرجى المحاولة بعد قليل');
+  }
+
+  const existing = await findRawUserDocByPhone(canonicalPhone);
+  if (!existing) {
+    throw new Error('لم يتم العثور على حساب مسجل بهذا الرقم. يمكنك إنشاء حساب جديد بسهولة.');
+  }
+
+  if (existing.isBlocked) {
+    throw new Error(
+      existing.blockReason
+        ? `عذراً، تم حظر هذا الحساب من الطلب والاستخدام: (${existing.blockReason}).`
+        : 'عذراً، تم حظر هذا الحساب من الطلب والاستخدام من قبل إدارة المتجر.'
+    );
+  }
+
+  if (!existing.passwordHash) {
+    throw new Error('هذا الرقم لا يحتوي على كلمة مرور بعد، افتح تبويب "حساب جديد" بنفس رقمك لتعيين كلمة مرور.');
+  }
+
+  const matchesCanonical = await verifyPassword(cleanPassword, existing.passwordHash, canonicalPhone);
+  const matchesStoredPhone =
+    !matchesCanonical && existing.phone
+      ? await verifyPassword(cleanPassword, existing.passwordHash, existing.phone)
+      : false;
+  const matchesPinFormat =
+    !matchesCanonical && !matchesStoredPhone && existing.passwordHash.startsWith('pin_v2:')
+      ? await verifyPin(cleanPassword, existing.passwordHash, canonicalPhone)
+      : false;
+
+  if (!matchesCanonical && !matchesStoredPhone && !matchesPinFormat) {
+    throw new Error('كلمة المرور غير صحيحة، يرجى التأكد والمحاولة مجدداً');
+  }
+
+  return {
+    id: existing.id,
+    uid: existing.uid || existing.id,
+    name: existing.name || 'عميل LC',
+    email: existing.email || '',
+    phone: existing.phone || canonicalPhone,
+    contactType: 'phone',
+    contactValue: existing.phone || canonicalPhone,
+    joinedAt: existing.createdAt || new Date().toISOString(),
+    isBlocked: false,
+  };
 }
 
 export async function saveVerifiedUserProfile({
@@ -857,7 +1075,7 @@ export async function saveVerifiedUserProfile({
   const cleanName = sanitizeInput(name.trim(), 100);
 
   if (!uid) {
-    throw new Error('يرجى تسجيل الدخول بحساب Google أولاً.');
+    throw new Error('يرجى تسجيل الدخول برقم الهاتف أولاً.');
   }
 
   const existing = await getUserProfileByUid(uid);
@@ -884,6 +1102,7 @@ export async function saveVerifiedUserProfile({
         name: cleanName,
         email: cleanEmail,
         phone: cleanPhone,
+        contactType: 'phone',
         isBlocked: false,
         createdAt: nowIso
       };
@@ -897,16 +1116,16 @@ export async function saveVerifiedUserProfile({
     name: cleanName,
     email: cleanEmail,
     phone: cleanPhone,
-    contactType: 'email',
-    contactValue: cleanEmail,
+    contactType: cleanEmail ? 'email' : 'phone',
+    contactValue: cleanPhone || cleanEmail,
     joinedAt: existing?.createdAt || nowIso,
     isBlocked: false
   };
 }
 
-// Check if the authenticated user is blocked before placing orders
+// Check if the customer is blocked before placing orders
 export async function checkCustomerBlocked(uidOrFallback?: string): Promise<{ isBlocked: boolean; reason?: string }> {
-  const targetUid = auth.currentUser?.uid || uidOrFallback;
+  const targetUid = uidOrFallback || auth.currentUser?.uid;
   if (!targetUid || isQuotaExceededInSession()) return { isBlocked: false };
   try {
     const snap = await getDoc(doc(db, 'users', targetUid));
@@ -922,7 +1141,7 @@ export async function checkCustomerBlocked(uidOrFallback?: string): Promise<{ is
   }
 }
 
-// Subscribe to all registered user accounts (for Admin Portal only; strips legacy password hashes)
+// Subscribe to all registered user accounts (for Admin Portal only; strips password hashes)
 export function subscribeToUsers(callback: (users: UserAccountData[]) => void): () => void {
   if (isQuotaExceededInSession()) {
     return () => {};
@@ -931,8 +1150,8 @@ export function subscribeToUsers(callback: (users: UserAccountData[]) => void): 
   return onSnapshot(usersCol, (snapshot) => {
     const usersList: UserAccountData[] = [];
     snapshot.forEach((docSnap) => {
-      const raw = docSnap.data() as UserAccountData & { password?: string };
-      const { password: _removed, ...safeData } = raw;
+      const raw = docSnap.data() as UserAccountData & { password?: string; passwordHash?: string };
+      const { password: _removedPwd, passwordHash: _removedHash, ...safeData } = raw;
       usersList.push({
         ...safeData,
         id: docSnap.id,

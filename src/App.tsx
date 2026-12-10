@@ -368,8 +368,30 @@ export default function App() {
       if (Array.isArray(encCart)) {
         setCart((prev) => (prev.length > 0 ? prev : encCart.filter((item) => item?.product?.id)));
       }
-      if (encUser && typeof encUser === 'object' && encUser.id && encUser.uid) {
+      if (encUser && typeof encUser === 'object' && (encUser.id || encUser.uid)) {
         setUser((prev) => prev || encUser);
+        const targetId = encUser.uid || encUser.id;
+        getUserProfileByUid(targetId)
+          .then((profile) => {
+            if (cancelled) return;
+            if (profile?.isBlocked) {
+              clearEncryptedLocalStorage('lc_user_session');
+              setUser(null);
+            } else if (profile) {
+              setUser((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      name: profile.name || prev.name,
+                      phone: profile.phone || prev.phone,
+                      contactType: profile.contactType || prev.contactType || 'phone',
+                      contactValue: profile.phone || prev.contactValue,
+                    }
+                  : prev
+              );
+            }
+          })
+          .catch(() => {});
       }
       if (Array.isArray(encOrders) && encOrders.length > 0) {
         setOrders((prev) => (prev.length > 0 ? prev : encOrders.filter((o) => o?.id)));
@@ -377,14 +399,7 @@ export default function App() {
     }).catch(() => {});
 
     const unsubAuth = onFirebaseAuthChanged(async (fbUser) => {
-      if (cancelled) return;
-      if (!fbUser) {
-        setUser((prev) => {
-          if (prev) clearEncryptedLocalStorage('lc_user_session');
-          return null;
-        });
-        return;
-      }
+      if (cancelled || !fbUser) return;
       try {
         const profile = await getUserProfileByUid(fbUser.uid);
         if (cancelled) return;
@@ -393,10 +408,10 @@ export default function App() {
             id: profile.id,
             uid: profile.uid,
             name: profile.name,
-            email: profile.email,
+            email: profile.email || '',
             phone: profile.phone,
-            contactType: 'email',
-            contactValue: profile.email,
+            contactType: profile.contactType || (profile.email ? 'email' : 'phone'),
+            contactValue: profile.phone || profile.email || '',
             joinedAt: profile.createdAt,
             isBlocked: false
           });

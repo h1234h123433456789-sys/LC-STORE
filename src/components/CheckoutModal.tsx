@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { CartItem, User, Order, FreeShippingConfig, Product } from '../types';
 import { formatPrice, toIQD } from '../utils/formatters';
-import { auth, checkCustomerBlocked } from '../lib/firebase';
+import { checkCustomerBlocked } from '../lib/firebase';
 import {
   sanitizeInput,
   verifyOrderIntegrity,
@@ -116,9 +116,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
-    const activeUid = auth.currentUser?.uid || user?.uid || user?.id;
-    if (!auth.currentUser || !activeUid) {
-      setError('يرجى تسجيل الدخول بحساب Google الموثق أولاً لإتمام الطلب بأمان.');
+    const activeUid = user?.uid || user?.id;
+    if (!activeUid) {
+      setError('يرجى تسجيل الدخول برقم هاتفك أولاً لإتمام الطلب بأمان.');
       return;
     }
 
@@ -160,7 +160,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         customer: {
           name: cleanName,
           phone: cleanPhone,
-          contact: sanitizeInput(user?.email || auth.currentUser.email || cleanName, 150),
+          contact: sanitizeInput(user?.phone || cleanPhone, 150),
           city: cleanGov,
           address: cleanAddress,
           notes: cleanNotes

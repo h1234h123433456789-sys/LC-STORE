@@ -115,13 +115,15 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return data.keys().hasAll(['id', 'uid', 'name', 'email', 'phone', 'createdAt'])
-        && data.keys().hasOnly(['id', 'uid', 'name', 'email', 'phone', 'isBlocked', 'blockedAt', 'blockReason', 'createdAt'])
+      return data.keys().hasAll(['id', 'uid', 'name', 'phone', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'email', 'phone', 'contactType', 'passwordHash', 'isBlocked', 'blockedAt', 'blockReason', 'createdAt'])
         && isValidId(data.id)
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 150))
         && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30
+        && (!('contactType' in data) || data.contactType == null || data.contactType in ['phone', 'email'])
+        && (!('passwordHash' in data) || data.passwordHash == null || (data.passwordHash is string && data.passwordHash.size() <= 256))
         && data.createdAt is string && data.createdAt.size() <= 64
         && (!('isBlocked' in data) || data.isBlocked == null || data.isBlocked is bool)
         && (!('blockedAt' in data) || data.blockedAt == null || (data.blockedAt is string && data.blockedAt.size() <= 64))
@@ -176,10 +178,8 @@ service cloud.firestore {
         && incoming().id == orderId
         && incoming().status == 'pending'
         && (isAdmin() || (
-          isEmailVerified()
-          && incoming().ownerUid == request.auth.uid
-          && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
-              || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBlocked != true)
+          (!exists(/databases/$(database)/documents/users/$(incoming().ownerUid))
+              || get(/databases/$(database)/documents/users/$(incoming().ownerUid)).data.isBlocked != true)
         ));
       allow update: if isValidId(orderId)
         && isValidOrder(incoming())
@@ -194,18 +194,17 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId);
       allow list: if isAdmin() || resource != null;
-      allow create: if isOwner(userId)
-        && isValidId(userId)
+      allow create: if isValidId(userId)
         && isValidUser(incoming())
         && incoming().id == userId
-        && incoming().uid == request.auth.uid
+        && (incoming().uid == userId || isOwner(userId))
         && (!('isBlocked' in incoming()) || incoming().isBlocked == false);
       allow update: if isValidId(userId)
         && isValidUser(incoming())
         && incoming().id == existing().id
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['isBlocked', 'blockedAt', 'blockReason', 'name', 'phone']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isBlocked', 'blockedAt', 'blockReason', 'name', 'phone', 'passwordHash', 'contactType']);
       allow delete: if isValidId(userId);
     }
 

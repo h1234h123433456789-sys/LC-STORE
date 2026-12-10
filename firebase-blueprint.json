@@ -72,20 +72,22 @@
     },
     "UserAccount": {
       "title": "UserAccount",
-      "description": "Verified customer profile isolated by UID (no plaintext passwords).",
+      "description": "Customer profile keyed by user ID with salted passwordHash (no plaintext passwords).",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "name": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "email": { "type": "string", "maxLength": 150 },
         "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "contactType": { "type": "string", "enum": ["phone", "email"] },
+        "passwordHash": { "type": "string", "maxLength": 256 },
         "isBlocked": { "type": "boolean" },
         "blockedAt": { "type": "string", "maxLength": 64 },
         "blockReason": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "uid", "name", "email", "phone", "createdAt"]
+      "required": ["id", "uid", "name", "phone", "createdAt"]
     },
     "StoreSetting": {
       "title": "StoreSetting",
