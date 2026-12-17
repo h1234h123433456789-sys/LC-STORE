@@ -58,7 +58,7 @@ import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { SplashScreen } from './components/SplashScreen';
 import { sendDeviceNotification } from './lib/notifications';
-import { formatPrice, toIQD } from './utils/formatters';
+import { formatPrice, toIQD, getOrderProductsSubtotalIQD } from './utils/formatters';
 import { idbGet, idbSet } from './utils/idbCache';
 import { fitProductForFirestore } from './utils/imageCompressor';
 import {
@@ -1565,7 +1565,8 @@ export default function App() {
       items: enforced.items,
       subtotalUSD: authoritativeSubtotal,
       shippingUSD: verifiedShipping,
-      totalUSD: authoritativeSubtotal + verifiedShipping,
+      totalUSD: authoritativeSubtotal,
+      isFreeShipping,
       customer: {
         ...newOrder.customer,
         name: sanitizeInput(newOrder.customer?.name || '', 80),
@@ -1983,7 +1984,7 @@ export default function App() {
       actorRole,
       customerName: targetOrder.customer?.name || 'زبون',
       customerPhone: targetOrder.customer?.phone || '',
-      totalIQD: Math.max(0, Math.round(toIQD(targetOrder.totalUSD || 0))),
+      totalIQD: getOrderProductsSubtotalIQD(targetOrder),
       itemsSummary: buildOrderItemsSummary(targetOrder.items),
       ...(note ? { note } : {})
     }).catch((err) => {
@@ -2032,7 +2033,7 @@ export default function App() {
     const targetOrder = orders.find((o) => o.id === orderId);
     if (!targetOrder) return;
 
-    const oldTotalIQD = Math.max(0, Math.round(toIQD(targetOrder.totalUSD || 0)));
+    const oldTotalIQD = getOrderProductsSubtotalIQD(targetOrder);
 
     const sanitizedItems: CartItem[] = (updatedItems || []).map((it) => {
       const rawPrice = Number(it?.product?.priceUSD ?? 0);

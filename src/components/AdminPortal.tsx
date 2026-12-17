@@ -52,7 +52,7 @@ import {
   Minus
 } from 'lucide-react';
 import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
-import { formatPrice, formatDateTime, toIQD } from '../utils/formatters';
+import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from '../utils/formatters';
 import { compressImageFile, estimateDataUrlBytes } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
@@ -1681,15 +1681,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const rejectedOrders = (orders || []).filter((o) => o && o.status === 'rejected');
   const pendingCashUSD = (orders || [])
     .filter((o) => o && (o.status === 'pending' || o.status === 'approved'))
-    .reduce((sum, o) => sum + (o?.totalUSD || 0), 0);
+    .reduce((sum, o) => sum + getOrderProductsSubtotalIQD(o), 0);
 
   // Store Inventory Partitioning: Active In-Stock vs Depleted (hidden from storefront)
   const inStockProducts = (products || []).filter((p) => Boolean(p) && isProductInStock(p));
   const outOfStockProducts = (products || []).filter((p) => Boolean(p) && !isProductInStock(p));
 
-  // Delivered Orders & Profit Metrics
+  // Delivered Orders & Profit Metrics (strictly products subtotal ONLY — never includes 5,000 IQD shipping)
   const deliveredOrdersList = (orders || []).filter((o) => o && o.status === 'delivered');
-  const totalDeliveredProfitIQD = deliveredOrdersList.reduce((sum, o) => sum + (o?.totalUSD || 0), 0);
+  const totalDeliveredProfitIQD = deliveredOrdersList.reduce((sum, o) => sum + getOrderProductsSubtotalIQD(o), 0);
   const totalDeliveredItemsCount = deliveredOrdersList.reduce(
     (sum, o) => sum + (o.items?.reduce((s, it) => s + (it?.quantity || 1), 0) || 0),
     0
@@ -1719,7 +1719,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       }
       if (deliveredSortOrder === 'highest-price') {
-        return (b.totalUSD || 0) - (a.totalUSD || 0);
+        return getOrderProductsSubtotalIQD(b) - getOrderProductsSubtotalIQD(a);
       }
       return 0;
     });
@@ -2709,7 +2709,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         Math.round(
                           hasUnsavedChanges
                             ? effectiveOrder.totalUSD
-                            : toIQD(ord.totalUSD)
+                            : getOrderProductsSubtotalIQD(ord)
                         )
                       );
                       const displayedIsFreeShipping = effectiveOrder.isFreeShipping || effectiveOrder.shippingUSD === 0;
@@ -2879,13 +2879,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     إجمالي أرباح ومبالغ الطلبات المستلمة
                   </h2>
                   <p className="text-xs text-neutral-400 max-w-xl leading-relaxed">
-                    المبالغ المحصلة من الطلبات التي تم تسليمها للزبائن واستلام ثمنها نقداً بنجاح.
+                    صافي مبالغ المنتجات المحصلة من الطلبات المستلمة نقداً (لا يتم احتساب أجور التوصيل ضمن الأرباح لأنها مخصصة لشركة التوصيل).
                   </p>
                 </div>
 
                 {/* Big Profit Counter Display */}
                 <div className="w-full lg:w-auto p-4 sm:p-5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-center space-y-1 shrink-0 shadow-xs">
-                  <span className="text-xs text-emerald-800 font-bold block">مجموع الكاش المستلم:</span>
+                  <span className="text-xs text-emerald-300 font-bold block">صافي الأرباح المستلمة (بدون التوصيل):</span>
                   <div className="text-3xl sm:text-4xl font-black text-emerald-300 font-mono tracking-tight tabular-nums">
                     {formatPrice(totalDeliveredProfitIQD, 'IQD')}
                   </div>
@@ -3057,12 +3057,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                         {/* Financial profit box */}
                         <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex flex-col justify-between">
-                          <span className="text-emerald-800 text-[11px] font-bold block">المبلغ المستلم كاش:</span>
+                          <span className="text-emerald-300 text-[11px] font-bold block">صافي قيمة المنتجات (الربح):</span>
                           <div className="text-2xl font-black text-emerald-300 font-mono tracking-tight my-1">
-                            {formatPrice(ord.totalUSD, 'IQD')}
+                            {formatPrice(getOrderProductsSubtotalIQD(ord), 'IQD')}
                           </div>
                           <div className="text-[11px] text-neutral-400">
-                            الدفع كاش عند الاستلام ({itemsCount} قطع)
+                            {ord.isFreeShipping || ord.shippingUSD === 0
+                              ? `توصيل مجاني · (${itemsCount} قطع)`
+                              : `بدون احتساب 5,000 د.ع توصيل (${itemsCount} قطع)`}
                           </div>
                         </div>
 
@@ -6737,10 +6739,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             {/* Total to Collect */}
             <div className="bg-[#181820] p-4 rounded-xl border-2 border-[#D4AF37] space-y-2">
               {(() => {
+                const waybillProductsSubtotal = getOrderProductsSubtotalIQD(waybillOrder);
                 const isWaybillFreeShipping = waybillOrder.isFreeShipping !== undefined
                   ? waybillOrder.isFreeShipping
-                  : (freeShippingConfig.enabled && toIQD(waybillOrder.totalUSD) >= (freeShippingConfig.minOrderAmountIQD || 50000));
-                const grandTotal = isWaybillFreeShipping ? toIQD(waybillOrder.totalUSD) : toIQD(waybillOrder.totalUSD) + 5000;
+                  : (freeShippingConfig.enabled && waybillProductsSubtotal >= (freeShippingConfig.minOrderAmountIQD || 50000));
+                const grandTotal = isWaybillFreeShipping ? waybillProductsSubtotal : waybillProductsSubtotal + 5000;
                 return (
                   <>
                     <div className="flex items-center justify-between text-xs border-b border-[#D4AF37]/30 pb-1.5">
@@ -6961,8 +6964,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <span className="font-mono text-neutral-300 dir-ltr">{orderToReject.customer?.phone || 'غير محدد'}</span>
               </div>
               <div className="flex items-center justify-between pt-1 border-t border-[#D4AF37]/20">
-                <span className="text-neutral-400">المبلغ الكلي للطلب:</span>
-                <span className="font-mono font-bold text-red-600 text-sm">{formatPrice(orderToReject.totalUSD, orderToReject.currency)}</span>
+                <span className="text-neutral-400">سعر المنتجات في الطلب:</span>
+                <span className="font-mono font-bold text-red-600 text-sm">{formatPrice(getOrderProductsSubtotalIQD(orderToReject), orderToReject.currency)}</span>
               </div>
             </div>
 

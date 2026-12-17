@@ -18,7 +18,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { Order, User } from '../types';
-import { formatPrice, formatDateTime } from '../utils/formatters';
+import { formatPrice, formatDateTime, getOrderProductsSubtotalIQD } from '../utils/formatters';
 import { updateUserProfileInFirestore } from '../lib/firebase';
 import { sanitizeInput } from '../utils/security';
 
@@ -523,18 +523,25 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                       )}
 
                       {/* Total & Payment Method */}
-                      <div className="pt-2.5 border-t border-[#D4AF37]/20 flex items-center justify-between text-xs">
-                        <span className="text-emerald-300 flex items-center gap-1 font-semibold">
-                          <Banknote className="w-3.5 h-3.5" />
-                          <span>الدفع كاش عند الاستلام بالدينار العراقي</span>
-                        </span>
-                        <div className="flex items-center gap-1.5 font-bold text-neutral-100">
-                          <span>المبلغ الكلي:</span>
-                          <span className="gold-gradient-text tabular-nums font-bold text-base font-mono">
-                            {formatPrice(ord.totalUSD, ord.currency)}
-                          </span>
-                        </div>
-                      </div>
+                      {(() => {
+                        const productsSubtotalIQD = getOrderProductsSubtotalIQD(ord);
+                        const isFree = Boolean(ord.isFreeShipping || ord.shippingUSD === 0);
+                        const customerGrandTotalIQD = productsSubtotalIQD + (isFree ? 0 : 5000);
+                        return (
+                          <div className="pt-2.5 border-t border-[#D4AF37]/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-emerald-300 flex items-center gap-1 font-semibold">
+                              <Banknote className="w-3.5 h-3.5" />
+                              <span>الدفع كاش عند الاستلام ({isFree ? 'توصيل مجاني' : '+ 5,000 د.ع توصيل'})</span>
+                            </span>
+                            <div className="flex items-center gap-1.5 font-bold text-neutral-100">
+                              <span>المبلغ الكلي:</span>
+                              <span className="gold-gradient-text tabular-nums font-bold text-base font-mono">
+                                {formatPrice(customerGrandTotalIQD, ord.currency)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </motion.div>
                   ))
                 )}
