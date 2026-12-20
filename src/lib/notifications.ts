@@ -100,8 +100,13 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
       playNotificationChime();
       triggerDeviceVibration();
 
-      // Ensure service worker is registered
-      if ('serviceWorker' in navigator) {
+      // Ensure service worker is registered (production hosts only; never trap dev previews in stale caches)
+      if (
+        'serviceWorker' in navigator &&
+        !window.location.hostname.startsWith('ais-dev-') &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      ) {
         navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
       }
       return true;
@@ -142,7 +147,14 @@ async function resolveSWRegistration(): Promise<ServiceWorkerRegistration | null
       return existing;
     }
 
-    // 4. Register dynamically if not registered yet
+    // 4. Register dynamically if not registered yet (production hosts only)
+    if (
+      window.location.hostname.startsWith('ais-dev-') ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1'
+    ) {
+      return null;
+    }
     return await navigator.serviceWorker.register('/sw.js', { scope: '/' });
   } catch (e) {
     console.warn('SW resolution note:', e);

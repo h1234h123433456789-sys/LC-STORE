@@ -1,5 +1,5 @@
 // Service Worker for LC Boutique PWA (Production App Shell + Push Notifications)
-const CACHE_NAME = 'lc-store-shell-v11';
+const CACHE_NAME = 'lc-store-shell-v12';
 const IS_DEV_HOST =
   self.location.hostname.startsWith('ais-dev-') ||
   self.location.hostname === 'localhost' ||

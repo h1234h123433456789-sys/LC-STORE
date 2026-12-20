@@ -265,6 +265,68 @@ function getImageKitConfig(): { urlEndpoint: string; publicKey: string; privateK
   return { urlEndpoint, publicKey, privateKey };
 }
 
+async function verifyFirebaseOwnerIdToken(idToken: string): Promise<boolean> {
+  if (!idToken || idToken.length < 20) return false;
+  let fallbackApiKey = '';
+  try {
+    const rawCfg = fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8');
+    const parsedCfg = JSON.parse(rawCfg) as { apiKey?: string };
+    fallbackApiKey = typeof parsedCfg?.apiKey === 'string' ? parsedCfg.apiKey : '';
+  } catch {
+    fallbackApiKey = '';
+  }
+  const apiKey = (process.env.FIREBASE_WEB_API_KEY || fallbackApiKey).trim();
+  const ownerEmail = (process.env.ADMIN_OWNER_EMAIL || 'h1234h123433456789@gmail.com').trim().toLowerCase();
+  if (!apiKey || !ownerEmail) return false;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timeoutId);
+    if (!lookupRes.ok) return false;
+    const data = (await lookupRes.json()) as {
+      users?: Array<{ email?: string; emailVerified?: boolean; disabled?: boolean }>;
+    };
+    const user = data?.users?.[0];
+    if (!user || user.disabled) return false;
+    return (
+      user.emailVerified === true &&
+      typeof user.email === 'string' &&
+      user.email.trim().toLowerCase() === ownerEmail
+    );
+  } catch {
+    clearTimeout(timeoutId);
+    return false;
+  }
+}
+
+async function requireAdminOrFirebaseOwner(req: Request, res: Response, next: NextFunction) {
+  const token = extractBearerToken(req);
+  if (token) {
+    const payload = verifyAdminSessionToken(token);
+    if (payload) {
+      (req as Request & { adminSession?: AdminSessionPayload }).adminSession = payload;
+      return next();
+    }
+    const isOwner = await verifyFirebaseOwnerIdToken(token);
+    if (isOwner) {
+      return next();
+    }
+  }
+  return res.status(401).json({
+    error: 'غير مصرح: يرجى تسجيل الدخول بحساب المدير العام أو بحساب جوجل الخاص بمالك المتجر.',
+  });
+}
+
 app.get('/api/imagekit/status', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({
@@ -272,7 +334,7 @@ app.get('/api/imagekit/status', (_req, res) => {
   });
 });
 
-app.post('/api/admin/imagekit/upload', imageUploadJsonParser, requireAdminSession, async (req, res) => {
+app.post('/api/admin/imagekit/upload', imageUploadJsonParser, requireAdminOrFirebaseOwner, async (req, res) => {
   const ip = getClientIp(req);
   const limitCheck = checkRateLimit(`imagekit-upload:${ip}`, 120, 10 * 60 * 1000);
   if (!limitCheck.allowed) {

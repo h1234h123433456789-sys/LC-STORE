@@ -57,6 +57,7 @@ import { compressImageFile, estimateDataUrlBytes, prepareHighQualityImageDataUrl
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
 import { 
+  auth,
   subscribeToUsers, 
   setUserBlockedStatus, 
   deleteUserAccountFromFirestore,
@@ -277,10 +278,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         headers: { Accept: 'application/json' }
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      const shortHost = typeof window !== 'undefined' ? window.location.hostname : '';
       if (!res.ok) {
         if (!isCancelled?.()) {
           setImageKitStatus('error');
-          setImageKitDiag(`HTTP ${res.status}`);
+          setImageKitDiag(`HTTP ${res.status}${shortHost ? ` • ${shortHost}` : ''}`);
         }
         return;
       }
@@ -289,7 +291,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         if (!isCancelled?.()) {
           setImageKitStatus('error');
           const shortType = contentType.split(';')[0] || 'غير معروف';
-          setImageKitDiag(`HTTP ${res.status} • ${shortType}`);
+          setImageKitDiag(`HTTP ${res.status} • ${shortType}${shortHost ? ` • ${shortHost}` : ''}`);
         }
         return;
       }
@@ -314,16 +316,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     };
   }, []);
 
+  const getImageKitAuthToken = async (): Promise<string | null> => {
+    if (adminBearerToken) return adminBearerToken;
+    try {
+      const user = auth.currentUser;
+      if (user) {
+        return await user.getIdToken();
+      }
+    } catch {
+      // ignore token refresh failure
+    }
+    return null;
+  };
+
   const processAndUploadProductImage = async (
     file: File,
     labelHint?: string
   ): Promise<{ src: string; uploadedToImageKit: boolean; bytes: number; fallbackReason?: string }> => {
-    if (imageKitConfigured && adminBearerToken) {
+    const authToken = imageKitConfigured ? await getImageKitAuthToken() : null;
+    if (imageKitConfigured && authToken) {
       try {
         const crispDataUrl = await prepareHighQualityImageDataUrl(file, 1200, 0.86);
         const uploaded = await uploadImageToImageKit({
           dataUrl: crispDataUrl,
-          bearerToken: adminBearerToken,
+          bearerToken: authToken,
           fileName: labelHint || file.name || `lc-${Date.now()}`,
           folder: '/lc-store/products'
         });
@@ -347,8 +363,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       src: fallback,
       uploadedToImageKit: false,
       bytes: estimateDataUrlBytes(fallback),
-      fallbackReason: imageKitConfigured && !adminBearerToken
-        ? 'سجّل الدخول بكلمة مرور المدير العام لتفعيل الرفع السحابي إلى ImageKit'
+      fallbackReason: imageKitConfigured && !authToken
+        ? 'سجّل الدخول بحساب جوجل للمالك أو كلمة مرور المدير العام لتفعيل الرفع السحابي إلى ImageKit'
         : undefined
     };
   };
@@ -367,8 +383,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       showToast('إعدادات ImageKit غير مفعّلة على الخادم بعد.');
       return;
     }
-    if (!adminBearerToken) {
-      showToast('يرجى قفل اللوحة والدخول بحساب المدير العام لتفعيل نقل الصور إلى ImageKit.');
+    const authToken = await getImageKitAuthToken();
+    if (!authToken) {
+      showToast('يرجى تسجيل الدخول بحساب جوجل الخاص بمالك المتجر أو بحساب المدير العام لنقل الصور إلى ImageKit.');
       return;
     }
     if (productsWithEmbeddedImages.length === 0) {
@@ -393,7 +410,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           }
           const result = await uploadImageToImageKit({
             dataUrl: src,
-            bearerToken: adminBearerToken,
+            bearerToken: authToken,
             fileName: prod.id,
             folder: '/lc-store/products'
           });
