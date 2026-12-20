@@ -266,6 +266,7 @@ function getImageKitConfig(): { urlEndpoint: string; publicKey: string; privateK
 }
 
 app.get('/api/imagekit/status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     configured: Boolean(getImageKitConfig()),
   });

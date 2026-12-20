@@ -260,43 +260,55 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // ImageKit CDN status & existing-product migration state
   const [imageKitStatus, setImageKitStatus] = useState<'checking' | 'ready' | 'not_configured' | 'error'>('checking');
+  const [imageKitDiag, setImageKitDiag] = useState<string>('');
   const imageKitConfigured = imageKitStatus === 'ready';
   const [isMigratingImages, setIsMigratingImages] = useState<boolean>(false);
   const [migrationProgress, setMigrationProgress] = useState<{ done: number; total: number } | null>(null);
 
-  const checkImageKitStatus = async () => {
-    setImageKitStatus('checking');
+  const checkImageKitStatus = async (isCancelled?: () => boolean) => {
+    if (!isCancelled?.()) {
+      setImageKitStatus('checking');
+      setImageKitDiag('');
+    }
     try {
-      const res = await fetch('/api/imagekit/status', { cache: 'no-store' });
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/json')) {
-        setImageKitStatus('error');
+      const res = await fetch('/api/imagekit/status', {
+        cache: 'no-store',
+        credentials: 'include',
+        headers: { Accept: 'application/json' }
+      });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok) {
+        if (!isCancelled?.()) {
+          setImageKitStatus('error');
+          setImageKitDiag(`HTTP ${res.status}`);
+        }
         return;
       }
-      const data = await res.json();
-      setImageKitStatus(data?.configured === true ? 'ready' : 'not_configured');
+      const rawText = await res.text();
+      if (!contentType.includes('application/json') && !rawText.trim().startsWith('{')) {
+        if (!isCancelled?.()) {
+          setImageKitStatus('error');
+          const shortType = contentType.split(';')[0] || 'غير معروف';
+          setImageKitDiag(`HTTP ${res.status} • ${shortType}`);
+        }
+        return;
+      }
+      const data = JSON.parse(rawText);
+      if (!isCancelled?.()) {
+        setImageKitStatus(data?.configured === true ? 'ready' : 'not_configured');
+        setImageKitDiag('');
+      }
     } catch {
-      setImageKitStatus('error');
+      if (!isCancelled?.()) {
+        setImageKitStatus('error');
+        setImageKitDiag('انقطع الاتصال بالخادم');
+      }
     }
   };
 
   useEffect(() => {
     let active = true;
-    fetch('/api/imagekit/status', { cache: 'no-store' })
-      .then(async (res) => {
-        const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || !contentType.includes('application/json')) {
-          if (active) setImageKitStatus('error');
-          return;
-        }
-        const data = await res.json();
-        if (active) {
-          setImageKitStatus(data?.configured === true ? 'ready' : 'not_configured');
-        }
-      })
-      .catch(() => {
-        if (active) setImageKitStatus('error');
-      });
+    checkImageKitStatus(() => !active);
     return () => {
       active = false;
     };
@@ -3459,13 +3471,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <p className="text-[11px] text-neutral-400">
                       {imageKitStatus === 'not_configured'
                         ? `يوجد ${productsWithEmbeddedImages.length} منتج بصور محفوظة داخلياً. تأكد من حفظ مفاتيح ImageKit ثم أعد الفحص.`
-                        : 'تأكد من نشر آخر تحديث للمتجر (Publish) أو افتح المعاينة المحدّثة ثم اضغط إعادة الفحص.'}
+                        : 'تأكد من فتح المتجر من رابط التطبيق الرسمي أو نشر آخر تحديث ثم اضغط إعادة الفحص.'}
+                      {imageKitDiag ? ` (${imageKitDiag})` : ''}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={checkImageKitStatus}
+                  onClick={() => checkImageKitStatus()}
                   className="px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-200 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
