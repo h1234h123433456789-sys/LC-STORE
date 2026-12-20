@@ -259,21 +259,43 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   // ImageKit CDN status & existing-product migration state
-  const [imageKitConfigured, setImageKitConfigured] = useState<boolean>(false);
+  const [imageKitStatus, setImageKitStatus] = useState<'checking' | 'ready' | 'not_configured' | 'error'>('checking');
+  const imageKitConfigured = imageKitStatus === 'ready';
   const [isMigratingImages, setIsMigratingImages] = useState<boolean>(false);
   const [migrationProgress, setMigrationProgress] = useState<{ done: number; total: number } | null>(null);
 
+  const checkImageKitStatus = async () => {
+    setImageKitStatus('checking');
+    try {
+      const res = await fetch('/api/imagekit/status', { cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        setImageKitStatus('error');
+        return;
+      }
+      const data = await res.json();
+      setImageKitStatus(data?.configured === true ? 'ready' : 'not_configured');
+    } catch {
+      setImageKitStatus('error');
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    fetch('/api/imagekit/status')
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && typeof data?.configured === 'boolean') {
-          setImageKitConfigured(data.configured);
+    fetch('/api/imagekit/status', { cache: 'no-store' })
+      .then(async (res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          if (active) setImageKitStatus('error');
+          return;
+        }
+        const data = await res.json();
+        if (active) {
+          setImageKitStatus(data?.configured === true ? 'ready' : 'not_configured');
         }
       })
       .catch(() => {
-        if (active) setImageKitConfigured(false);
+        if (active) setImageKitStatus('error');
       });
     return () => {
       active = false;
@@ -3376,7 +3398,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             )}
 
             {/* ImageKit CDN Status & One-Click Migration Banner */}
-            {imageKitConfigured && (
+            {imageKitStatus === 'ready' ? (
               <div className="bg-[#121218] border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-start sm:items-center gap-2.5 text-right">
                   <div className="w-9 h-9 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
@@ -3416,6 +3438,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     )}
                   </button>
                 )}
+              </div>
+            ) : imageKitStatus === 'checking' ? (
+              <div className="bg-[#121218] border border-neutral-700/60 rounded-2xl p-3 flex items-center gap-2.5 text-xs text-neutral-300">
+                <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37] shrink-0" />
+                <span>جاري التحقق من اتصال ImageKit...</span>
+              </div>
+            ) : (
+              <div className="bg-[#121218] border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-start sm:items-center gap-2.5 text-right">
+                  <div className="w-9 h-9 rounded-xl bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                    <AlertTriangle className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-amber-300">
+                      {imageKitStatus === 'not_configured'
+                        ? 'ImageKit غير مفعّل في هذا الخادم حالياً'
+                        : 'تعذر الوصول إلى خدمة ImageKit من هذا الرابط'}
+                    </p>
+                    <p className="text-[11px] text-neutral-400">
+                      {imageKitStatus === 'not_configured'
+                        ? `يوجد ${productsWithEmbeddedImages.length} منتج بصور محفوظة داخلياً. تأكد من حفظ مفاتيح ImageKit ثم أعد الفحص.`
+                        : 'تأكد من نشر آخر تحديث للمتجر (Publish) أو افتح المعاينة المحدّثة ثم اضغط إعادة الفحص.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={checkImageKitStatus}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-200 text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>إعادة الفحص</span>
+                </button>
               </div>
             )}
 
