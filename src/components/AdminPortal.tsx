@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from '../utils/formatters';
-import { compressImageFile, estimateDataUrlBytes } from '../utils/imageCompressor';
+import { compressImageFile, estimateDataUrlBytes, prepareHighQualityImageDataUrl, uploadImageToImageKit } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
 import { 
@@ -257,6 +257,160 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // Toast notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
+  // ImageKit CDN status & existing-product migration state
+  const [imageKitConfigured, setImageKitConfigured] = useState<boolean>(false);
+  const [isMigratingImages, setIsMigratingImages] = useState<boolean>(false);
+  const [migrationProgress, setMigrationProgress] = useState<{ done: number; total: number } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/imagekit/status')
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && typeof data?.configured === 'boolean') {
+          setImageKitConfigured(data.configured);
+        }
+      })
+      .catch(() => {
+        if (active) setImageKitConfigured(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const processAndUploadProductImage = async (
+    file: File,
+    labelHint?: string
+  ): Promise<{ src: string; uploadedToImageKit: boolean; bytes: number; fallbackReason?: string }> => {
+    if (imageKitConfigured && adminBearerToken) {
+      try {
+        const crispDataUrl = await prepareHighQualityImageDataUrl(file, 1200, 0.86);
+        const uploaded = await uploadImageToImageKit({
+          dataUrl: crispDataUrl,
+          bearerToken: adminBearerToken,
+          fileName: labelHint || file.name || `lc-${Date.now()}`,
+          folder: '/lc-store/products'
+        });
+        return {
+          src: uploaded.url,
+          uploadedToImageKit: true,
+          bytes: uploaded.size || estimateDataUrlBytes(crispDataUrl)
+        };
+      } catch (err: any) {
+        const fallback = await compressImageFile(file);
+        return {
+          src: fallback,
+          uploadedToImageKit: false,
+          bytes: estimateDataUrlBytes(fallback),
+          fallbackReason: err?.message || 'تعذر الرفع إلى ImageKit'
+        };
+      }
+    }
+    const fallback = await compressImageFile(file);
+    return {
+      src: fallback,
+      uploadedToImageKit: false,
+      bytes: estimateDataUrlBytes(fallback),
+      fallbackReason: imageKitConfigured && !adminBearerToken
+        ? 'سجّل الدخول بكلمة مرور المدير العام لتفعيل الرفع السحابي إلى ImageKit'
+        : undefined
+    };
+  };
+
+  const productsWithEmbeddedImages = (products || []).filter((p) => {
+    if (!p) return false;
+    if (typeof p.image === 'string' && p.image.startsWith('data:image/')) return true;
+    if (Array.isArray(p.images) && p.images.some((img) => typeof img === 'string' && img.startsWith('data:image/'))) return true;
+    if (Array.isArray(p.variantOptions) && p.variantOptions.some((v) => typeof v?.image === 'string' && v.image.startsWith('data:image/'))) return true;
+    return false;
+  });
+
+  const handleMigrateExistingImagesToImageKit = async () => {
+    if (isMigratingImages) return;
+    if (!imageKitConfigured) {
+      showToast('إعدادات ImageKit غير مفعّلة على الخادم بعد.');
+      return;
+    }
+    if (!adminBearerToken) {
+      showToast('يرجى قفل اللوحة والدخول بحساب المدير العام لتفعيل نقل الصور إلى ImageKit.');
+      return;
+    }
+    if (productsWithEmbeddedImages.length === 0) {
+      showToast('كل صور المنتجات مرفوعة بروابط خفيفة مسبقاً ✅');
+      return;
+    }
+
+    setIsMigratingImages(true);
+    setMigrationProgress({ done: 0, total: productsWithEmbeddedImages.length });
+    const uploadedCache = new Map<string, string>();
+    let migratedProducts = 0;
+    let failedCount = 0;
+
+    try {
+      for (const prod of productsWithEmbeddedImages) {
+        let changed = false;
+        const convertSrc = async (src?: string): Promise<string | undefined> => {
+          if (!src || !src.startsWith('data:image/')) return src;
+          if (uploadedCache.has(src)) {
+            changed = true;
+            return uploadedCache.get(src)!;
+          }
+          const result = await uploadImageToImageKit({
+            dataUrl: src,
+            bearerToken: adminBearerToken,
+            fileName: prod.id,
+            folder: '/lc-store/products'
+          });
+          uploadedCache.set(src, result.url);
+          changed = true;
+          return result.url;
+        };
+
+        try {
+          const nextImage = (await convertSrc(prod.image)) || prod.image;
+          const nextImages = Array.isArray(prod.images)
+            ? (await Promise.all(prod.images.map((im) => convertSrc(im)))).filter((im): im is string => Boolean(im))
+            : undefined;
+          const nextVariants = Array.isArray(prod.variantOptions)
+            ? await Promise.all(
+                prod.variantOptions.map(async (v) => ({
+                  ...v,
+                  ...(v.image ? { image: await convertSrc(v.image) } : {})
+                }))
+              )
+            : undefined;
+
+          if (changed) {
+            onUpdateProduct({
+              ...prod,
+              image: nextImage,
+              ...(nextImages ? { images: nextImages } : {}),
+              ...(nextVariants ? { variantOptions: nextVariants } : {})
+            });
+            migratedProducts += 1;
+          }
+        } catch (err) {
+          console.warn('Migration failed for product', prod.id, err);
+          failedCount += 1;
+        } finally {
+          setMigrationProgress((prev) =>
+            prev ? { done: prev.done + 1, total: prev.total } : null
+          );
+        }
+      }
+
+      if (failedCount > 0) {
+        showToast(`تم نقل ${migratedProducts} منتج إلى ImageKit (${failedCount} تعذر نقله)`);
+      } else {
+        showToast(`تم نقل جميع صور ${migratedProducts} منتج إلى ImageKit بنجاح 🎉`);
+      }
+    } finally {
+      setIsMigratingImages(false);
+      setMigrationProgress(null);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -465,11 +619,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!file) return;
     setIsCompressing(true);
     try {
-      const compressed = await compressImageFile(file);
-      setNewImages((prev) => (prev.includes(compressed) ? prev : [...prev, compressed]));
+      const processed = await processAndUploadProductImage(file, `var-${optName}`);
+      setNewImages((prev) => (prev.includes(processed.src) ? prev : [...prev, processed.src]));
       setNewVariantOptions((prev) =>
-        prev.map((v) => (v.name === optName ? { ...v, image: compressed } : v))
+        prev.map((v) => (v.name === optName ? { ...v, image: processed.src } : v))
       );
+      if (processed.uploadedToImageKit) {
+        showToast('تم رفع صورة الخيار إلى ImageKit بجودة عالية ✅');
+      }
     } catch {
       setImageError('تعذر معالجة صورة الخيار، يرجى المحاولة بصورة أخرى.');
     } finally {
@@ -520,14 +677,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!file) return;
     setIsEditCompressing(true);
     try {
-      const compressed = await compressImageFile(file);
+      const processed = await processAndUploadProductImage(file, `${editingProduct.id}-${optName}`);
       const existingImgs =
         editingProduct.images && editingProduct.images.length > 0
           ? editingProduct.images
           : [editingProduct.image].filter(Boolean);
-      const updatedImgs = existingImgs.includes(compressed) ? existingImgs : [...existingImgs, compressed];
+      const updatedImgs = existingImgs.includes(processed.src) ? existingImgs : [...existingImgs, processed.src];
       const currentVariants = getProductVariants(editingProduct).map((v) =>
-        v.name === optName ? { ...v, image: compressed } : v
+        v.name === optName ? { ...v, image: processed.src } : v
       );
       setEditingProduct({
         ...editingProduct,
@@ -536,6 +693,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         variantOptions: currentVariants,
         customOptions: currentVariants.map((v) => v.name)
       });
+      if (processed.uploadedToImageKit) {
+        showToast('تم رفع صورة الخيار إلى ImageKit بجودة عالية ✅');
+      }
     } catch {
       alert('تعذر رفع صورة الخيار');
     } finally {
@@ -1225,7 +1385,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  // Multi-image upload with ultra-compact compression
+  // Multi-image upload (ImageKit high-quality CDN when configured, compact local WebP fallback)
   const handleMultipleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -1233,24 +1393,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setImageError(null);
     setAddCompressionNote(null);
     try {
-      const compressedList: string[] = [];
+      const uploadedList: string[] = [];
       let totalOrigBytes = 0;
-      let totalCompBytes = 0;
+      let totalFinalBytes = 0;
+      let ikCount = 0;
+      let firstFallbackReason: string | undefined;
       for (let i = 0; i < files.length; i++) {
         totalOrigBytes += files[i].size || 0;
-        const compressed = await compressImageFile(files[i]);
-        totalCompBytes += estimateDataUrlBytes(compressed);
-        compressedList.push(compressed);
+        const processed = await processAndUploadProductImage(files[i], files[i].name);
+        if (processed.uploadedToImageKit) ikCount += 1;
+        else if (!firstFallbackReason && processed.fallbackReason) firstFallbackReason = processed.fallbackReason;
+        totalFinalBytes += processed.bytes;
+        uploadedList.push(processed.src);
       }
-      setNewImages((prev) => [...prev, ...compressedList]);
-      const compKB = Math.max(1, Math.round(totalCompBytes / 1024));
-      const origKB = Math.max(compKB, Math.round(totalOrigBytes / 1024));
-      const savedPct = origKB > compKB ? Math.round(((origKB - compKB) / origKB) * 100) : 0;
-      setAddCompressionNote(
-        savedPct > 10
-          ? `تم ضغط ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} من الاستوديو إلى ${compKB} KB فقط (توفير ${savedPct}% من المساحة)`
-          : `تم رفع ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} بحجم ${compKB} KB`
-      );
+      setNewImages((prev) => [...prev, ...uploadedList]);
+      const compKB = Math.max(1, Math.round(totalFinalBytes / 1024));
+      if (ikCount === uploadedList.length) {
+        setAddCompressionNote(
+          `تم رفع ${uploadedList.length} ${uploadedList.length === 1 ? 'صورة' : 'صور'} إلى ImageKit بجودة عالية جداً (تم حفظ رابط خفيف فقط بقاعدة البيانات ✨)`
+        );
+      } else {
+        const origKB = Math.max(compKB, Math.round(totalOrigBytes / 1024));
+        const savedPct = origKB > compKB ? Math.round(((origKB - compKB) / origKB) * 100) : 0;
+        setAddCompressionNote(
+          savedPct > 10
+            ? `تم ضغط ${uploadedList.length} ${uploadedList.length === 1 ? 'صورة' : 'صور'} من الاستوديو إلى ${compKB} KB فقط (توفير ${savedPct}% من المساحة)`
+            : `تم رفع ${uploadedList.length} ${uploadedList.length === 1 ? 'صورة' : 'صور'} بحجم ${compKB} KB`
+        );
+        if (firstFallbackReason) {
+          setImageError(firstFallbackReason);
+        }
+      }
     } catch {
       setImageError('حدث خطأ أثناء معالجة الصور، يرجى المحاولة بصورة أصغر أو بصيغة JPG/PNG.');
     } finally {
@@ -1562,7 +1735,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setEditingProduct(null);
   };
 
-  // Edit Product: add files from Gallery with ultra-compact compression
+  // Edit Product: add files from Gallery (ImageKit high-quality CDN when configured, compact local WebP fallback)
   const handleEditFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!editingProduct) return;
     const files = e.target.files;
@@ -1571,35 +1744,48 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setEditImageError(null);
     setEditCompressionNote(null);
     try {
-      const compressedList: string[] = [];
+      const uploadedList: string[] = [];
       let totalOrigBytes = 0;
-      let totalCompBytes = 0;
+      let totalFinalBytes = 0;
+      let ikCount = 0;
+      let firstFallbackReason: string | undefined;
       for (let i = 0; i < files.length; i++) {
         totalOrigBytes += files[i].size || 0;
-        const compressed = await compressImageFile(files[i]);
-        totalCompBytes += estimateDataUrlBytes(compressed);
-        compressedList.push(compressed);
+        const processed = await processAndUploadProductImage(files[i], `${editingProduct.id}-${i}`);
+        if (processed.uploadedToImageKit) ikCount += 1;
+        else if (!firstFallbackReason && processed.fallbackReason) firstFallbackReason = processed.fallbackReason;
+        totalFinalBytes += processed.bytes;
+        uploadedList.push(processed.src);
       }
       const existing = editingProduct.images && editingProduct.images.length > 0 
         ? editingProduct.images.filter((img) => img && img !== '/icon.svg' && img !== '/icon-light.svg')
         : (editingProduct.image && editingProduct.image !== '/icon.svg' && editingProduct.image !== '/icon-light.svg' ? [editingProduct.image] : []);
-      const combined = [...existing, ...compressedList];
+      const combined = [...existing, ...uploadedList];
       setEditingProduct({
         ...editingProduct,
-        image: combined[0] || compressedList[0] || editingProduct.image,
+        image: combined[0] || uploadedList[0] || editingProduct.image,
         images: combined
       });
-      const compKB = Math.max(1, Math.round(totalCompBytes / 1024));
-      const origKB = Math.max(compKB, Math.round(totalOrigBytes / 1024));
-      const savedPct = origKB > compKB ? Math.round(((origKB - compKB) / origKB) * 100) : 0;
-      setEditCompressionNote(
-        savedPct > 10
-          ? `تم ضغط ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} من الاستوديو إلى ${compKB} KB فقط (توفير ${savedPct}% من المساحة)`
-          : `تم رفع ${compressedList.length} ${compressedList.length === 1 ? 'صورة' : 'صور'} بحجم ${compKB} KB`
-      );
+      const compKB = Math.max(1, Math.round(totalFinalBytes / 1024));
+      if (ikCount === uploadedList.length) {
+        setEditCompressionNote(
+          `تم رفع ${uploadedList.length} ${uploadedList.length === 1 ? 'صورة' : 'صور'} إلى ImageKit بجودة عالية جداً (بدون ضغط على قاعدة البيانات ✨)`
+        );
+      } else {
+        const origKB = Math.max(compKB, Math.round(totalOrigBytes / 1024));
+        const savedPct = origKB > compKB ? Math.round(((origKB - compKB) / origKB) * 100) : 0;
+        setEditCompressionNote(
+          savedPct > 10
+            ? `تم ضغط ${uploadedList.length} ${uploadedList.length === 1 ? 'صورة' : 'صور'} من الاستوديو إلى ${compKB} KB فقط (توفير ${savedPct}% من المساحة)`
+            : `تم رفع ${uploadedList.length} ${uploadedList.length === 1 ? 'صورة' : 'صور'} بحجم ${compKB} KB`
+        );
+        if (firstFallbackReason) {
+          setEditImageError(firstFallbackReason);
+        }
+      }
     } catch (err) {
-      console.error('Error compressing edit images:', err);
-      setEditImageError('تعذر ضغط إحدى الصور — يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.');
+      console.error('Error uploading edit images:', err);
+      setEditImageError('تعذر رفع إحدى الصور — يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.');
     } finally {
       setIsEditCompressing(false);
       e.target.value = '';
@@ -3186,6 +3372,50 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 >
                   عرض وإعادة تعبئة ({outOfStockProducts.length})
                 </button>
+              </div>
+            )}
+
+            {/* ImageKit CDN Status & One-Click Migration Banner */}
+            {imageKitConfigured && (
+              <div className="bg-[#121218] border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-start sm:items-center gap-2.5 text-right">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-emerald-300 flex items-center gap-1.5 flex-wrap">
+                      <span>ImageKit مفعّل ويعمل بجودة عالية</span>
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                    </p>
+                    <p className="text-[11px] text-neutral-400">
+                      {productsWithEmbeddedImages.length > 0
+                        ? `يوجد ${productsWithEmbeddedImages.length} منتج لازالت صوره محفوظة داخل قاعدة البيانات — يمكنك نقلها إلى ImageKit بكبسة واحدة.`
+                        : 'جميع صور المتجر مرفوعة بروابط سريعة وخفيفة على ImageKit بدون استهلاك مساحة قاعدة البيانات.'}
+                    </p>
+                  </div>
+                </div>
+                {productsWithEmbeddedImages.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isMigratingImages}
+                    onClick={handleMigrateExistingImagesToImageKit}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {isMigratingImages ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>
+                          جاري النقل ({migrationProgress?.done || 0}/{migrationProgress?.total || productsWithEmbeddedImages.length})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>نقل الصور الحالية إلى ImageKit</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )}
 

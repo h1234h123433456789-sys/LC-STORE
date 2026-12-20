@@ -251,3 +251,77 @@ export async function fitProductForFirestore(product: Product): Promise<Product>
 
   return current;
 }
+
+/**
+ * Prepares a crisp high-resolution WebP/JPEG/PNG data URL (up to 1200px, quality 0.86)
+ * specifically for fast, sharp uploads to ImageKit CDN without destructive compression.
+ */
+export async function prepareHighQualityImageDataUrl(
+  file: File,
+  maxDim = 1200,
+  quality = 0.86
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('فشل قراءة ملف الصورة'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('ملف الصورة غير صالح'));
+      img.onload = () => {
+        const { canvas, ctx, width, height } = drawResizedCanvas(img, maxDim, maxDim);
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+        const hasAlpha = checkCanvasHasAlpha(ctx, width, height);
+        const encoded = encodeCanvasSmallest(canvas, hasAlpha, quality);
+        resolve(encoded || (reader.result as string));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export interface ImageKitUploadResult {
+  url: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+}
+
+/**
+ * Uploads an image data URL through the authenticated backend proxy route (/api/admin/imagekit/upload).
+ */
+export async function uploadImageToImageKit(params: {
+  dataUrl: string;
+  bearerToken: string;
+  fileName?: string;
+  folder?: string;
+}): Promise<ImageKitUploadResult> {
+  const res = await fetch('/api/admin/imagekit/upload', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.bearerToken}`,
+    },
+    body: JSON.stringify({
+      dataUrl: params.dataUrl,
+      fileName: params.fileName || `lc-${Date.now()}`,
+      folder: params.folder || '/lc-store/products',
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.url) {
+    throw new Error(data?.error || 'تعذر رفع الصورة إلى ImageKit');
+  }
+
+  return {
+    url: String(data.url),
+    size: typeof data.size === 'number' ? data.size : 0,
+    width: typeof data.width === 'number' ? data.width : null,
+    height: typeof data.height === 'number' ? data.height : null,
+  };
+}
+

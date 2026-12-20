@@ -16,7 +16,14 @@ const PORT = process.env.PORT || 3000;
 // Disable framework signature header and enforce strict JSON payload limits
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '100kb' }));
+const defaultJsonParser = express.json({ limit: '100kb' });
+const imageUploadJsonParser = express.json({ limit: '12mb' });
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.path === '/api/admin/imagekit/upload') {
+    return next();
+  }
+  return defaultJsonParser(req, res, next);
+});
 
 // Global HTTP security headers
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -246,6 +253,122 @@ app.get('/api/email-config-status', (_req, res) => {
     configured: hasResend || hasBrevo || hasSmtp,
     provider: hasResend ? 'Resend' : hasBrevo ? 'Brevo' : hasSmtp ? 'SMTP/Gmail' : 'Direct Service',
   });
+});
+
+// ================= IMAGEKIT SERVER-SIDE UPLOAD PROXY =================
+function getImageKitConfig(): { urlEndpoint: string; publicKey: string; privateKey: string } | null {
+  const urlEndpoint = (process.env.IMAGEKIT_URL_ENDPOINT || '').trim().replace(/\/+$/, '');
+  const publicKey = (process.env.IMAGEKIT_PUBLIC_KEY || '').trim();
+  const privateKey = (process.env.IMAGEKIT_PRIVATE_KEY || '').trim();
+  if (!urlEndpoint || !publicKey || !privateKey) return null;
+  if (!/^https:\/\/[a-zA-Z0-9.-]+/i.test(urlEndpoint)) return null;
+  return { urlEndpoint, publicKey, privateKey };
+}
+
+app.get('/api/imagekit/status', (_req, res) => {
+  res.json({
+    configured: Boolean(getImageKitConfig()),
+  });
+});
+
+app.post('/api/admin/imagekit/upload', imageUploadJsonParser, requireAdminSession, async (req, res) => {
+  const ip = getClientIp(req);
+  const limitCheck = checkRateLimit(`imagekit-upload:${ip}`, 120, 10 * 60 * 1000);
+  if (!limitCheck.allowed) {
+    return res.status(429).json({
+      error: `تم تجاوز حد رفع الصور مؤقتاً، يرجى الانتظار ${limitCheck.retryAfterSec} ثانية`,
+    });
+  }
+
+  const config = getImageKitConfig();
+  if (!config) {
+    return res.status(503).json({
+      error: 'إعدادات ImageKit غير مكتملة في الخادم (تحقق من الأسرار الثلاثة).',
+      notConfigured: true,
+    });
+  }
+
+  try {
+    const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+    const match = rawDataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!match) {
+      return res.status(400).json({
+        error: 'صيغة الصورة غير مدعومة. يرجى رفع صورة JPG أو PNG أو WebP أو GIF.',
+      });
+    }
+
+    const rawSubtype = match[1].toLowerCase();
+    const ext = rawSubtype === 'jpeg' ? 'jpg' : rawSubtype;
+    const base64Body = match[2].replace(/\s+/g, '');
+    const binaryBuffer = Buffer.from(base64Body, 'base64');
+
+    const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+    if (binaryBuffer.length === 0 || binaryBuffer.length > MAX_UPLOAD_BYTES) {
+      return res.status(400).json({
+        error: 'حجم الصورة غير صالح أو يتجاوز 8 ميغابايت.',
+      });
+    }
+
+    const rawName = typeof req.body?.fileName === 'string' ? req.body.fileName.trim() : '';
+    const baseSafeName = rawName
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 40) || `lc-item-${Date.now()}`;
+    const safeFileName = `${baseSafeName}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
+
+    const rawFolder = typeof req.body?.folder === 'string' ? req.body.folder.trim() : '';
+    const safeFolder = /^\/[a-zA-Z0-9_/-]{1,64}$/.test(rawFolder)
+      ? rawFolder
+      : '/lc-store/products';
+
+    const mimeType = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+    const form = new FormData();
+    form.append('file', new Blob([binaryBuffer], { type: mimeType }), safeFileName);
+    form.append('fileName', safeFileName);
+    form.append('folder', safeFolder);
+    form.append('useUniqueFileName', 'true');
+
+    const basicAuth = Buffer.from(`${config.privateKey}:`).toString('base64');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+    const ikRes = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+      },
+      body: form,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    const ikData: any = await ikRes.json().catch(() => ({}));
+    if (!ikRes.ok || typeof ikData?.url !== 'string' || !ikData.url.startsWith('https://')) {
+      return res.status(502).json({
+        error: typeof ikData?.message === 'string' && ikData.message
+          ? `فشل الرفع إلى ImageKit: ${ikData.message}`
+          : 'تعذر رفع الصورة إلى ImageKit، تحقق من صحة المفاتيح.',
+      });
+    }
+
+    const optimizedUrl = ikData.url.includes('?')
+      ? ikData.url
+      : `${ikData.url}?tr=f-auto,q-85`;
+
+    return res.json({
+      success: true,
+      url: optimizedUrl,
+      rawUrl: ikData.url,
+      fileId: typeof ikData.fileId === 'string' ? ikData.fileId : '',
+      size: typeof ikData.size === 'number' ? ikData.size : binaryBuffer.length,
+      width: typeof ikData.width === 'number' ? ikData.width : null,
+      height: typeof ikData.height === 'number' ? ikData.height : null,
+    });
+  } catch {
+    return res.status(500).json({
+      error: 'حدث خطأ أثناء رفع الصورة إلى ImageKit، يرجى إعادة المحاولة.',
+    });
+  }
 });
 
 // ================= SERVER ADMIN PASSCODE AUTH =================
