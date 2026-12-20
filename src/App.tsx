@@ -38,7 +38,9 @@ import {
   onFirebaseAuthChanged,
   getUserProfileByUid,
   signOutFirebase,
-  isQuotaExceededInSession
+  isQuotaExceededInSession,
+  clearQuotaExceededFlag,
+  fetchPublicCatalogFromCdn
 } from './lib/firebase';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -784,15 +786,71 @@ export default function App() {
     return currentViewRef.current === 'admin' && isAdminVerifiedRef.current;
   }, []);
 
-  // Smart lightweight sync for Storefront visitors (checks 1 tiny catalog_meta doc before downloading full catalog)
+  // Smart lightweight sync for Storefront visitors:
+  // 1) Try CDN-cached /api/catalog first (0 Firestore read units on cache hit!)
+  // 2) Fall back to direct Firestore version gate only if CDN endpoint is unavailable
   const smartSyncStorefrontCatalog = useCallback(async (forceFull = false) => {
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
     try {
       const hasCachedCatalog = productsRef.current.length > 0;
-      const serverMeta = await fetchCatalogMetaFromServer();
       const now = Date.now();
 
+      // Skip network read if local cache was synced within the last 10 minutes
+      if (
+        !forceFull &&
+        hasCachedCatalog &&
+        catalogCachedAtRef.current > 0 &&
+        now - catalogCachedAtRef.current < 10 * 60 * 1000
+      ) {
+        hasReceivedServerProductsRef.current = true;
+        setIsLoadingCatalog(false);
+        return;
+      }
+
+      const cdnBundle = await fetchPublicCatalogFromCdn();
+      if (cdnBundle && 'quotaExceeded' in cdnBundle) {
+        setIsLoadingCatalog(false);
+        return;
+      }
+      if (cdnBundle && Array.isArray(cdnBundle.products) && cdnBundle.products.length > 0) {
+        applyRemoteProducts(cdnBundle.products);
+        const nextVer = cdnBundle.catalogMeta?.version || catalogMetaVersionRef.current || null;
+        if (nextVer) catalogMetaVersionRef.current = nextVer;
+        catalogCachedAtRef.current = now;
+        writeCatalogMetaLocal(nextVer, now);
+
+        if (Array.isArray(cdnBundle.productLists)) {
+          const sortedLists = sortProductLists(cdnBundle.productLists);
+          setProductLists(sortedLists);
+          idbSet('lc_product_lists', sortedLists).catch(() => {});
+          try {
+            localStorage.setItem('lc_product_lists', JSON.stringify(sortedLists));
+          } catch (e) {
+            console.warn(e);
+          }
+        }
+        if (cdnBundle.categories && cdnBundle.categories.length > 0) {
+          setStoreCategories(cdnBundle.categories);
+          try {
+            localStorage.setItem('lc_master_categories', JSON.stringify(cdnBundle.categories));
+          } catch {
+            // ignore
+          }
+        }
+        if (cdnBundle.freeShipping && typeof cdnBundle.freeShipping.enabled === 'boolean') {
+          setFreeShippingConfig(cdnBundle.freeShipping);
+          try {
+            localStorage.setItem('lc_free_shipping_config', JSON.stringify(cdnBundle.freeShipping));
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      // Fallback to direct Firestore (only if /api/catalog is unreachable)
+      const serverMeta = await fetchCatalogMetaFromServer();
       const versionMatches =
         !forceFull &&
         hasCachedCatalog &&
@@ -809,6 +867,11 @@ export default function App() {
 
       if (versionMatches || freshWithinWindow) {
         hasReceivedServerProductsRef.current = true;
+        setIsLoadingCatalog(false);
+        return;
+      }
+
+      if (isQuotaExceededInSession()) {
         setIsLoadingCatalog(false);
         return;
       }
@@ -2596,8 +2659,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
+                    clearQuotaExceededFlag();
                     setIsLoadingCatalog(true);
-                    syncAllFromServer().finally(() => setIsLoadingCatalog(false));
+                    const runner = isAdminSessionActive() ? syncAllFromServer() : smartSyncStorefrontCatalog(true);
+                    runner.finally(() => setIsLoadingCatalog(false));
                   }}
                   className="px-4 py-2 text-xs font-extrabold text-black gold-gradient-bg rounded-xl shadow-sm cursor-pointer"
                 >

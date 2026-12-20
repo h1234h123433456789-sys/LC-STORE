@@ -209,6 +209,75 @@ export function setQuotaExceededInSession() {
   }
 }
 
+export function clearQuotaExceededFlag() {
+  isQuotaExceeded = false;
+  try {
+    sessionStorage.removeItem('lc_firestore_quota_exceeded');
+  } catch {
+    // ignore
+  }
+}
+
+export interface PublicCatalogBundle {
+  products: Product[];
+  productLists: ProductList[];
+  categories: string[] | null;
+  freeShipping: FreeShippingConfig | null;
+  catalogMeta: CatalogMeta | null;
+  cachedAt: number;
+  quotaExceeded?: boolean;
+}
+
+/**
+ * Fetches the public storefront catalog via the CDN-cached backend endpoint (/api/catalog).
+ * On cache hit this consumes 0 Firestore read units for visitors.
+ */
+export async function fetchPublicCatalogFromCdn(): Promise<PublicCatalogBundle | { quotaExceeded: true } | null> {
+  if (typeof fetch === 'undefined') return null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 14000);
+  try {
+    const res = await fetch('/api/catalog', {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    clearTimeout(timeoutId);
+
+    if (res.status === 429) {
+      setQuotaExceededInSession();
+      return { quotaExceeded: true };
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !contentType.includes('application/json')) {
+      return null;
+    }
+    const data = (await res.json()) as Partial<PublicCatalogBundle>;
+    if (!Array.isArray(data?.products)) {
+      return null;
+    }
+    return {
+      products: data.products,
+      productLists: Array.isArray(data.productLists) ? sortProductLists(data.productLists) : [],
+      categories: Array.isArray(data.categories) ? data.categories : null,
+      freeShipping:
+        data.freeShipping && typeof data.freeShipping.enabled === 'boolean'
+          ? {
+              enabled: data.freeShipping.enabled,
+              minOrderAmountIQD: Math.max(1000, Math.floor(Number(data.freeShipping.minOrderAmountIQD) || 50000)),
+            }
+          : null,
+      catalogMeta:
+        data.catalogMeta && typeof data.catalogMeta.version === 'number'
+          ? data.catalogMeta
+          : null,
+      cachedAt: typeof data.cachedAt === 'number' ? data.cachedAt : Date.now(),
+    };
+  } catch {
+    clearTimeout(timeoutId);
+    return null;
+  }
+}
+
 // Test connection on boot (non-blocking with fast timeout)
 export async function testConnection(): Promise<boolean> {
   try {
@@ -355,13 +424,21 @@ export async function fetchCatalogMetaFromServer(): Promise<CatalogMeta | null> 
       return null;
     };
 
+    let sdkFailed = false;
     const meta = await Promise.race([
-      sdkFetch().catch(() => undefined),
+      sdkFetch().catch((err) => {
+        sdkFailed = true;
+        handleFirestoreError(err, OperationType.GET, 'settings/catalog_meta');
+        return undefined;
+      }),
       new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
     ]);
 
     if (meta !== undefined) {
       return meta;
+    }
+    if (isQuotaExceededInSession() || sdkFailed) {
+      return null;
     }
 
     const restMeta = await fetchDocumentViaRest<CatalogMeta>('settings', 'catalog_meta');
@@ -369,8 +446,9 @@ export async function fetchCatalogMetaFromServer(): Promise<CatalogMeta | null> 
       return restMeta;
     }
     return null;
-  } catch {
-    return await fetchDocumentViaRest<CatalogMeta>('settings', 'catalog_meta');
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'settings/catalog_meta');
+    return null;
   }
 }
 
@@ -582,8 +660,13 @@ export async function fetchProductsFromServer(): Promise<Product[] | null> {
       return items;
     };
 
+    let sdkFailed = false;
     const items = await Promise.race([
-      sdkFetch().catch(() => null),
+      sdkFetch().catch((err) => {
+        sdkFailed = true;
+        handleFirestoreError(err, OperationType.LIST, 'products');
+        return null;
+      }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
     ]);
 
@@ -593,15 +676,17 @@ export async function fetchProductsFromServer(): Promise<Product[] | null> {
 
     if (isQuotaExceededInSession()) return null;
 
-    // Fallback to direct HTTPS REST API (only if SDK stalled or blocked)
-    const restItems = await fetchCollectionViaRest<Product>('products', 250);
-    if (restItems && Array.isArray(restItems)) {
-      return restItems;
+    // Fallback to direct HTTPS REST API only if SDK stalled (not on quota/auth error)
+    if (!sdkFailed) {
+      const restItems = await fetchCollectionViaRest<Product>('products', 250);
+      if (restItems && Array.isArray(restItems)) {
+        return restItems;
+      }
     }
 
-    // Last resort: cached SDK read
-    const cachedSnap = await getDocs(q);
-    if (!cachedSnap.empty) {
+    // Last resort: cached SDK read (0 server read units)
+    const cachedSnap = await getDocs(q).catch(() => null);
+    if (cachedSnap && !cachedSnap.empty) {
       const cachedItems: Product[] = [];
       cachedSnap.forEach((docSnap) => {
         cachedItems.push({ id: docSnap.id, ...(docSnap.data() as Omit<Product, 'id'>) });
@@ -611,7 +696,7 @@ export async function fetchProductsFromServer(): Promise<Product[] | null> {
     return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'products');
-    return await fetchCollectionViaRest<Product>('products', 250);
+    return null;
   }
 }
 
@@ -628,8 +713,13 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
       return lists;
     };
 
+    let sdkFailed = false;
     const lists = await Promise.race([
-      sdkFetch().catch(() => null),
+      sdkFetch().catch((err) => {
+        sdkFailed = true;
+        handleFirestoreError(err, OperationType.LIST, 'productLists');
+        return null;
+      }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 12000)),
     ]);
 
@@ -639,13 +729,15 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
 
     if (isQuotaExceededInSession()) return null;
 
-    const restLists = await fetchCollectionViaRest<ProductList>('productLists', 100);
-    if (restLists && Array.isArray(restLists)) {
-      return sortProductLists(restLists);
+    if (!sdkFailed) {
+      const restLists = await fetchCollectionViaRest<ProductList>('productLists', 100);
+      if (restLists && Array.isArray(restLists)) {
+        return sortProductLists(restLists);
+      }
     }
 
-    const cachedSnap = await getDocs(q);
-    if (!cachedSnap.empty) {
+    const cachedSnap = await getDocs(q).catch(() => null);
+    if (cachedSnap && !cachedSnap.empty) {
       const cachedLists: ProductList[] = [];
       cachedSnap.forEach((docSnap) => {
         cachedLists.push({ id: docSnap.id, ...(docSnap.data() as Omit<ProductList, 'id'>) });
@@ -655,8 +747,7 @@ export async function fetchProductListsFromServer(): Promise<ProductList[] | nul
     return null;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'productLists');
-    const fallback = await fetchCollectionViaRest<ProductList>('productLists', 100);
-    return fallback ? sortProductLists(fallback) : null;
+    return null;
   }
 }
 
@@ -1573,17 +1664,23 @@ export async function fetchStoreCategoriesFromServer(): Promise<string[] | null>
       }
       return null;
     };
+    let sdkFailed = false;
     const res = await Promise.race([
-      sdkFetch().catch(() => undefined),
+      sdkFetch().catch((err) => {
+        sdkFailed = true;
+        handleFirestoreError(err, OperationType.GET, 'settings/store_categories');
+        return undefined;
+      }),
       new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
     ]);
     if (res !== undefined) return res;
+    if (isQuotaExceededInSession() || sdkFailed) return null;
 
     const rest = await fetchDocumentViaRest<{ categories?: string[] }>('settings', 'store_categories');
     return rest && Array.isArray(rest.categories) ? rest.categories : null;
-  } catch {
-    const rest = await fetchDocumentViaRest<{ categories?: string[] }>('settings', 'store_categories');
-    return rest && Array.isArray(rest.categories) ? rest.categories : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'settings/store_categories');
+    return null;
   }
 }
 
@@ -1669,11 +1766,17 @@ export async function fetchFreeShippingConfigFromServer(): Promise<FreeShippingC
       }
       return null;
     };
+    let sdkFailed = false;
     const res = await Promise.race([
-      sdkFetch().catch(() => undefined),
+      sdkFetch().catch((err) => {
+        sdkFailed = true;
+        handleFirestoreError(err, OperationType.GET, 'settings/free_shipping');
+        return undefined;
+      }),
       new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3500)),
     ]);
     if (res !== undefined) return res;
+    if (isQuotaExceededInSession() || sdkFailed) return null;
 
     const rest = await fetchDocumentViaRest<{ enabled?: boolean; minOrderAmountIQD?: number }>('settings', 'free_shipping');
     if (rest && typeof rest.enabled === 'boolean') {
@@ -1684,15 +1787,8 @@ export async function fetchFreeShippingConfigFromServer(): Promise<FreeShippingC
       };
     }
     return null;
-  } catch {
-    const rest = await fetchDocumentViaRest<{ enabled?: boolean; minOrderAmountIQD?: number }>('settings', 'free_shipping');
-    if (rest && typeof rest.enabled === 'boolean') {
-      const rawAmount = typeof rest.minOrderAmountIQD === 'number' ? rest.minOrderAmountIQD : 50000;
-      return {
-        enabled: rest.enabled,
-        minOrderAmountIQD: Math.max(1000, Math.floor(rawAmount)),
-      };
-    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'settings/free_shipping');
     return null;
   }
 }

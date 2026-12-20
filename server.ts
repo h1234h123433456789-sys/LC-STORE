@@ -255,6 +255,142 @@ app.get('/api/email-config-status', (_req, res) => {
   });
 });
 
+// ================= CACHED PUBLIC STOREFRONT CATALOG =================
+interface ExpressCachedCatalog {
+  payloadJson: string;
+  fetchedAt: number;
+}
+const CATALOG_MEMORY_FRESH_MS = 10 * 60 * 1000;
+let expressCatalogCache: ExpressCachedCatalog | null = null;
+let expressCatalogInFlight: Promise<ExpressCachedCatalog | { quotaExceeded: true } | null> | null = null;
+
+function decodeFirestoreRestValue(val: any): any {
+  if (!val || typeof val !== 'object') return null;
+  if ('stringValue' in val) return val.stringValue;
+  if ('booleanValue' in val) return val.booleanValue;
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return val.timestampValue;
+  if ('arrayValue' in val) {
+    const arr = Array.isArray(val.arrayValue?.values) ? val.arrayValue.values : [];
+    return arr.map((item: any) => decodeFirestoreRestValue(item));
+  }
+  if ('mapValue' in val) {
+    const fields = val.mapValue?.fields || {};
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = decodeFirestoreRestValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+
+async function fetchExpressCatalogFromFirestore(): Promise<ExpressCachedCatalog | { quotaExceeded: true } | null> {
+  try {
+    const rawCfg = fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8');
+    const parsedCfg = JSON.parse(rawCfg) as { projectId?: string; firestoreDatabaseId?: string; apiKey?: string };
+    const projectId = encodeURIComponent(parsedCfg.projectId || '');
+    const dbId = encodeURIComponent(parsedCfg.firestoreDatabaseId || '(default)');
+    const apiKey = encodeURIComponent(process.env.FIREBASE_WEB_API_KEY || parsedCfg.apiKey || '');
+    if (!projectId || !apiKey) return null;
+
+    const getCol = async (col: string, pageSize: number) => {
+      const items: any[] = [];
+      let pageToken: string | undefined;
+      let pages = 0;
+      do {
+        pages += 1;
+        const tp = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+        const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${col}?pageSize=${pageSize}&key=${apiKey}${tp}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) return { items: [], status: r.status };
+        const json = (await r.json()) as { documents?: Array<{ name?: string; fields?: Record<string, any> }>; nextPageToken?: string };
+        if (Array.isArray(json.documents)) {
+          for (const d of json.documents) {
+            if (!d?.name) continue;
+            const id = d.name.split('/').pop() || '';
+            items.push({ id, ...(decodeFirestoreRestValue({ mapValue: { fields: d.fields || {} } }) || {}) });
+          }
+        }
+        pageToken = typeof json.nextPageToken === 'string' ? json.nextPageToken : undefined;
+      } while (pageToken && pages < 4);
+      return { items, status: 200 };
+    };
+
+    const getDoc = async (col: string, docId: string) => {
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${encodeURIComponent(col)}/${encodeURIComponent(docId)}?key=${apiKey}`;
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) return { data: null, status: r.status };
+      const d = (await r.json()) as { fields?: Record<string, any> };
+      return { data: d?.fields ? decodeFirestoreRestValue({ mapValue: { fields: d.fields } }) : null, status: 200 };
+    };
+
+    const [pRes, lRes, mRes, cRes, sRes] = await Promise.all([
+      getCol('products', 250),
+      getCol('productLists', 100),
+      getDoc('settings', 'catalog_meta'),
+      getDoc('settings', 'store_categories'),
+      getDoc('settings', 'free_shipping'),
+    ]);
+
+    if ([pRes.status, lRes.status, mRes.status, cRes.status, sRes.status].includes(429)) {
+      return { quotaExceeded: true };
+    }
+    if (pRes.status !== 200) return null;
+
+    const entry: ExpressCachedCatalog = {
+      payloadJson: JSON.stringify({
+        products: pRes.items,
+        productLists: lRes.status === 200 ? lRes.items : [],
+        categories: Array.isArray(cRes.data?.categories) ? cRes.data.categories : null,
+        freeShipping:
+          sRes.data && typeof sRes.data.enabled === 'boolean'
+            ? { enabled: sRes.data.enabled, minOrderAmountIQD: Number(sRes.data.minOrderAmountIQD) || 0 }
+            : null,
+        catalogMeta:
+          typeof mRes.data?.version === 'number'
+            ? { version: mRes.data.version, updatedAt: typeof mRes.data.updatedAt === 'string' ? mRes.data.updatedAt : '' }
+            : null,
+        cachedAt: Date.now(),
+      }),
+      fetchedAt: Date.now(),
+    };
+    expressCatalogCache = entry;
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/catalog', async (_req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (expressCatalogCache && Date.now() - expressCatalogCache.fetchedAt < CATALOG_MEMORY_FRESH_MS) {
+    res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+    return res.status(200).send(expressCatalogCache.payloadJson);
+  }
+  if (!expressCatalogInFlight) {
+    expressCatalogInFlight = fetchExpressCatalogFromFirestore().finally(() => {
+      expressCatalogInFlight = null;
+    });
+  }
+  const result = await expressCatalogInFlight;
+  if (result && 'payloadJson' in result) {
+    res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+    return res.status(200).send(result.payloadJson);
+  }
+  if (expressCatalogCache) {
+    res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=86400');
+    return res.status(200).send(expressCatalogCache.payloadJson);
+  }
+  if (result && 'quotaExceeded' in result) {
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    return res.status(429).json({ error: 'Quota limit exceeded', quotaExceeded: true });
+  }
+  return res.status(503).json({ error: 'Catalog temporarily unavailable' });
+});
+
 // ================= IMAGEKIT SERVER-SIDE UPLOAD PROXY =================
 function getImageKitConfig(): { urlEndpoint: string; publicKey: string; privateKey: string } | null {
   const urlEndpoint = (process.env.IMAGEKIT_URL_ENDPOINT || '').trim().replace(/\/+$/, '');
