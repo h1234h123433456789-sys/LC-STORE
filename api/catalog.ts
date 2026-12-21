@@ -59,42 +59,46 @@ function decodeFirestoreRestValue(val: any): any {
 async function fetchCollection(
   cfg: FirebaseRestConfig,
   collectionName: string,
-  pageSize: number
+  maxDocs: number
 ): Promise<{ items: any[]; status: number }> {
   const dbId = encodeURIComponent(cfg.firestoreDatabaseId);
   const projectId = encodeURIComponent(cfg.projectId);
   const apiKey = encodeURIComponent(cfg.apiKey);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 18000);
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents:runQuery?key=${apiKey}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collectionName }],
+        limit: maxDocs,
+      },
+    }),
+    signal: controller.signal,
+    cache: 'no-store',
+  });
+  clearTimeout(timer);
+
+  if (!res.ok) {
+    return { items: [], status: res.status };
+  }
+
+  const rows = (await res.json()) as Array<{
+    document?: { name?: string; fields?: Record<string, any> };
+  }>;
   const items: any[] = [];
-  let pageToken: string | undefined;
-  let safetyPages = 0;
-
-  do {
-    safetyPages += 1;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14000);
-    const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${collectionName}?pageSize=${pageSize}&key=${apiKey}${tokenParam}`;
-
-    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-    clearTimeout(timer);
-    if (!res.ok) {
-      return { items: [], status: res.status };
+  if (Array.isArray(rows)) {
+    for (const row of rows) {
+      const docItem = row?.document;
+      if (!docItem || typeof docItem.name !== 'string') continue;
+      const docId = docItem.name.split('/').pop() || '';
+      const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields || {} } }) || {};
+      items.push({ id: docId, ...decoded });
     }
-
-    const json = (await res.json()) as {
-      documents?: Array<{ name?: string; fields?: Record<string, any> }>;
-      nextPageToken?: string;
-    };
-    if (Array.isArray(json.documents)) {
-      for (const docItem of json.documents) {
-        if (!docItem || typeof docItem.name !== 'string') continue;
-        const docId = docItem.name.split('/').pop() || '';
-        const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields || {} } }) || {};
-        items.push({ id: docId, ...decoded });
-      }
-    }
-    pageToken = typeof json.nextPageToken === 'string' ? json.nextPageToken : undefined;
-  } while (pageToken && safetyPages < 4);
+  }
 
   return { items, status: 200 };
 }
@@ -199,6 +203,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const now = Date.now();
   // Serve fresh in-process cache without hitting Firestore
   if (memoryCache && now - memoryCache.fetchedAt < MEMORY_FRESH_MS) {
+    if (Buffer.byteLength(memoryCache.payloadJson, 'utf8') > 4_200_000) {
+      res.statusCode = 200;
+      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+      res.setHeader('X-LC-Catalog-Cache', 'OVER-SIZE-SKIP');
+      res.end(JSON.stringify({ skipCdn: true, reason: 'payload_over_limit_migrate_images' }));
+      return;
+    }
     res.statusCode = 200;
     res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
     res.setHeader('X-LC-Catalog-Cache', 'MEMORY-HIT');
@@ -222,6 +233,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const result = await inFlightFetch;
 
   if (result && 'payloadJson' in result) {
+    if (Buffer.byteLength(result.payloadJson, 'utf8') > 4_200_000) {
+      res.statusCode = 200;
+      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+      res.setHeader('X-LC-Catalog-Cache', 'OVER-SIZE-SKIP');
+      res.end(JSON.stringify({ skipCdn: true, reason: 'payload_over_limit_migrate_images' }));
+      return;
+    }
     res.statusCode = 200;
     res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
     res.setHeader('X-LC-Catalog-Cache', 'MISS');

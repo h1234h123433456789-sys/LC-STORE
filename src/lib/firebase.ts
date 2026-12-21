@@ -327,41 +327,42 @@ async function fetchCollectionViaRest<T>(collectionName: string, pageSize = 250)
     const dbId = encodeURIComponent(firebaseConfig.firestoreDatabaseId || '(default)');
     const projectId = encodeURIComponent(firebaseConfig.projectId);
     const apiKey = encodeURIComponent(firebaseConfig.apiKey || '');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
+    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents:runQuery?key=${apiKey}`;
+
+    const res: Response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: collectionName }],
+          limit: pageSize,
+        },
+      }),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      if (res.status === 429) {
+        setQuotaExceededInSession();
+      }
+      return null;
+    }
+
+    const rows: Array<{ document?: { name?: string; fields?: Record<string, any> } }> = await res.json();
     const results: T[] = [];
-    let pageToken: string | undefined = undefined;
-    let safetyPages = 0;
-
-    do {
-      safetyPages += 1;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
-      const tokenParam: string = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
-      const url: string = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${collectionName}?pageSize=${pageSize}&key=${apiKey}${tokenParam}`;
-
-      const res: Response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-      clearTimeout(timeoutId);
-
-      if (!res.ok) {
-        if (res.status === 429) {
-          setQuotaExceededInSession();
-        }
-        return null;
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        const docItem = row?.document;
+        if (!docItem || typeof docItem.name !== 'string') continue;
+        const docId = docItem.name.split('/').pop() || '';
+        const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields || {} } }) || {};
+        results.push({ id: docId, ...decoded } as T);
       }
-
-      const json: {
-        documents?: Array<{ name?: string; fields?: Record<string, any> }>;
-        nextPageToken?: string;
-      } = await res.json();
-      if (Array.isArray(json.documents)) {
-        for (const docItem of json.documents) {
-          if (!docItem || typeof docItem.name !== 'string') continue;
-          const docId = docItem.name.split('/').pop() || '';
-          const decoded = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields || {} } }) || {};
-          results.push({ id: docId, ...decoded } as T);
-        }
-      }
-      pageToken = typeof json.nextPageToken === 'string' ? json.nextPageToken : undefined;
-    } while (pageToken && safetyPages < 4);
+    }
 
     return results;
   } catch {

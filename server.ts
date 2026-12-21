@@ -296,26 +296,30 @@ async function fetchExpressCatalogFromFirestore(): Promise<ExpressCachedCatalog 
     const apiKey = encodeURIComponent(process.env.FIREBASE_WEB_API_KEY || parsedCfg.apiKey || '');
     if (!projectId || !apiKey) return null;
 
-    const getCol = async (col: string, pageSize: number) => {
+    const getCol = async (col: string, maxDocs: number) => {
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents:runQuery?key=${apiKey}`;
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: col }],
+            limit: maxDocs,
+          },
+        }),
+        cache: 'no-store',
+      });
+      if (!r.ok) return { items: [], status: r.status };
+      const rows = (await r.json()) as Array<{ document?: { name?: string; fields?: Record<string, any> } }>;
       const items: any[] = [];
-      let pageToken: string | undefined;
-      let pages = 0;
-      do {
-        pages += 1;
-        const tp = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
-        const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents/${col}?pageSize=${pageSize}&key=${apiKey}${tp}`;
-        const r = await fetch(url, { cache: 'no-store' });
-        if (!r.ok) return { items: [], status: r.status };
-        const json = (await r.json()) as { documents?: Array<{ name?: string; fields?: Record<string, any> }>; nextPageToken?: string };
-        if (Array.isArray(json.documents)) {
-          for (const d of json.documents) {
-            if (!d?.name) continue;
-            const id = d.name.split('/').pop() || '';
-            items.push({ id, ...(decodeFirestoreRestValue({ mapValue: { fields: d.fields || {} } }) || {}) });
-          }
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          const d = row?.document;
+          if (!d?.name) continue;
+          const id = d.name.split('/').pop() || '';
+          items.push({ id, ...(decodeFirestoreRestValue({ mapValue: { fields: d.fields || {} } }) || {}) });
         }
-        pageToken = typeof json.nextPageToken === 'string' ? json.nextPageToken : undefined;
-      } while (pageToken && pages < 4);
+      }
       return { items, status: 200 };
     };
 
