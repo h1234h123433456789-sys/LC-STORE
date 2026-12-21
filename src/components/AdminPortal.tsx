@@ -72,7 +72,8 @@ import {
   saveAdminStaffToFirestore,
   getAdminStaffFromFirestore,
   fetchOrderAuditLogsPage,
-  isQuotaExceededInSession
+  isQuotaExceededInSession,
+  bumpCatalogMetaVersion
 } from '../lib/firebase';
 import { requestNotificationPermission, sendDeviceNotification, registerAdminDeviceForBackgroundPush } from '../lib/notifications';
 import {
@@ -102,7 +103,11 @@ interface AdminPortalProps {
   allCategories?: string[];
   currency?: 'USD' | 'IQD';
   onAddProduct: (product: Product, targetListIds?: string[]) => void;
-  onUpdateProduct: (product: Product, targetListIds?: string[]) => void;
+  onUpdateProduct: (
+    product: Product,
+    targetListIds?: string[],
+    options?: { skipBumpMeta?: boolean; silent?: boolean }
+  ) => Promise<void> | void;
   onDeleteProduct: (productId: string) => void;
   onAddList: (list: ProductList) => void;
   onUpdateList: (list: ProductList) => void;
@@ -454,6 +459,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     try {
       for (const prod of productsWithEmbeddedImages) {
+        if (isQuotaExceededInSession()) {
+          showToast(
+            migratedProducts > 0
+              ? `تم نقل وحفظ ${migratedProducts} منتج قبل انتهاء حصة قاعدة البيانات اليومية — أكمل الباقي غداً`
+              : 'انتهت حصة قاعدة البيانات اليومية — جرّب بعد التجدد التلقائي'
+          );
+          break;
+        }
         let changed = false;
         const convertSrc = async (src?: string): Promise<string | undefined> => {
           if (!src || !src.startsWith('data:image/')) return src;
@@ -487,12 +500,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             : undefined;
 
           if (changed) {
-            onUpdateProduct({
-              ...prod,
-              image: nextImage,
-              ...(nextImages ? { images: nextImages } : {}),
-              ...(nextVariants ? { variantOptions: nextVariants } : {})
-            });
+            await onUpdateProduct(
+              {
+                ...prod,
+                image: nextImage,
+                ...(nextImages ? { images: nextImages } : {}),
+                ...(nextVariants ? { variantOptions: nextVariants } : {})
+              },
+              undefined,
+              { skipBumpMeta: true, silent: true }
+            );
             migratedProducts += 1;
           }
         } catch (err: any) {
@@ -511,10 +528,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
       }
 
-      if (failedCount > 0) {
-        showToast(`تم نقل ${migratedProducts} منتج إلى ImageKit (${failedCount} تعذر نقله)`);
-      } else {
-        showToast(`تم نقل جميع صور ${migratedProducts} منتج إلى ImageKit بنجاح 🎉`);
+      if (migratedProducts > 0 && !isQuotaExceededInSession()) {
+        await bumpCatalogMetaVersion();
+      }
+
+      if (!isQuotaExceededInSession()) {
+        if (failedCount > 0) {
+          showToast(`تم نقل ${migratedProducts} منتج إلى ImageKit (${failedCount} تعذر نقله)`);
+        } else {
+          showToast(`تم نقل جميع صور ${migratedProducts} منتج إلى ImageKit بنجاح 🎉`);
+        }
       }
     } finally {
       setIsMigratingImages(false);

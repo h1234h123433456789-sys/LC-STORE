@@ -776,7 +776,10 @@ export async function fetchOrdersFromServer(): Promise<Order[] | null> {
 
 // ================= FIRESTORE MUTATIONS =================
 
-export async function saveProductToFirestore(product: Product) {
+export async function saveProductToFirestore(
+  product: Product,
+  options?: { skipBumpMeta?: boolean }
+) {
   if (isQuotaExceededInSession()) {
     console.warn('Skipping saveProductToFirestore: Firestore quota exceeded.');
     return;
@@ -784,7 +787,9 @@ export async function saveProductToFirestore(product: Product) {
   try {
     const docRef = doc(db, 'products', product.id);
     await setDoc(docRef, sanitizeDocData(product));
-    bumpCatalogMetaVersion();
+    if (!options?.skipBumpMeta) {
+      bumpCatalogMetaVersion();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `products/${product.id}`);
     throw error;

@@ -1746,7 +1746,11 @@ export default function App() {
     }
   };
 
-  const handleUpdateProduct = async (updated: Product, targetListIds?: string[]) => {
+  const handleUpdateProduct = async (
+    updated: Product,
+    targetListIds?: string[],
+    options?: { skipBumpMeta?: boolean; silent?: boolean }
+  ) => {
     const preparedProduct = await fitProductForFirestore(updated);
 
     pendingDeletesRef.current = pendingDeletesRef.current.filter((id) => id !== preparedProduct.id);
@@ -1759,7 +1763,9 @@ export default function App() {
 
     setProducts((prev) => {
       const next = prev.map((p) => (p.id === preparedProduct.id ? preparedProduct : p));
-      persistProductsToLocalCaches(next);
+      if (!options?.silent) {
+        persistProductsToLocalCaches(next);
+      }
       return next;
     });
     if (targetListIds) {
@@ -1787,11 +1793,13 @@ export default function App() {
         })
       );
     }
-    showToast(`تم حفظ تعديلات "${preparedProduct.name}"`);
+    if (!options?.silent) {
+      showToast(`تم حفظ تعديلات "${preparedProduct.name}"`);
+    }
 
     // Sync to Firestore
     try {
-      await saveProductToFirestore(preparedProduct);
+      await saveProductToFirestore(preparedProduct, { skipBumpMeta: options?.skipBumpMeta });
       const nextSaves = { ...pendingSavesRef.current };
       delete nextSaves[preparedProduct.id];
       pendingSavesRef.current = nextSaves;
