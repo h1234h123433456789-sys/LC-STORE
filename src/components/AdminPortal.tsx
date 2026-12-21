@@ -56,8 +56,11 @@ import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from 
 import { compressImageFile, estimateDataUrlBytes, prepareHighQualityImageDataUrl, uploadImageToImageKit } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
+import { onAuthStateChanged } from 'firebase/auth';
 import { 
   auth,
+  STORE_OWNER_ADMIN_EMAIL,
+  signInWithGooglePopup,
   subscribeToUsers, 
   setUserBlockedStatus, 
   deleteUserAccountFromFirestore,
@@ -316,12 +319,59 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     };
   }, []);
 
-  const getImageKitAuthToken = async (): Promise<string | null> => {
+  const [firebaseAuthEmail, setFirebaseAuthEmail] = useState<string | null>(() => auth.currentUser?.email || null);
+  const [isConnectingGoogleOwner, setIsConnectingGoogleOwner] = useState<boolean>(false);
+  const isOwnerGoogleConnected =
+    Boolean(firebaseAuthEmail) &&
+    firebaseAuthEmail!.trim().toLowerCase() === STORE_OWNER_ADMIN_EMAIL.toLowerCase();
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseAuthEmail(fbUser?.email || null);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleConnectOwnerGoogle = async (): Promise<string | null> => {
+    if (isConnectingGoogleOwner) return null;
+    setIsConnectingGoogleOwner(true);
+    try {
+      const fbUser = await signInWithGooglePopup();
+      const email = (fbUser.email || '').trim().toLowerCase();
+      setFirebaseAuthEmail(fbUser.email || null);
+      if (email !== STORE_OWNER_ADMIN_EMAIL.toLowerCase()) {
+        showToast(`الحساب المختار (${fbUser.email || 'غير معروف'}) ليس حساب المالك. يرجى اختيار: ${STORE_OWNER_ADMIN_EMAIL}`);
+        return null;
+      }
+      const token = await fbUser.getIdToken(true);
+      showToast('تم ربط حساب جوجل للمالك بنجاح! يمكنك الآن نقل الصور إلى ImageKit.');
+      return token;
+    } catch (err: any) {
+      const code = String(err?.code || '');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        showToast('تم إلغاء تسجيل الدخول بحساب جوجل.');
+      } else if (code === 'auth/popup-blocked') {
+        showToast('المتصفح منع نافذة تسجيل الدخول — اسمح بالنوافذ المنبثقة ثم حاول مجدداً.');
+      } else if (code === 'auth/unauthorized-domain') {
+        showToast(`يجب إضافة الدومين ${window.location.hostname} في إعدادات Firebase Auth (Authorized domains).`);
+      } else {
+        showToast('تعذر ربط حساب جوجل للمالك، حاول مرة أخرى.');
+      }
+      return null;
+    } finally {
+      setIsConnectingGoogleOwner(false);
+    }
+  };
+
+  const getImageKitAuthToken = async (forceRefresh = false): Promise<string | null> => {
     if (adminBearerToken) return adminBearerToken;
     try {
       const user = auth.currentUser;
       if (user) {
-        return await user.getIdToken();
+        const email = (user.email || '').trim().toLowerCase();
+        if (email === STORE_OWNER_ADMIN_EMAIL.toLowerCase()) {
+          return await user.getIdToken(forceRefresh);
+        }
       }
     } catch {
       // ignore token refresh failure
@@ -383,10 +433,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       showToast('إعدادات ImageKit غير مفعّلة على الخادم بعد.');
       return;
     }
-    const authToken = await getImageKitAuthToken();
+    let authToken = await getImageKitAuthToken(true);
     if (!authToken) {
-      showToast('يرجى تسجيل الدخول بحساب جوجل الخاص بمالك المتجر أو بحساب المدير العام لنقل الصور إلى ImageKit.');
-      return;
+      // Auto-launch Google sign-in right here so Vercel admins don't get stuck hunting for a login button
+      authToken = await handleConnectOwnerGoogle();
+      if (!authToken) {
+        return;
+      }
     }
     if (productsWithEmbeddedImages.length === 0) {
       showToast('كل صور المنتجات مرفوعة بروابط خفيفة مسبقاً ✅');
@@ -442,9 +495,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             });
             migratedProducts += 1;
           }
-        } catch (err) {
+        } catch (err: any) {
           console.warn('Migration failed for product', prod.id, err);
+          const msg = typeof err?.message === 'string' && err.message ? err.message : '';
           failedCount += 1;
+          // Abort immediately if the very first product fails with an auth/config error so user isn't stuck waiting through 215 items
+          if (migratedProducts === 0 && failedCount === 1 && msg) {
+            showToast(msg);
+            return;
+          }
         } finally {
           setMigrationProgress((prev) =>
             prev ? { done: prev.done + 1, total: prev.total } : null
@@ -3443,30 +3502,64 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         ? `يوجد ${productsWithEmbeddedImages.length} منتج لازالت صوره محفوظة داخل قاعدة البيانات — يمكنك نقلها إلى ImageKit بكبسة واحدة.`
                         : 'جميع صور المتجر مرفوعة بروابط سريعة وخفيفة على ImageKit بدون استهلاك مساحة قاعدة البيانات.'}
                     </p>
+                    {!adminBearerToken && !isOwnerGoogleConnected && (
+                      <p className="text-[11px] text-amber-300 mt-1">
+                        {firebaseAuthEmail
+                          ? `الحساب المتصل حالياً (${firebaseAuthEmail}) ليس حساب المالك — اضغط لتبديل الحساب.`
+                          : 'قبل النقل، اربط حساب جوجل الخاص بمالك المتجر بضغطة واحدة.'}
+                      </p>
+                    )}
+                    {isOwnerGoogleConnected && (
+                      <p className="text-[11px] text-emerald-400/90 mt-1">
+                        تم التحقق من حساب المالك: {firebaseAuthEmail}
+                      </p>
+                    )}
                   </div>
                 </div>
-                {productsWithEmbeddedImages.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={isMigratingImages}
-                    onClick={handleMigrateExistingImagesToImageKit}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    {isMigratingImages ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>
-                          جاري النقل ({migrationProgress?.done || 0}/{migrationProgress?.total || productsWithEmbeddedImages.length})
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>نقل الصور الحالية إلى ImageKit</span>
-                      </>
-                    )}
-                  </button>
-                )}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                  {!adminBearerToken && !isOwnerGoogleConnected && (
+                    <button
+                      type="button"
+                      disabled={isConnectingGoogleOwner || isMigratingImages}
+                      onClick={handleConnectOwnerGoogle}
+                      className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-black text-xs font-extrabold whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      {isConnectingGoogleOwner ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>جاري فتح جوجل...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>{firebaseAuthEmail ? 'تبديل إلى حساب المالك' : 'ربط حساب جوجل للمالك'}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {productsWithEmbeddedImages.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={isMigratingImages || isConnectingGoogleOwner}
+                      onClick={handleMigrateExistingImagesToImageKit}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      {isMigratingImages ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>
+                            جاري النقل ({migrationProgress?.done || 0}/{migrationProgress?.total || productsWithEmbeddedImages.length})
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>نقل الصور الحالية إلى ImageKit</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : imageKitStatus === 'checking' ? (
               <div className="bg-[#121218] border border-neutral-700/60 rounded-2xl p-3 flex items-center gap-2.5 text-xs text-neutral-300">

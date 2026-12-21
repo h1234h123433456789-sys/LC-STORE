@@ -65,11 +65,11 @@ function readFirebaseWebApiKey(): string {
   }
 }
 
-async function verifyFirebaseOwnerToken(idToken: string): Promise<boolean> {
-  if (!idToken || idToken.length < 20) return false;
+async function verifyFirebaseOwnerToken(idToken: string): Promise<{ ok: boolean; reason?: string }> {
+  if (!idToken || idToken.length < 20) return { ok: false, reason: 'missing_token' };
   const apiKey = readFirebaseWebApiKey();
   const ownerEmail = (process.env.ADMIN_OWNER_EMAIL || DEFAULT_OWNER_EMAIL).trim().toLowerCase();
-  if (!apiKey || !ownerEmail) return false;
+  if (!apiKey || !ownerEmail) return { ok: false, reason: 'missing_api_key' };
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -84,20 +84,20 @@ async function verifyFirebaseOwnerToken(idToken: string): Promise<boolean> {
       }
     );
     clearTimeout(timeoutId);
-    if (!lookupRes.ok) return false;
+    if (!lookupRes.ok) return { ok: false, reason: `lookup_${lookupRes.status}` };
     const data = (await lookupRes.json()) as {
       users?: Array<{ email?: string; emailVerified?: boolean; disabled?: boolean }>;
     };
     const user = data?.users?.[0];
-    if (!user || user.disabled) return false;
-    return (
-      user.emailVerified === true &&
-      typeof user.email === 'string' &&
-      user.email.trim().toLowerCase() === ownerEmail
-    );
+    if (!user || user.disabled) return { ok: false, reason: 'user_disabled_or_missing' };
+    if (user.emailVerified !== true) return { ok: false, reason: 'email_not_verified' };
+    if (typeof user.email !== 'string' || user.email.trim().toLowerCase() !== ownerEmail) {
+      return { ok: false, reason: 'wrong_email' };
+    }
+    return { ok: true };
   } catch {
     clearTimeout(timeoutId);
-    return false;
+    return { ok: false, reason: 'lookup_network_error' };
   }
 }
 
@@ -111,10 +111,20 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
   const bearerMatch = typeof authHeader === 'string' ? authHeader.match(/^Bearer\s+(.+)$/i) : null;
   const bearerToken = bearerMatch ? bearerMatch[1].trim() : '';
 
-  const isOwner = bearerToken ? await verifyFirebaseOwnerToken(bearerToken) : false;
-  if (!isOwner) {
+  const verification = bearerToken
+    ? await verifyFirebaseOwnerToken(bearerToken)
+    : { ok: false, reason: 'missing_token' };
+
+  if (!verification.ok) {
+    const messageByReason: Record<string, string> = {
+      missing_token: 'يرجى الضغط على زر ربط حساب جوجل للمالك أولاً لتفعيل الرفع.',
+      missing_api_key: 'مفتاح Firebase غير متاح على الخادم (أضف FIREBASE_WEB_API_KEY في Vercel).',
+      wrong_email: 'الحساب المتصل حالياً ليس حساب مالك المتجر — يرجى تبديل الحساب.',
+      email_not_verified: 'يرجى استخدام حساب جوجل موثّق البريد الإلكتروني.',
+    };
     sendJson(res, 401, {
-      error: 'غير مصرح: يرجى تسجيل الدخول بحساب جوجل الخاص بمالك المتجر لتفعيل الرفع إلى ImageKit.',
+      error: messageByReason[verification.reason || ''] || `تعذر التحقق من حساب المالك (${verification.reason || 'auth_failed'}).`,
+      reason: verification.reason || 'auth_failed',
     });
     return;
   }
