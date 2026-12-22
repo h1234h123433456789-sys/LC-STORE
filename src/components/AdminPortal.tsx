@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from '../utils/formatters';
-import { compressImageFile, estimateDataUrlBytes, prepareHighQualityImageDataUrl, uploadImageToImageKit } from '../utils/imageCompressor';
+import { compressImageFile, estimateDataUrlBytes, getOptimizedImageUrl, prepareHighQualityImageDataUrl, uploadImageToImageKit } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
 import { NotificationCenterModal } from './NotificationCenterModal';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -117,6 +117,7 @@ interface AdminPortalProps {
   onDeleteCategory?: (cat: string) => void;
   onRenameCategory?: (oldCat: string, newCat: string) => void;
   onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'delivered', note?: string) => void;
+  onRestoreReturnedOrderStock?: (orderId: string) => void;
   onUpdateOrderPricing?: (orderId: string, updatedItems: CartItem[]) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => void;
   freeShippingConfig?: FreeShippingConfig;
@@ -147,6 +148,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onDeleteCategory,
   onRenameCategory,
   onUpdateOrderStatus,
+  onRestoreReturnedOrderStock,
   onUpdateOrderPricing,
   onDeleteOrder,
   freeShippingConfig = { enabled: true, minOrderAmountIQD: 50000 },
@@ -254,6 +256,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [registeredUsers, setRegisteredUsers] = useState<UserAccountData[]>([]);
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [productSearchTerm, setProductSearchTerm] = useState('');
+  const [adminVisibleProductsCount, setAdminVisibleProductsCount] = useState<number>(24);
   const [outOfStockSearchTerm, setOutOfStockSearchTerm] = useState('');
   const [restockCustomQty, setRestockCustomQty] = useState<Record<string, string>>({});
   const [userFilterTab, setUserFilterTab] = useState<'all' | 'active' | 'blocked'>('all');
@@ -689,6 +692,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editCategoryInput, setEditCategoryInput] = useState<string>('');
   const [editPriceInput, setEditPriceInput] = useState<string>('25000');
+  const [editCostPriceInput, setEditCostPriceInput] = useState<string>('');
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [editImageUrlInput, setEditImageUrlInput] = useState('');
   const [editImageError, setEditImageError] = useState<string | null>(null);
@@ -699,6 +703,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('');
   const [newPriceInput, setNewPriceInput] = useState<string>('25000');
+  const [newCostPriceInput, setNewCostPriceInput] = useState<string>('');
   const [newDesc, setNewDesc] = useState('');
   const [newIsFeaturedInStrip, setNewIsFeaturedInStrip] = useState(false);
   const [newImages, setNewImages] = useState<string[]>([]);
@@ -1675,6 +1680,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setEditCategoryInput(p.categoryLabel || '');
     const resolvedIQD = toIQD(p.priceUSD);
     setEditPriceInput(resolvedIQD > 0 ? String(resolvedIQD) : '25000');
+    setEditCostPriceInput(
+      typeof p.costPriceIQD === 'number' && p.costPriceIQD > 0 ? String(Math.round(p.costPriceIQD)) : ''
+    );
     setEditOptionInput('');
     setEditImageUrlInput('');
     setEditImageError(null);
@@ -1689,6 +1697,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const categoryText = newCategory.trim() || 'معروضات عامة';
     const parsedPrice = Math.round(Number(newPriceInput) || 0);
     const finalPriceIQD = parsedPrice > 0 ? Math.max(250, parsedPrice) : 25000;
+    const parsedCostPrice = Math.round(Number(newCostPriceInput) || 0);
 
     // Include any pending text typed in newOptionInput if admin didn't press '+'
     const pendingParts = newOptionInput
@@ -1738,6 +1747,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       categoryLabel: categoryText,
       priceUSD: finalPriceIQD,
       priceIQD: finalPriceIQD,
+      ...(parsedCostPrice > 0 ? { costPriceIQD: parsedCostPrice } : {}),
       image: primaryImage,
       images: galleryImages.length > 0 ? galleryImages : [primaryImage],
       shortDesc: newDesc.trim() || newName.trim(),
@@ -1772,6 +1782,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setNewName('');
     setNewCategory('');
     setNewPriceInput('25000');
+    setNewCostPriceInput('');
     setNewStockCount(10);
     setNewCustomOptionLabel('اللون / النوع المطلوب');
     setNewVariantOptions([]);
@@ -1833,6 +1844,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const parsedEditPrice = Math.round(Number(editPriceInput) || 0);
     const finalEditPriceIQD =
       parsedEditPrice > 0 ? Math.max(250, parsedEditPrice) : toIQD(editingProduct.priceUSD) || 25000;
+    const parsedEditCostPrice = Math.round(Number(editCostPriceInput) || 0);
     const categoryText = sanitizeInput(editCategoryInput.trim(), 100) || 'معروضات عامة';
 
     const updatedProd: Product = {
@@ -1841,6 +1853,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       categoryLabel: categoryText,
       priceUSD: finalEditPriceIQD,
       priceIQD: finalEditPriceIQD,
+      ...(parsedEditCostPrice > 0 ? { costPriceIQD: parsedEditCostPrice } : {}),
       image: baseImages[0] || editingProduct.image || '/icon.svg',
       images: baseImages.length > 0 ? baseImages : [editingProduct.image || '/icon.svg'],
       variantOptions: currentVariants.map((v) => ({
@@ -1855,6 +1868,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       stockCount: effectiveEditStock,
       inStock: effectiveEditStock > 0
     };
+    if (parsedEditCostPrice <= 0) {
+      delete updatedProd.costPriceIQD;
+    }
     delete updatedProd.sizes;
 
     if (onAddCategories && categoryText && categoryText !== 'معروضات عامة') {
@@ -1863,6 +1879,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     onUpdateProduct(updatedProd);
     setEditOptionInput('');
     setEditCategoryInput('');
+    setEditCostPriceInput('');
     setEditImageUrlInput('');
     setEditImageError(null);
     setEditingProduct(null);
@@ -2006,15 +2023,59 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const inStockProducts = (products || []).filter((p) => Boolean(p) && isProductInStock(p));
   const outOfStockProducts = (products || []).filter((p) => Boolean(p) && !isProductInStock(p));
 
-  // Delivered Orders & Profit Metrics (strictly products subtotal ONLY — never includes 5,000 IQD shipping)
+  // Delivered Orders & Profit Metrics (products subtotal ONLY — never includes shipping)
+  const getOrderFinancials = (ord: Order) => {
+    const items = ord?.items || [];
+    let costTotal = 0;
+    let missingCostItems = 0;
+    let itemsWithCost = 0;
+    items.forEach((it) => {
+      const qty = Math.max(1, Number(it?.quantity) || 1);
+      const catalogMatch = (products || []).find((p) => p && p.id === it?.product?.id);
+      const rawCost =
+        typeof catalogMatch?.costPriceIQD === 'number' && catalogMatch.costPriceIQD > 0
+          ? catalogMatch.costPriceIQD
+          : typeof it?.product?.costPriceIQD === 'number' && it.product.costPriceIQD > 0
+          ? it.product.costPriceIQD
+          : 0;
+      if (rawCost > 0) {
+        costTotal += Math.round(rawCost) * qty;
+        itemsWithCost += qty;
+      } else {
+        missingCostItems += qty;
+      }
+    });
+    const revenueTotal = getOrderProductsSubtotalIQD(ord);
+    const netProfit = revenueTotal - costTotal;
+    return {
+      revenueTotal,
+      costTotal,
+      netProfit,
+      missingCostItems,
+      hasAnyCost: itemsWithCost > 0
+    };
+  };
+
   const deliveredOrdersList = (orders || []).filter((o) => o && o.status === 'delivered');
-  const totalDeliveredProfitIQD = deliveredOrdersList.reduce((sum, o) => sum + getOrderProductsSubtotalIQD(o), 0);
+  const totalDeliveredRevenueIQD = deliveredOrdersList.reduce((sum, o) => sum + getOrderProductsSubtotalIQD(o), 0);
+  const totalDeliveredCostIQD = deliveredOrdersList.reduce((sum, o) => sum + getOrderFinancials(o).costTotal, 0);
+  const totalDeliveredNetProfitIQD = totalDeliveredRevenueIQD - totalDeliveredCostIQD;
+  const totalDeliveredMissingCostItems = deliveredOrdersList.reduce(
+    (sum, o) => sum + getOrderFinancials(o).missingCostItems,
+    0
+  );
+  const totalInventoryCostIQD = inStockProducts.reduce((sum, p) => {
+    const unitCost = typeof p.costPriceIQD === 'number' && p.costPriceIQD > 0 ? Math.round(p.costPriceIQD) : 0;
+    if (unitCost <= 0) return sum;
+    return sum + unitCost * getTotalProductStock(p);
+  }, 0);
+  const totalDeliveredProfitIQD = totalDeliveredNetProfitIQD;
   const totalDeliveredItemsCount = deliveredOrdersList.reduce(
     (sum, o) => sum + (o.items?.reduce((s, it) => s + (it?.quantity || 1), 0) || 0),
     0
   );
   const avgDeliveredOrderIQD = deliveredOrdersList.length > 0 
-    ? Math.round(totalDeliveredProfitIQD / deliveredOrdersList.length) 
+    ? Math.round(totalDeliveredRevenueIQD / deliveredOrdersList.length) 
     : 0;
 
   // Filtered delivered orders
@@ -2038,7 +2099,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       }
       if (deliveredSortOrder === 'highest-price') {
-        return getOrderProductsSubtotalIQD(b) - getOrderProductsSubtotalIQD(a);
+        return getOrderFinancials(b).netProfit - getOrderFinancials(a).netProfit;
       }
       return 0;
     });
@@ -2267,7 +2328,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     <div className="min-h-screen bg-[#09090B] text-neutral-100 flex flex-col font-sans">
       
       {/* Top Admin Header */}
-      <header className="sticky top-0 z-40 bg-[#0A0A0E]/95 border-b border-[#D4AF37]/35 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-xs">
+      <header className="sticky top-0 z-40 bg-[#0A0A0E]/98 border-b border-[#D4AF37]/35 px-4 sm:px-8 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2.5">
             <span className="text-2xl font-brand font-extrabold gold-gradient-text">LC</span>
@@ -2827,9 +2888,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           </span>
                         )}
                         {ord.status === 'rejected' && (
-                          <span className="px-3 py-1 text-xs font-bold text-red-300 bg-red-950/60 border border-red-500/40 rounded-full flex items-center gap-1.5">
-                            <XCircle className="w-3.5 h-3.5 text-red-500" />
-                            <span>طلب مرفوض (الكمية مسترجعة للمخزون)</span>
+                          <span className={`px-3 py-1 text-xs font-bold rounded-full flex items-center gap-1.5 border ${
+                            ord.stockDeducted === true
+                              ? 'text-amber-300 bg-amber-950/60 border-amber-500/40'
+                              : 'text-red-300 bg-red-950/60 border-red-500/40'
+                          }`}>
+                            <XCircle className={`w-3.5 h-3.5 ${ord.stockDeducted === true ? 'text-amber-400' : 'text-red-500'}`} />
+                            <span>
+                              {ord.stockDeducted === true
+                                ? 'مرفوض / راجع (الكمية لم ترجع للمخزون بعد)'
+                                : 'طلب مرفوض / راجع (الكمية مسترجعة للمخزون ✓)'}
+                            </span>
                           </span>
                         )}
                       </div>
@@ -2840,7 +2909,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       
                       {/* Customer contact */}
                       <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2">
-                        <div className="font-bold text-neutral-100 text-sm">{ord.customer?.name || 'الزبون'}</div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-neutral-400 font-semibold">اسم الزبون:</span>
+                          <span className="font-bold text-neutral-100 text-sm">
+                            {ord.customer?.name?.trim() || 'غير محدد'}
+                          </span>
+                        </div>
                         {ord.customer?.phone && (
                           <div className="flex items-center gap-2 text-neutral-300">
                             <Phone className="w-4 h-4 text-[#D4AF37]" />
@@ -2865,12 +2939,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <MapPin className="w-4 h-4 text-[#D4AF37]" />
                           <span>موقع وعنوان التوصيل:</span>
                         </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-neutral-400 font-semibold">المحافظة:</span>
+                          <span className="px-2.5 py-0.5 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs">
+                            {ord.customer?.city?.trim() || 'غير محددة'}
+                          </span>
+                        </div>
                         <p className="text-neutral-300 text-xs leading-relaxed">
-                          {ord.customer?.address || 'العنوان غير محدد'}
+                          <span className="text-neutral-400 font-semibold">المنطقة والعنوان: </span>
+                          {ord.customer?.address?.trim() || 'العنوان غير محدد'}
                         </p>
                         {ord.customer?.notes && (
                           <div className="text-[11px] text-amber-300 font-medium pt-1">
                             ملاحظة إضافية من الزبون: {ord.customer.notes}
+                          </div>
+                        )}
+                        {ord.adminNotes && (
+                          <div className="text-[11px] text-red-300 font-semibold pt-1 border-t border-[#D4AF37]/15">
+                            ملاحظة الإدارة / سبب الرفض أو الإرجاع: {ord.adminNotes}
                           </div>
                         )}
                       </div>
@@ -3113,34 +3199,59 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   <span>تم التوصيل واستلام الكاش من الزبون</span>
                                 </button>
 
-                                {/* Rejection button in approved state in case customer didn't receive */}
+                                {/* Return/Rejection button in approved state when delivery company returns the order */}
                                 <button
                                   onClick={() => {
                                     setOrderToReject(ord);
-                                    setRejectReason('الزبون لم يستلم الطلب عند وصول المندوب');
+                                    setRejectReason('طلب راجع من شركة التوصيل (لم يستلم الزبون)');
                                     setCustomRejectReason('');
                                   }}
                                   className="px-3.5 py-2 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-600 border border-red-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-                                  title="رفض الطلب إذا تعذر التسليم أو رفض الزبون الاستلام"
+                                  title="تحديد الطلب كراجع من التوصيل وإرجاع الكمية للمخزون"
                                 >
-                                  <XCircle className="w-4 h-4" />
-                                  <span>رفض الطلب (لم يستلم الزبون)</span>
+                                  <RotateCcw className="w-4 h-4" />
+                                  <span>راجع من التوصيل (استرجاع للمخزون)</span>
                                 </button>
                               </>
                             )}
 
                             {ord.status === 'rejected' && (
-                              <button
-                                disabled={isSavingThisOrder}
-                                onClick={async () => {
-                                  await handleApproveOrderWithPriceSync(ord);
-                                  showToast(`تم إعادة تفعيل الطلب #${ord.orderNumber} والموافقة عليه`);
-                                }}
-                                className="px-3 py-2 text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 disabled:opacity-60 border border-emerald-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                <span>{hasUnsavedChanges ? 'حفظ السعر وإعادة الموافقة' : 'إعادة فتح والموافقة على الطلب'}</span>
-                              </button>
+                              <>
+                                {ord.stockDeducted === true && onRestoreReturnedOrderStock && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onRestoreReturnedOrderStock(ord.id)}
+                                    className="px-3.5 py-2 text-xs font-bold text-black bg-amber-400 hover:bg-amber-300 border border-amber-300 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    <span>تأكيد رجوع الطلب للمخزون</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateOrderStatus(ord.id, 'delivered');
+                                  }}
+                                  className="px-3 py-2 text-xs font-bold text-sky-200 hover:text-white bg-sky-950/60 hover:bg-sky-600 border border-sky-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+                                  title="في حال عاد المندوب وسلّم الطلب للزبون واستلم المبلغ"
+                                >
+                                  <Banknote className="w-3.5 h-3.5" />
+                                  <span>تم التوصيل كاش</span>
+                                </button>
+
+                                <button
+                                  disabled={isSavingThisOrder}
+                                  onClick={async () => {
+                                    await handleApproveOrderWithPriceSync(ord);
+                                    showToast(`تم إعادة تفعيل الطلب #${ord.orderNumber} والموافقة عليه`);
+                                  }}
+                                  className="px-3 py-2 text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 disabled:opacity-60 border border-emerald-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>{hasUnsavedChanges ? 'حفظ السعر وإعادة الموافقة' : 'إعادة فتح والموافقة'}</span>
+                                </button>
+                              </>
                             )}
 
                             <button
@@ -3195,18 +3306,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </div>
 
                   <h2 className="text-xl sm:text-2xl font-black text-neutral-100">
-                    إجمالي أرباح ومبالغ الطلبات المستلمة
+                    صافي الأرباح وتكلفة المنتجات المستلمة
                   </h2>
                   <p className="text-xs text-neutral-400 max-w-xl leading-relaxed">
-                    صافي مبالغ المنتجات المحصلة من الطلبات المستلمة نقداً (لا يتم احتساب أجور التوصيل ضمن الأرباح لأنها مخصصة لشركة التوصيل).
+                    يُحسب صافي الربح بطرح تكلفة شراء المنتجات (الفلوس الدافعها) من إجمالي مبيعات المنتجات المستلمة نقداً (بدون أجور التوصيل).
                   </p>
                 </div>
 
                 {/* Big Profit Counter Display */}
                 <div className="w-full lg:w-auto p-4 sm:p-5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-center space-y-1 shrink-0 shadow-xs">
-                  <span className="text-xs text-emerald-300 font-bold block">صافي الأرباح المستلمة (بدون التوصيل):</span>
-                  <div className="text-3xl sm:text-4xl font-black text-emerald-300 font-mono tracking-tight tabular-nums">
-                    {formatPrice(totalDeliveredProfitIQD, 'IQD')}
+                  <span className="text-xs text-emerald-300 font-bold block">صافي الربح (بعد خصم التكلفة والتوصيل):</span>
+                  <div className={`text-3xl sm:text-4xl font-black font-mono tracking-tight tabular-nums ${
+                    totalDeliveredNetProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'
+                  }`}>
+                    {formatPrice(totalDeliveredNetProfitIQD, 'IQD')}
                   </div>
                   <div className="text-[11px] text-neutral-400 font-medium">
                     من إجمالي <strong className="text-neutral-100 font-mono">{deliveredOrdersList.length}</strong> طلب مكتمل
@@ -3214,8 +3327,63 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
               </div>
 
-              {/* KPI Mini Stats Grid */}
+              {/* Financial Breakdown: Sales vs Cost Paid vs Net Profit */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-5 pt-5 border-t border-[#D4AF37]/25">
+                <div className="p-4 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
+                  <div className="space-y-1">
+                    <span className="text-xs text-neutral-400 block font-semibold">إجمالي المبيعات (بدون التوصيل)</span>
+                    <div className="text-xl font-black text-[#E8C96D] font-mono">
+                      {formatPrice(totalDeliveredRevenueIQD, 'IQD')}
+                    </div>
+                  </div>
+                  <div className="w-10 h-10 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/45 flex items-center justify-center text-[#D4AF37] shrink-0">
+                    <Banknote className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#09090B] border border-amber-500/35 flex items-center justify-between shadow-xs">
+                  <div className="space-y-1">
+                    <span className="text-xs text-amber-300 block font-semibold">تكلفة المنتجات (الفلوس الدافعها)</span>
+                    <div className="text-xl font-black text-amber-200 font-mono">
+                      {formatPrice(totalDeliveredCostIQD, 'IQD')}
+                    </div>
+                    {totalInventoryCostIQD > 0 && (
+                      <span className="text-[10px] text-neutral-400 block font-medium">
+                        رأس مال المخزن المتوفر: <strong className="text-amber-300 font-mono">{formatPrice(totalInventoryCostIQD, 'IQD')}</strong>
+                      </span>
+                    )}
+                  </div>
+                  <div className="w-10 h-10 rounded-lg bg-amber-950/60 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                    <Tag className="w-5 h-5" />
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#09090B] border border-emerald-500/40 flex items-center justify-between shadow-xs">
+                  <div className="space-y-1">
+                    <span className="text-xs text-emerald-300 block font-semibold">صافي الربح الفعلي</span>
+                    <div className={`text-xl font-black font-mono ${
+                      totalDeliveredNetProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'
+                    }`}>
+                      {formatPrice(totalDeliveredNetProfitIQD, 'IQD')}
+                    </div>
+                  </div>
+                  <div className="w-10 h-10 rounded-lg bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+
+              {totalDeliveredMissingCostItems > 0 && (
+                <div className="mt-3 p-3 rounded-xl bg-amber-950/40 border border-amber-500/35 text-[11px] text-amber-200 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    ملاحظة: توجد <strong className="font-mono">{totalDeliveredMissingCostItems}</strong> قطعة مباعة غير محدد لها سعر تكلفة/شراء — أضف سعر الشراء في تعديل المنتج ليظهر صافي الربح بدقة 100%.
+                  </span>
+                </div>
+              )}
+
+              {/* KPI Mini Stats Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-4">
                 <div className="p-4 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 flex items-center justify-between shadow-xs">
                   <div className="space-y-1">
                     <span className="text-xs text-neutral-400 block font-semibold">عدد الطلبات المستلمة</span>
@@ -3317,6 +3485,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div className="space-y-4">
                 {filteredDeliveredOrders.map((ord) => {
                   const itemsCount = (ord.items || []).reduce((s, it) => s + (it?.quantity || 1), 0);
+                  const fin = getOrderFinancials(ord);
                   return (
                     <div
                       key={ord.id}
@@ -3375,12 +3544,26 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </div>
 
                         {/* Financial profit box */}
-                        <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex flex-col justify-between">
-                          <span className="text-emerald-300 text-[11px] font-bold block">صافي قيمة المنتجات (الربح):</span>
-                          <div className="text-2xl font-black text-emerald-300 font-mono tracking-tight my-1">
-                            {formatPrice(getOrderProductsSubtotalIQD(ord), 'IQD')}
+                        <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex flex-col justify-between space-y-1.5">
+                          <span className="text-emerald-300 text-[11px] font-bold block">صافي الربح من الطلب:</span>
+                          <div className={`text-2xl font-black font-mono tracking-tight ${
+                            fin.netProfit >= 0 ? 'text-emerald-300' : 'text-red-400'
+                          }`}>
+                            {formatPrice(fin.netProfit, 'IQD')}
                           </div>
-                          <div className="text-[11px] text-neutral-400">
+                          <div className="text-[11px] text-neutral-300 space-y-0.5 pt-1 border-t border-emerald-500/25">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-neutral-400">مبيعات المنتجات:</span>
+                              <span className="font-mono font-bold text-[#E8C96D]">{formatPrice(fin.revenueTotal, 'IQD')}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-neutral-400">تكلفة المنتجات:</span>
+                              <span className="font-mono font-bold text-amber-300">
+                                {fin.hasAnyCost ? formatPrice(fin.costTotal, 'IQD') : 'غير محددة'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="text-[10px] text-neutral-400">
                             {ord.isFreeShipping || ord.shippingUSD === 0
                               ? `توصيل مجاني · (${itemsCount} قطع)`
                               : `بدون احتساب 5,000 د.ع توصيل (${itemsCount} قطع)`}
@@ -3854,9 +4037,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 );
               }
 
+              const visibleAdminProducts = filteredAdminProducts.slice(0, adminVisibleProductsCount);
+
               return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredAdminProducts.map((p) => {
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {visibleAdminProducts.map((p) => {
                   const imageCount = p.images?.length || 1;
                   const currentStock = getTotalProductStock(p);
                   const isOut = currentStock <= 0;
@@ -3864,13 +4050,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   return (
                     <div
                       key={p.id}
-                      className="p-4 bg-[#121218] border border-[#D4AF37]/35 hover:border-[#D4AF37] rounded-xl space-y-3 transition-all shadow-sm"
+                      className="perf-card p-4 bg-[#121218] border border-[#D4AF37]/35 hover:border-[#D4AF37] rounded-xl space-y-3 transition-colors shadow-sm"
                     >
                       <div className="flex gap-3">
                         <div className="relative shrink-0">
                           <img
-                            src={p.image}
+                            src={getOptimizedImageUrl(p.image, 160, 72)}
                             alt={p.name}
+                            loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="w-16 h-16 object-contain rounded-lg border border-[#D4AF37]/35 bg-[#09090B] p-1"
                           />
@@ -3900,6 +4088,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <div className="text-sm font-bold text-[#E8C96D] font-mono mt-1">
                             {formatPrice(p.priceUSD, currency)}
                           </div>
+                          {typeof p.costPriceIQD === 'number' && p.costPriceIQD > 0 && (
+                            <div className="text-[10px] font-semibold mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="text-amber-300 font-mono">
+                                التكلفة: {formatPrice(p.costPriceIQD, 'IQD')}
+                              </span>
+                              <span className={`font-mono ${
+                                toIQD(p.priceUSD) - p.costPriceIQD >= 0 ? 'text-emerald-400' : 'text-red-400'
+                              }`}>
+                                ربح: {formatPrice(toIQD(p.priceUSD) - p.costPriceIQD, 'IQD')}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -4117,6 +4317,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   );
                 })}
                 </div>
+                {adminVisibleProductsCount < filteredAdminProducts.length && (
+                  <div className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setAdminVisibleProductsCount((prev) => prev + 24)}
+                      className="px-6 py-2.5 text-xs font-extrabold text-black gold-gradient-bg rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                    >
+                      عرض المزيد من المنتجات ({filteredAdminProducts.length - adminVisibleProductsCount} متبقي)
+                    </button>
+                  </div>
+                )}
+              </div>
               );
             })()}
           </div>
@@ -4280,6 +4492,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             <div className="text-sm font-bold text-[#E8C96D] font-mono mt-1">
                               {formatPrice(p.priceUSD, currency)}
                             </div>
+                            {typeof p.costPriceIQD === 'number' && p.costPriceIQD > 0 && (
+                              <div className="text-[10px] font-semibold mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="text-amber-300 font-mono">
+                                  التكلفة: {formatPrice(p.costPriceIQD, 'IQD')}
+                                </span>
+                                <span className={`font-mono ${
+                                  toIQD(p.priceUSD) - p.costPriceIQD >= 0 ? 'text-emerald-400' : 'text-red-400'
+                                }`}>
+                                  ربح: {formatPrice(toIQD(p.priceUSD) - p.costPriceIQD, 'IQD')}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -4507,6 +4731,36 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <span className="text-[11px] text-[#E8C96D] mt-1.5 block font-bold">
                       يظهر للزبون: {(Number(newPriceInput) || 0).toLocaleString('en-US')} د.ع
                     </span>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-neutral-300 font-semibold mb-1.5">
+                      سعر التكلفة / الشراء عليك (د.ع) <span className="text-neutral-400 font-normal">(اختياري — لا يظهر للزبون)</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
+                      placeholder="مثال: 15000 (اتركه فارغاً إذا لم تحدده بعد)"
+                      value={newCostPriceInput}
+                      onChange={(e) => setNewCostPriceInput(normalizeDigitsOnly(e.target.value))}
+                      className="w-full px-3.5 py-3 bg-[#121218] border border-amber-500/35 focus:border-amber-400 rounded-xl text-neutral-100 placeholder-neutral-400 outline-none font-mono text-base sm:text-xs text-left"
+                    />
+                    {Number(newCostPriceInput) > 0 ? (
+                      <span className="text-[11px] mt-1.5 block font-bold">
+                        <span className="text-amber-300">
+                          عليك: {Number(newCostPriceInput).toLocaleString('en-US')} د.ع
+                        </span>
+                        <span className="text-neutral-500 mx-1.5">·</span>
+                        <span className={(Number(newPriceInput) || 0) - Number(newCostPriceInput) >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                          صافي الربح للقطعة: {((Number(newPriceInput) || 0) - Number(newCostPriceInput)).toLocaleString('en-US')} د.ع
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-neutral-400 mt-1 block">
+                        يُستخدم لحساب صافي الربح والفلوس الدافعها على المنتجات في قسم الأرباح فقط.
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -5994,7 +6248,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Add New Staff Member */}
       {isAddStaffModalOpen && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65 overflow-y-auto"
           onClick={() => setIsAddStaffModalOpen(false)}
         >
           <div 
@@ -6098,7 +6352,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Confirm Delete Staff Member */}
       {staffToDelete && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setStaffToDelete(null)}
         >
           <div 
@@ -6143,7 +6397,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Employee Self Change PIN (Requires Old PIN) */}
       {isSelfChangePinOpen && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65 overflow-y-auto"
           onClick={() => setIsSelfChangePinOpen(false)}
         >
           <div 
@@ -6258,7 +6512,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Modal: Main Admin Reset Employee PIN directly */}
       {adminResetMember && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65 overflow-y-auto"
           onClick={() => setAdminResetMember(null)}
         >
           <div 
@@ -6346,7 +6600,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Edit Product Modal - Rendered via Portal on document.body so it ALWAYS opens fixed in the center of the user's screen viewport */}
       {editingProduct && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setEditingProduct(null)}
         >
           <div 
@@ -6390,6 +6644,36 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 <span className="text-[10px] text-[#E8C96D] font-bold block mt-1">
                   يظهر للزبون: {(Number(editPriceInput) || 0).toLocaleString('en-US')} د.ع
                 </span>
+              </div>
+
+              <div>
+                <label className="block text-neutral-300 font-semibold mb-1">
+                  سعر التكلفة / الشراء عليك (د.ع) <span className="text-neutral-400 font-normal">(اختياري — لا يظهر للزبون)</span>
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  placeholder="مثال: 15000 (اختياري)"
+                  value={editCostPriceInput}
+                  onChange={(e) => setEditCostPriceInput(normalizeDigitsOnly(e.target.value))}
+                  className="w-full px-3 py-2.5 bg-[#09090B] border border-amber-500/35 rounded-lg text-neutral-100 font-mono text-base sm:text-xs text-left outline-none focus:border-amber-400"
+                />
+                {Number(editCostPriceInput) > 0 ? (
+                  <span className="text-[10px] font-bold block mt-1">
+                    <span className="text-amber-300">
+                      عليك: {Number(editCostPriceInput).toLocaleString('en-US')} د.ع
+                    </span>
+                    <span className="text-neutral-500 mx-1.5">·</span>
+                    <span className={(Number(editPriceInput) || 0) - Number(editCostPriceInput) >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                      صافي الربح للقطعة: {((Number(editPriceInput) || 0) - Number(editCostPriceInput)).toLocaleString('en-US')} د.ع
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-neutral-400 block mt-1">
+                    يُستخدم لحساب صافي الربح والفلوس الدافعها في قسم الأرباح فقط.
+                  </span>
+                )}
               </div>
 
               {/* Lists & Category Selection in edit modal */}
@@ -7092,7 +7376,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Printable Delivery Waybill Modal */}
       {waybillOrder && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65 overflow-y-auto"
           onClick={() => setWaybillOrder(null)}
         >
           <div 
@@ -7226,7 +7510,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Block Customer Confirmation Modal */}
       {blockingUser && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setBlockingUser(null)}
         >
           <div 
@@ -7292,7 +7576,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Delete User Account Confirmation Modal */}
       {userToDelete && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setUserToDelete(null)}
         >
           <div 
@@ -7359,7 +7643,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {/* Order Rejection Confirmation Modal */}
       {orderToReject && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setOrderToReject(null)}
         >
           <div 
@@ -7408,7 +7692,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               
               <div className="space-y-1.5">
                 {[
-                  'الزبون لم يستلم الطلب عند وصول المندوب',
+                  'طلب راجع من شركة التوصيل (لم يستلم الزبون)',
                   'الزبون ألغى الطلب أو غيّر رأيه',
                   'الزبون لا يجيب على اتصالات المندوب (مغلق)',
                   'العنوان غير صحيح أو تعذر الوصول إليه',
@@ -7449,8 +7733,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
 
             {/* Warning Message */}
-            <p className="text-[11px] text-red-300 leading-relaxed bg-red-950/60 p-2.5 rounded-xl border border-red-500/40">
-              ⚠️ عند تأكيد الرفض، سيتم نقل الطلب إلى قسم <strong>"الطلبات المرفوضة"</strong> وإرجاع الكميات للمخزون تلقائياً.
+            <p className="text-[11px] text-amber-200 leading-relaxed bg-amber-950/50 p-2.5 rounded-xl border border-amber-500/40">
+              عند التأكيد، سيتم نقل الطلب إلى قسم <strong>"الطلبات المرفوضة / الراجعة"</strong> وإرجاع الكميات للمخزون تلقائياً — ويمكنك دائماً التحكم بالطلب أو إعادة فتحه أو تحويله لمستلم من هناك.
             </p>
 
             {/* Confirmation & Cancel Buttons */}

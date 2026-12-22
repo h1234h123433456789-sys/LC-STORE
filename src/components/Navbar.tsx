@@ -63,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [isUserMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#0A0A0E]/95 border-b border-[#D4AF37]/30 shadow-xs">
+    <header className="sticky top-0 z-40 w-full bg-[#0A0A0E]/98 border-b border-[#D4AF37]/30 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
         
         {/* 1. Brand Wordmark (Right in RTL) */}

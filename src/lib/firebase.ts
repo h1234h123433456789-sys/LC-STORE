@@ -875,17 +875,28 @@ export async function saveOrderToFirestore(order: Order) {
   }
 }
 
-export async function updateOrderStatusInFirestore(orderId: string, status: Order['status']) {
+export async function updateOrderStatusInFirestore(
+  orderId: string,
+  status: Order['status'],
+  options?: { stockDeducted?: boolean; adminNotes?: string }
+) {
   if (isQuotaExceededInSession()) {
     console.warn('Skipping updateOrderStatusInFirestore: Firestore quota exceeded.');
     return;
   }
   try {
     const docRef = doc(db, 'orders', orderId);
-    await updateDoc(docRef, {
+    const payload: Record<string, unknown> = {
       status,
-      stockDeducted: status === 'approved' || status === 'delivered'
-    });
+      stockDeducted:
+        typeof options?.stockDeducted === 'boolean'
+          ? options.stockDeducted
+          : status === 'approved' || status === 'delivered'
+    };
+    if (typeof options?.adminNotes === 'string') {
+      payload.adminNotes = options.adminNotes.slice(0, 500);
+    }
+    await updateDoc(docRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
     throw error;

@@ -1,6 +1,20 @@
 import { Product } from '../types';
 
 /**
+ * Returns a lightweight, CDN-resized URL for ImageKit-hosted product images
+ * so cards and admin thumbnails load fast and smoothly on mobile devices.
+ * Non-ImageKit URLs (including data URLs) are returned unchanged.
+ */
+export function getOptimizedImageUrl(src: string | undefined | null, width = 480, quality = 75): string {
+  if (!src || typeof src !== 'string') return '/icon.svg';
+  const trimmed = src.trim();
+  if (!trimmed) return '/icon.svg';
+  if (!trimmed.includes('ik.imagekit.io') || trimmed.includes('tr=')) return trimmed;
+  const sep = trimmed.includes('?') ? '&' : '?';
+  return `${trimmed}${sep}tr=w-${Math.max(64, Math.round(width))},q-${Math.max(40, Math.min(95, quality))},f-auto`;
+}
+
+/**
  * Checks if a canvas context contains any transparent or semi-transparent pixels (alpha < 250).
  */
 function checkCanvasHasAlpha(ctx: CanvasRenderingContext2D, width: number, height: number): boolean {

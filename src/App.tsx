@@ -259,7 +259,7 @@ export default function App() {
     return INITIAL_PRODUCTS;
   });
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(() => products.length === 0);
-  const [visibleProductCount, setVisibleProductCount] = useState<number>(6);
+  const [visibleProductCount, setVisibleProductCount] = useState<number>(12);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     const parsed = unsealLocalStorageSync<CartItem[]>('lc_cart', []);
@@ -2069,24 +2069,36 @@ export default function App() {
     note?: string
   ) => {
     const targetOrder = orders.find((o) => o.id === orderId);
+    const willStockBeDeducted = newStatus === 'approved' || newStatus === 'delivered';
     if (targetOrder && targetOrder.status !== newStatus) {
-      const wasStockDeducted = targetOrder.status === 'approved' || targetOrder.status === 'delivered';
-      const willStockBeDeducted = newStatus === 'approved' || newStatus === 'delivered';
+      const wasStockDeducted =
+        typeof targetOrder.stockDeducted === 'boolean'
+          ? targetOrder.stockDeducted
+          : targetOrder.status === 'approved' || targetOrder.status === 'delivered';
 
       if (!wasStockDeducted && willStockBeDeducted) {
         // Order was pending or rejected, and is now approved/delivered -> Deduct stock
         adjustStockForOrderItems(targetOrder.items, 'deduct');
       } else if (wasStockDeducted && !willStockBeDeducted) {
-        // Order was approved/delivered, and is now rejected or returned to pending -> Restore stock
+        // Order was approved/delivered, and is now rejected/returned or pending -> Restore stock
         adjustStockForOrderItems(targetOrder.items, 'restore');
       }
     }
 
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus, stockDeducted: newStatus === 'approved' || newStatus === 'delivered' } : o))
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: newStatus,
+              stockDeducted: willStockBeDeducted,
+              ...(note ? { adminNotes: note } : {})
+            }
+          : o
+      )
     );
     if (newStatus === 'approved') showToast('تمت الموافقة على الطلب وخصم الكمية من المخزون');
-    if (newStatus === 'rejected') showToast('تم رفض الطلب وإرجاع الكمية إلى المخزون');
+    if (newStatus === 'rejected') showToast('تم تسجيل الطلب كراجع/مرفوض وإرجاع الكمية للمخزون');
     if (newStatus === 'delivered') showToast('تم تأكيد تسليم الطلب واستلام المبلغ كاش');
 
     if (targetOrder && (newStatus === 'approved' || newStatus === 'rejected' || newStatus === 'delivered')) {
@@ -2094,9 +2106,42 @@ export default function App() {
     }
 
     try {
-      await updateOrderStatusInFirestore(orderId, newStatus);
+      await updateOrderStatusInFirestore(orderId, newStatus, {
+        stockDeducted: willStockBeDeducted,
+        ...(note ? { adminNotes: note } : {})
+      });
     } catch (e) {
       console.warn('Firebase order status update error:', e);
+    }
+  };
+
+  const handleRestoreReturnedOrderStock = async (orderId: string) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+    if (targetOrder.stockDeducted === false && targetOrder.status === 'rejected') {
+      showToast('تم استرجاع كمية هذا الطلب للمخزون مسبقاً');
+      return;
+    }
+
+    const returnNote = 'طلب راجع من شركة التوصيل — تم استرجاع الكمية للمخزون';
+    adjustStockForOrderItems(targetOrder.items, 'restore');
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? { ...o, status: 'rejected', stockDeducted: false, adminNotes: returnNote }
+          : o
+      )
+    );
+    showToast(`تم تأكيد رجوع الطلب #${targetOrder.orderNumber} وإرجاع الكمية للمخزون`);
+    recordOrderActionAudit(targetOrder, 'rejected', returnNote);
+
+    try {
+      await updateOrderStatusInFirestore(orderId, 'rejected', {
+        stockDeducted: false,
+        adminNotes: returnNote
+      });
+    } catch (e) {
+      console.warn('Firebase return-stock update error:', e);
     }
   };
 
@@ -2309,6 +2354,7 @@ export default function App() {
             onDeleteCategory={handleDeleteStoreCategory}
             onRenameCategory={handleRenameStoreCategory}
             onUpdateOrderStatus={handleUpdateOrderStatus}
+            onRestoreReturnedOrderStock={handleRestoreReturnedOrderStock}
             onUpdateOrderPricing={handleUpdateOrderPricing}
             onDeleteOrder={handleDeleteOrder}
             freeShippingConfig={freeShippingConfig}
@@ -2719,7 +2765,7 @@ export default function App() {
               <div className="flex justify-center pt-2 pb-6">
                 <button
                   type="button"
-                  onClick={() => setVisibleProductCount((prev) => prev + 6)}
+                  onClick={() => setVisibleProductCount((prev) => prev + 12)}
                   className="px-6 py-3 text-xs sm:text-sm font-extrabold text-black gold-gradient-bg rounded-xl shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
                 >
                   <span>عرض المزيد من المنتجات ({filteredProducts.length - visibleProductCount} متبقي)</span>

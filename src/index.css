@@ -13,9 +13,8 @@
     user-select: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
     overflow-x: hidden;
-    transition: background-color 0.25s ease, color 0.25s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -183,10 +182,29 @@ header, nav {
   animation: pulseGlowGold 6s ease-in-out infinite;
 }
 
+/* Content-visibility boost so off-screen product cards skip paint & layout until scrolled into view */
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
 /* Mobile Performance Boost: Ultra-smooth scrolling and zero-lag rendering */
 @media (max-width: 768px) {
   * {
     -webkit-tap-highlight-color: transparent;
+  }
+  .animate-pulse-glow,
+  .animate-luxury-float,
+  .gold-shimmer {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

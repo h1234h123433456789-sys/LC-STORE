@@ -43,6 +43,7 @@ export interface Product {
   categoryLabel: string;
   priceUSD: number; // Amount in IQD (Dinar)
   priceIQD?: number;
+  costPriceIQD?: number; // Optional wholesale/purchase cost per unit in IQD (admin profit calculation only)
   originalPriceUSD?: number;
   image: string;
   images?: string[]; // Multiple images support for gallery

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
 import { Eye, ShoppingBag, Zap, Maximize2, Images, Package } from 'lucide-react';
 import { Product, FreeShippingConfig, getProductVariants } from '../types';
 import { formatPrice } from '../utils/formatters';
+import { getOptimizedImageUrl } from '../utils/imageCompressor';
 import { ImageLightboxModal } from './ImageLightboxModal';
 
 interface ProductCardProps {
@@ -16,11 +16,10 @@ interface ProductCardProps {
   onOpenZoom?: (images: string[], initialIndex: number, title: string) => void;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+const ProductCardComponent: React.FC<ProductCardProps> = ({
   product,
   currency,
   freeShippingConfig,
-  index = 0,
   onQuickView,
   onAddToCart,
   onBuyNow,
@@ -52,6 +51,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   // Switch displayed card image immediately if the selected variant has a linked image
   const displayedImage = activeVariant?.image || product.image;
+  const optimizedCardImage = getOptimizedImageUrl(displayedImage, 480, 75);
 
   const isFreeShippingPromoActive = Boolean(freeShippingConfig?.enabled && (freeShippingConfig?.minOrderAmountIQD || 0) > 0);
 
@@ -80,38 +80,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   return (
     <>
-      <motion.div
-        initial={{ opacity: 0, y: 14, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        whileHover={{ y: -4, transition: { type: 'spring', stiffness: 380, damping: 24 } }}
-        transition={{
-          type: 'spring',
-          stiffness: 280,
-          damping: 24,
-          delay: Math.min(index * 0.015, 0.08)
-        }}
+      <div
         onClick={() => onQuickView(product)}
-        className="group relative flex flex-col bg-[#121218] rounded-2xl border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors duration-300 overflow-hidden cursor-pointer shadow-xs hover:shadow-[0_12px_32px_rgba(212,175,55,0.14)]"
+        className="perf-card group relative flex flex-col bg-[#121218] rounded-2xl border border-[#D4AF37]/30 hover:border-[#D4AF37]/80 transition-colors duration-200 overflow-hidden cursor-pointer shadow-xs md:hover:-translate-y-0.5 md:transition-transform"
       >
         {/* Product Image Stage (Compact & Proportional) */}
         <div className="relative w-full aspect-[4/3] max-h-[185px] sm:max-h-[200px] bg-transparent overflow-hidden flex items-center justify-center p-2.5 border-b border-[#D4AF37]/20">
           <img
-            src={displayedImage}
+            src={optimizedCardImage}
             alt={product.name}
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
-            className={`w-full h-full object-contain object-center transition-transform duration-500 ease-out group-hover:scale-106 ${isEntireProductOutOfStock ? 'opacity-50 grayscale-[45%]' : ''}`}
+            className={`w-full h-full object-contain object-center transition-transform duration-300 ease-out md:group-hover:scale-105 ${isEntireProductOutOfStock ? 'opacity-50 grayscale-[45%]' : ''}`}
           />
 
           {/* Top-Right Category Label */}
-          <div className="absolute top-2.5 right-2.5 text-[10px] font-bold tracking-wide text-[#E8C96D] bg-[#0A0A0E]/95 backdrop-blur-md px-2 py-0.5 rounded-md border border-[#D4AF37]/40 shadow-xs">
+          <div className="absolute top-2.5 right-2.5 text-[10px] font-bold tracking-wide text-[#E8C96D] bg-[#0A0A0E]/92 px-2 py-0.5 rounded-md border border-[#D4AF37]/40 shadow-xs">
             {product.categoryLabel}
           </div>
 
           {/* Out of stock overlay badge */}
           {isEntireProductOutOfStock && (
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
-              <span className="px-3 py-1 rounded-full bg-red-950/60 text-red-300 text-xs font-extrabold shadow-sm border border-red-500/40">
+            <div className="absolute inset-0 bg-black/65 flex items-center justify-center z-10 pointer-events-none">
+              <span className="px-3 py-1 rounded-full bg-red-950/85 text-red-300 text-xs font-extrabold shadow-sm border border-red-500/40">
                 نفذت الكمية من المخزون
               </span>
             </div>
@@ -119,7 +111,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Multi-image badge if product has multiple photos */}
           {imagesList.length > 1 && (
-            <div className="absolute bottom-2 right-2.5 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#0A0A0E]/95 backdrop-blur-md border border-[#D4AF37]/40 text-[9.5px] font-mono text-[#E8C96D] font-bold shadow-xs">
+            <div className="absolute bottom-2 right-2.5 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#0A0A0E]/92 border border-[#D4AF37]/40 text-[9.5px] font-mono text-[#E8C96D] font-bold shadow-xs">
               <Images className="w-2.5 h-2.5 text-[#D4AF37]" />
               <span>{imagesList.length} صور</span>
             </div>
@@ -129,39 +121,35 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <button
             type="button"
             onClick={handleOpenLightbox}
-            className="absolute top-2.5 left-2.5 z-10 p-1.5 rounded-lg bg-[#0A0A0E]/95 hover:bg-[#D4AF37] text-[#E8C96D] hover:text-black border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all backdrop-blur-md shadow-xs active:scale-90 cursor-pointer"
+            className="absolute top-2.5 left-2.5 z-10 p-1.5 rounded-lg bg-[#0A0A0E]/92 hover:bg-[#D4AF37] text-[#E8C96D] hover:text-black border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-colors shadow-xs active:scale-90 cursor-pointer"
             title="توسيع ومعاينة الصورة كاملة"
           >
             <Maximize2 className="w-3 h-3" />
           </button>
 
           {/* Quick View Overlay on Desktop Hover */}
-          <div className="absolute inset-0 hidden md:flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/65 backdrop-blur-[2px] z-20">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+          <div className="absolute inset-0 hidden md:flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/70 z-20">
+            <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onQuickView(product);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-extrabold text-black gold-gradient-bg rounded-lg hover:brightness-110 transition-all shadow-md cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-extrabold text-black gold-gradient-bg rounded-lg hover:brightness-110 active:scale-95 transition-all shadow-md cursor-pointer"
             >
               <Eye className="w-3 h-3 fill-black" />
               <span>تفاصيل المنتج</span>
-            </motion.button>
+            </button>
 
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+            <button
               type="button"
               onClick={handleOpenLightbox}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#E8C96D] bg-[#0A0A0E]/95 border border-[#D4AF37] rounded-lg hover:bg-[#D4AF37] hover:text-black transition-all shadow-sm cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#E8C96D] bg-[#0A0A0E]/95 border border-[#D4AF37] rounded-lg hover:bg-[#D4AF37] hover:text-black active:scale-95 transition-all shadow-sm cursor-pointer"
               title="توسيع الصورة"
             >
               <Maximize2 className="w-3 h-3" />
               <span>تكبير</span>
-            </motion.button>
+            </button>
           </div>
         </div>
 
@@ -223,7 +211,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                           e.stopPropagation();
                           setSelectedOption(v.name);
                         }}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-1 ${
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer flex items-center gap-1 ${
                           isSelected
                             ? 'gold-gradient-bg text-black border-[#D4AF37] font-extrabold'
                             : isVarOut
@@ -234,8 +222,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                       >
                         {v.image && (
                           <img
-                            src={v.image}
+                            src={getOptimizedImageUrl(v.image, 80, 70)}
                             alt={v.name}
+                            loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="w-3.5 h-3.5 rounded-xs object-contain bg-[#121218] border border-neutral-800 shrink-0"
                           />
@@ -285,8 +275,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Action Buttons: Add to Cart & Buy Now */}
             <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-              <motion.button
-                whileTap={isSelectedOptionOutOfStock ? undefined : { scale: 0.95 }}
+              <button
                 type="button"
                 disabled={isSelectedOptionOutOfStock}
                 onClick={(e) => {
@@ -295,7 +284,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     onAddToCart(product, effectiveSelectedOption);
                   }
                 }}
-                className={`w-full flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-lg transition-colors ${
+                className={`w-full flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-lg transition-colors active:scale-95 ${
                   isSelectedOptionOutOfStock
                     ? 'bg-[#1C1C24] text-neutral-400 border border-neutral-800 cursor-not-allowed'
                     : 'text-[#E8C96D] bg-[#1C1A13] border border-[#D4AF37]/50 hover:border-[#D4AF37] hover:bg-[#242430] cursor-pointer'
@@ -304,10 +293,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               >
                 <ShoppingBag className={`w-3 h-3 shrink-0 ${isSelectedOptionOutOfStock ? 'text-neutral-400' : 'text-[#E8C96D]'}`} />
                 <span className="truncate">{isSelectedOptionOutOfStock ? 'نفذ المخزون' : 'إضافة للسلة'}</span>
-              </motion.button>
+              </button>
 
-              <motion.button
-                whileTap={isSelectedOptionOutOfStock ? undefined : { scale: 0.95 }}
+              <button
                 type="button"
                 disabled={isSelectedOptionOutOfStock}
                 onClick={(e) => {
@@ -316,7 +304,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     onBuyNow(product, effectiveSelectedOption);
                   }
                 }}
-                className={`w-full flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-extrabold rounded-lg transition-all ${
+                className={`w-full flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-extrabold rounded-lg transition-all active:scale-95 ${
                   isSelectedOptionOutOfStock
                     ? 'bg-[#1C1C24] text-neutral-400 border border-neutral-800 cursor-not-allowed'
                     : 'text-black gold-gradient-bg hover:brightness-110 cursor-pointer'
@@ -325,12 +313,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               >
                 <Zap className={`w-3 h-3 shrink-0 ${isSelectedOptionOutOfStock ? 'text-neutral-400' : 'fill-black'}`} />
                 <span className="truncate">{isSelectedOptionOutOfStock ? 'غير متوفر' : 'شراء الآن'}</span>
-              </motion.button>
+              </button>
             </div>
           </div>
 
         </div>
-      </motion.div>
+      </div>
 
       {!onOpenZoom && (
         <ImageLightboxModal
@@ -343,3 +331,5 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     </>
   );
 };
+
+export const ProductCard = React.memo(ProductCardComponent);

@@ -12,6 +12,7 @@
         "categoryLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
         "priceUSD": { "type": "number" },
         "priceIQD": { "type": "number" },
+        "costPriceIQD": { "type": "number" },
         "originalPriceUSD": { "type": "number" },
         "image": { "type": "string", "maxLength": 900000 },
         "images": { "type": "array" },

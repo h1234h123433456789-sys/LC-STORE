@@ -1024,7 +1024,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {/* ================= EDIT LIST MODAL ================= */}
       {editingList && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setEditingList(null)}
         >
           <div 
@@ -1277,7 +1277,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {/* ================= DELETE LIST CONFIRMATION MODAL ================= */}
       {listToDelete && typeof document !== 'undefined' && createPortal(
         <div 
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65"
           onClick={() => setListToDelete(null)}
         >
           <div 

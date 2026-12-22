@@ -38,7 +38,7 @@ service cloud.firestore {
     function isValidProduct(data) {
       return data.keys().hasAll(['id', 'name', 'category', 'categoryLabel', 'priceUSD', 'image', 'inStock', 'stockCount'])
         && data.keys().hasOnly([
-          'id', 'name', 'nameEn', 'category', 'categoryLabel', 'priceUSD', 'priceIQD',
+          'id', 'name', 'nameEn', 'category', 'categoryLabel', 'priceUSD', 'priceIQD', 'costPriceIQD',
           'originalPriceUSD', 'image', 'images', 'shortDesc', 'description', 'specs',
           'inStock', 'stockCount', 'rating', 'reviewsCount', 'isFeatured', 'isFeaturedInStrip',
           'sizes', 'customOptions', 'customOptionLabel', 'variantOptions'
@@ -49,6 +49,7 @@ service cloud.firestore {
         && data.categoryLabel is string && data.categoryLabel.size() >= 1 && data.categoryLabel.size() <= 100
         && data.priceUSD is number && data.priceUSD >= 0 && data.priceUSD <= 1000000000
         && (!('priceIQD' in data) || data.priceIQD == null || (data.priceIQD is number && data.priceIQD >= 0 && data.priceIQD <= 1000000000))
+        && (!('costPriceIQD' in data) || data.costPriceIQD == null || (data.costPriceIQD is number && data.costPriceIQD >= 0 && data.costPriceIQD <= 1000000000))
         && (!('originalPriceUSD' in data) || data.originalPriceUSD == null || (data.originalPriceUSD is number && data.originalPriceUSD >= 0))
         && data.image is string && data.image.size() <= 900000
         && (!('images' in data) || data.images == null || (data.images is list && data.images.size() <= 20 && (data.images.size() == 0 || data.images[0] is string)))
