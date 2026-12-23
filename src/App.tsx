@@ -1074,7 +1074,7 @@ export default function App() {
                     type: 'order_delivered',
                     orderId: o.id,
                   }).catch(() => {});
-                } else if (o.status === 'rejected') {
+                } else if (o.status === 'rejected' || o.status === 'returned') {
                   sendDeviceNotification('⚠️ تحديث بخصوص طلبك', {
                     body: `تم إلغاء الطلب رقم #${refNum}. يرجى مراجعة قائمة طلباتي لمزيد من التفاصيل.`,
                     type: 'order_cancelled',
@@ -2065,22 +2065,26 @@ export default function App() {
 
   const handleUpdateOrderStatus = async (
     orderId: string,
-    newStatus: 'pending' | 'approved' | 'rejected' | 'delivered',
+    newStatus: 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered',
     note?: string
   ) => {
     const targetOrder = orders.find((o) => o.id === orderId);
-    const willStockBeDeducted = newStatus === 'approved' || newStatus === 'delivered';
-    if (targetOrder && targetOrder.status !== newStatus) {
-      const wasStockDeducted =
-        typeof targetOrder.stockDeducted === 'boolean'
-          ? targetOrder.stockDeducted
-          : targetOrder.status === 'approved' || targetOrder.status === 'delivered';
+    const wasStockDeducted = targetOrder
+      ? typeof targetOrder.stockDeducted === 'boolean'
+        ? targetOrder.stockDeducted
+        : targetOrder.status === 'approved' || targetOrder.status === 'delivered'
+      : false;
 
-      if (!wasStockDeducted && willStockBeDeducted) {
-        // Order was pending or rejected, and is now approved/delivered -> Deduct stock
+    // IMPORTANT: Rejecting an order does NOT restore stock yet — stock only returns when moved to 'returned' (تم الإرجاع).
+    let nextStockDeducted = wasStockDeducted;
+    if (newStatus === 'approved' || newStatus === 'delivered') {
+      nextStockDeducted = true;
+      if (targetOrder && !wasStockDeducted) {
         adjustStockForOrderItems(targetOrder.items, 'deduct');
-      } else if (wasStockDeducted && !willStockBeDeducted) {
-        // Order was approved/delivered, and is now rejected/returned or pending -> Restore stock
+      }
+    } else if (newStatus === 'returned' || newStatus === 'pending') {
+      nextStockDeducted = false;
+      if (targetOrder && wasStockDeducted) {
         adjustStockForOrderItems(targetOrder.items, 'restore');
       }
     }
@@ -2091,23 +2095,27 @@ export default function App() {
           ? {
               ...o,
               status: newStatus,
-              stockDeducted: willStockBeDeducted,
+              stockDeducted: nextStockDeducted,
               ...(note ? { adminNotes: note } : {})
             }
           : o
       )
     );
     if (newStatus === 'approved') showToast('تمت الموافقة على الطلب وخصم الكمية من المخزون');
-    if (newStatus === 'rejected') showToast('تم تسجيل الطلب كراجع/مرفوض وإرجاع الكمية للمخزون');
+    if (newStatus === 'rejected') showToast('تم نقل الطلب إلى قسم المرفوضة (بدون إرجاع للمخزون حتى تضغط تم الإرجاع)');
+    if (newStatus === 'returned') showToast('تم نقل الطلب إلى قسم تم الإرجاع وإرجاع الكمية للمخزون');
     if (newStatus === 'delivered') showToast('تم تأكيد تسليم الطلب واستلام المبلغ كاش');
 
-    if (targetOrder && (newStatus === 'approved' || newStatus === 'rejected' || newStatus === 'delivered')) {
+    if (
+      targetOrder &&
+      (newStatus === 'approved' || newStatus === 'rejected' || newStatus === 'returned' || newStatus === 'delivered')
+    ) {
       recordOrderActionAudit(targetOrder, newStatus, note);
     }
 
     try {
       await updateOrderStatusInFirestore(orderId, newStatus, {
-        stockDeducted: willStockBeDeducted,
+        stockDeducted: nextStockDeducted,
         ...(note ? { adminNotes: note } : {})
       });
     } catch (e) {
@@ -2118,25 +2126,36 @@ export default function App() {
   const handleRestoreReturnedOrderStock = async (orderId: string) => {
     const targetOrder = orders.find((o) => o.id === orderId);
     if (!targetOrder) return;
-    if (targetOrder.stockDeducted === false && targetOrder.status === 'rejected') {
-      showToast('تم استرجاع كمية هذا الطلب للمخزون مسبقاً');
+    if (targetOrder.status === 'returned' && targetOrder.stockDeducted === false) {
+      showToast('هذا الطلب موجود في قسم تم الإرجاع مسبقاً');
       return;
     }
 
-    const returnNote = 'طلب راجع من شركة التوصيل — تم استرجاع الكمية للمخزون';
-    adjustStockForOrderItems(targetOrder.items, 'restore');
+    const wasStockDeducted =
+      typeof targetOrder.stockDeducted === 'boolean'
+        ? targetOrder.stockDeducted
+        : targetOrder.status === 'approved' || targetOrder.status === 'delivered';
+
+    const returnNote = 'تم الإرجاع من شركة التوصيل — رجعت الكمية للمخزون';
+    if (wasStockDeducted) {
+      adjustStockForOrderItems(targetOrder.items, 'restore');
+    }
     setOrders((prev) =>
       prev.map((o) =>
         o.id === orderId
-          ? { ...o, status: 'rejected', stockDeducted: false, adminNotes: returnNote }
+          ? { ...o, status: 'returned', stockDeducted: false, adminNotes: returnNote }
           : o
       )
     );
-    showToast(`تم تأكيد رجوع الطلب #${targetOrder.orderNumber} وإرجاع الكمية للمخزون`);
-    recordOrderActionAudit(targetOrder, 'rejected', returnNote);
+    showToast(
+      wasStockDeducted
+        ? `تم نقل الطلب #${targetOrder.orderNumber} إلى قسم تم الإرجاع وإرجاع الكمية للمخزون`
+        : `تم نقل الطلب #${targetOrder.orderNumber} إلى قسم تم الإرجاع`
+    );
+    recordOrderActionAudit(targetOrder, 'returned', returnNote);
 
     try {
-      await updateOrderStatusInFirestore(orderId, 'rejected', {
+      await updateOrderStatusInFirestore(orderId, 'returned', {
         stockDeducted: false,
         adminNotes: returnNote
       });

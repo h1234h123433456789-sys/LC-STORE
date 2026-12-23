@@ -84,10 +84,11 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
   const pendingCount = userOrders.filter((o) => o.status === 'pending').length;
   const approvedCount = userOrders.filter((o) => o.status === 'approved').length;
   const deliveredCount = userOrders.filter((o) => o.status === 'delivered').length;
-  const rejectedCount = userOrders.filter((o) => o.status === 'rejected').length;
+  const rejectedCount = userOrders.filter((o) => o.status === 'rejected' || o.status === 'returned').length;
 
   const filteredOrders = userOrders.filter((ord) => {
     if (filterTab === 'all') return true;
+    if (filterTab === 'rejected') return ord.status === 'rejected' || ord.status === 'returned';
     return ord.status === filterTab;
   });
 
@@ -456,10 +457,10 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                             <span>تم استلام الطلب والتسليم كاش بنجاح</span>
                           </div>
                         )}
-                        {ord.status === 'rejected' && (
+                        {(ord.status === 'rejected' || ord.status === 'returned') && (
                           <div className="flex items-center gap-1.5 text-xs font-bold text-red-300 bg-red-950/60 px-3 py-1 rounded-full border border-red-500/40">
                             <XCircle className="w-3.5 h-3.5 text-red-500" />
-                            <span>تم رفض / إلغاء الطلب</span>
+                            <span>{ord.status === 'returned' ? 'تم إرجاع / إلغاء الطلب' : 'تم رفض / إلغاء الطلب'}</span>
                           </div>
                         )}
                       </div>

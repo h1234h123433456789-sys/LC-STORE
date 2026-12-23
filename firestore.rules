@@ -109,7 +109,7 @@ service cloud.firestore {
         && (!('contact' in data.customer) || data.customer.contact == null || (data.customer.contact is string && data.customer.contact.size() <= 150))
         && (!('notes' in data.customer) || data.customer.notes == null || (data.customer.notes is string && data.customer.notes.size() <= 500))
         && data.paymentMethod == 'cod'
-        && data.status in ['pending', 'approved', 'rejected', 'delivered']
+        && data.status in ['pending', 'approved', 'rejected', 'returned', 'delivered']
         && (!('adminNotes' in data) || data.adminNotes == null || (data.adminNotes is string && data.adminNotes.size() <= 500))
         && (!('isFreeShipping' in data) || data.isFreeShipping == null || data.isFreeShipping is bool)
         && (!('stockDeducted' in data) || data.stockDeducted == null || data.stockDeducted is bool);
@@ -166,7 +166,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && isValidId(data.orderId)
         && data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40
-        && data.action in ['approved', 'rejected', 'deleted', 'delivered', 'price_adjusted']
+        && data.action in ['approved', 'rejected', 'returned', 'deleted', 'delivered', 'price_adjusted']
         && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
         && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
         && data.actorRole in ['admin', 'manager']

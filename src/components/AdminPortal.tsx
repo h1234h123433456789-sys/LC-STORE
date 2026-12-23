@@ -116,7 +116,7 @@ interface AdminPortalProps {
   onAddCategories?: (cats: string[]) => void;
   onDeleteCategory?: (cat: string) => void;
   onRenameCategory?: (oldCat: string, newCat: string) => void;
-  onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'delivered', note?: string) => void;
+  onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered', note?: string) => void;
   onRestoreReturnedOrderStock?: (orderId: string) => void;
   onUpdateOrderPricing?: (orderId: string, updatedItems: CartItem[]) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => void;
@@ -236,7 +236,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Active View Tab (orders | delivered | products | outofstock | add | lists | accounts | staff | audit)
   const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'products' | 'outofstock' | 'add' | 'lists' | 'accounts' | 'staff' | 'audit'>('orders');
-  const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'delivered'>('all');
+  const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered'>('all');
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [deliveredSearchTerm, setDeliveredSearchTerm] = useState('');
   const [deliveredSortOrder, setDeliveredSortOrder] = useState<'newest' | 'oldest' | 'highest-price'>('newest');
@@ -2015,6 +2015,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const approvedOrders = (orders || []).filter((o) => o && o.status === 'approved');
   const deliveredOrders = (orders || []).filter((o) => o && o.status === 'delivered');
   const rejectedOrders = (orders || []).filter((o) => o && o.status === 'rejected');
+  const returnedOrders = (orders || []).filter((o) => o && o.status === 'returned');
   const pendingCashUSD = (orders || [])
     .filter((o) => o && (o.status === 'pending' || o.status === 'approved'))
     .reduce((sum, o) => sum + getOrderProductsSubtotalIQD(o), 0);
@@ -2830,6 +2831,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     {rejectedOrders.length}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOrderFilter('returned')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    orderFilter === 'returned'
+                      ? 'bg-orange-100 text-orange-950 border border-orange-400 shadow-sm'
+                      : 'bg-[#09090B] text-neutral-300 hover:text-orange-300 border border-[#D4AF37]/25'
+                  }`}
+                >
+                  <RotateCcw className="w-3 h-3 text-orange-400" />
+                  <span>تم الإرجاع</span>
+                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-orange-950/60 text-orange-300 border border-orange-500/40 font-mono">
+                    {returnedOrders.length}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -2854,7 +2871,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         ? 'border-emerald-300 shadow-[0_4px_20px_rgba(16,185,129,0.08)]'
                         : ord.status === 'delivered'
                         ? 'border-sky-300'
-                        : 'border-neutral-800 opacity-85'
+                        : ord.status === 'returned'
+                        ? 'border-orange-400/60'
+                        : 'border-neutral-800 opacity-90'
                     }`}
                   >
                     {/* Top Row: Order ID, Date, and Status Badge */}
@@ -2896,9 +2915,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             <XCircle className={`w-3.5 h-3.5 ${ord.stockDeducted === true ? 'text-amber-400' : 'text-red-500'}`} />
                             <span>
                               {ord.stockDeducted === true
-                                ? 'مرفوض / راجع (الكمية لم ترجع للمخزون بعد)'
-                                : 'طلب مرفوض / راجع (الكمية مسترجعة للمخزون ✓)'}
+                                ? 'طلب مرفوض (الكمية بعدهي مو راجعة للمخزون)'
+                                : 'طلب مرفوض (بانتظار التأكيد)'}
                             </span>
+                          </span>
+                        )}
+                        {ord.status === 'returned' && (
+                          <span className="px-3 py-1 text-xs font-bold rounded-full flex items-center gap-1.5 border text-orange-300 bg-orange-950/60 border-orange-500/40">
+                            <RotateCcw className="w-3.5 h-3.5 text-orange-400" />
+                            <span>تم الإرجاع (الكمية رجعت للمخزون ✓)</span>
                           </span>
                         )}
                       </div>
@@ -3199,34 +3224,39 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   <span>تم التوصيل واستلام الكاش من الزبون</span>
                                 </button>
 
-                                {/* Return/Rejection button in approved state when delivery company returns the order */}
+                                {/* Rejection button in approved state when customer refuses delivery (keeps stock deducted until physically returned) */}
                                 <button
                                   onClick={() => {
                                     setOrderToReject(ord);
-                                    setRejectReason('طلب راجع من شركة التوصيل (لم يستلم الزبون)');
+                                    setRejectReason('الزبون لم يستلم الطلب عند وصول المندوب');
                                     setCustomRejectReason('');
                                   }}
                                   className="px-3.5 py-2 text-xs font-bold text-red-300 hover:text-white bg-red-950/60 hover:bg-red-600 border border-red-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-                                  title="تحديد الطلب كراجع من التوصيل وإرجاع الكمية للمخزون"
+                                  title="نقل الطلب لقسم المرفوضة بدون إرجاع الكمية للمخزون حتى تضغط تم الإرجاع"
                                 >
-                                  <RotateCcw className="w-4 h-4" />
-                                  <span>راجع من التوصيل (استرجاع للمخزون)</span>
+                                  <XCircle className="w-4 h-4" />
+                                  <span>رفض الطلب (لم يستلم الزبون)</span>
                                 </button>
                               </>
                             )}
 
                             {ord.status === 'rejected' && (
                               <>
-                                {ord.stockDeducted === true && onRestoreReturnedOrderStock && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onRestoreReturnedOrderStock(ord.id)}
-                                    className="px-3.5 py-2 text-xs font-bold text-black bg-amber-400 hover:bg-amber-300 border border-amber-300 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                    <span>تأكيد رجوع الطلب للمخزون</span>
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onRestoreReturnedOrderStock) {
+                                      onRestoreReturnedOrderStock(ord.id);
+                                    } else {
+                                      onUpdateOrderStatus(ord.id, 'returned', 'تم الإرجاع من شركة التوصيل — رجعت الكمية للمخزون');
+                                    }
+                                  }}
+                                  className="px-4 py-2 text-xs font-bold text-black bg-orange-400 hover:bg-orange-300 border border-orange-300 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
+                                  title="نقل الطلب إلى قسم تم الإرجاع وإرجاع الكمية إلى المخزون"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>تم الإرجاع</span>
+                                </button>
 
                                 <button
                                   type="button"
@@ -3250,6 +3280,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" />
                                   <span>{hasUnsavedChanges ? 'حفظ السعر وإعادة الموافقة' : 'إعادة فتح والموافقة'}</span>
+                                </button>
+                              </>
+                            )}
+
+                            {ord.status === 'returned' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateOrderStatus(ord.id, 'delivered');
+                                  }}
+                                  className="px-3 py-2 text-xs font-bold text-sky-200 hover:text-white bg-sky-950/60 hover:bg-sky-600 border border-sky-500/40 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+                                  title="في حال تم إعادة إرسال الطلب وتسليمه واستلام المبلغ"
+                                >
+                                  <Banknote className="w-3.5 h-3.5" />
+                                  <span>تم التوصيل كاش</span>
+                                </button>
+
+                                <button
+                                  disabled={isSavingThisOrder}
+                                  onClick={async () => {
+                                    await handleApproveOrderWithPriceSync(ord);
+                                    showToast(`تم إعادة تفعيل الطلب #${ord.orderNumber} وخصم الكمية مجدداً`);
+                                  }}
+                                  className="px-3 py-2 text-xs font-bold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-600 disabled:opacity-60 border border-emerald-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>إعادة فتح والموافقة</span>
                                 </button>
                               </>
                             )}
@@ -6004,6 +6062,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   badgeClass: 'bg-red-950/60 text-red-300 border-red-500/40',
                   icon: <XCircle className="w-3.5 h-3.5 text-red-400" />
                 };
+              case 'returned':
+                return {
+                  label: 'تم الإرجاع للمخزون',
+                  badgeClass: 'bg-orange-950/60 text-orange-300 border-orange-500/40',
+                  icon: <RotateCcw className="w-3.5 h-3.5 text-orange-400" />
+                };
               case 'deleted':
                 return {
                   label: 'حذف الطلب',
@@ -6106,6 +6170,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     { id: 'all', label: 'كافة الحركات' },
                     { id: 'approved', label: 'الموافقات' },
                     { id: 'rejected', label: 'الرفض' },
+                    { id: 'returned', label: 'تم الإرجاع' },
                     { id: 'deleted', label: 'الحذف' },
                     { id: 'delivered', label: 'التسليم والكاش' },
                     { id: 'price_adjusted', label: 'تعديل الأسعار' }
@@ -7734,7 +7799,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
             {/* Warning Message */}
             <p className="text-[11px] text-amber-200 leading-relaxed bg-amber-950/50 p-2.5 rounded-xl border border-amber-500/40">
-              عند التأكيد، سيتم نقل الطلب إلى قسم <strong>"الطلبات المرفوضة / الراجعة"</strong> وإرجاع الكميات للمخزون تلقائياً — ويمكنك دائماً التحكم بالطلب أو إعادة فتحه أو تحويله لمستلم من هناك.
+              عند التأكيد، سيتم نقل الطلب إلى قسم <strong>"مرفوضة"</strong> ولن ترجع الكمية للمخزون إلا بعد ما يوصلك الطلب من التوصيل وتضغط زر <strong>"تم الإرجاع"</strong> لينتقل إلى قسم <strong>"تم الإرجاع"</strong>.
             </p>
 
             {/* Confirmation & Cancel Buttons */}

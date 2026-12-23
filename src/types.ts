@@ -153,13 +153,13 @@ export interface Order {
     notes?: string;
   };
   paymentMethod: 'cod';
-  status: 'pending' | 'approved' | 'rejected' | 'delivered';
+  status: 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered';
   adminNotes?: string;
   isFreeShipping?: boolean;
   stockDeducted?: boolean;
 }
 
-export type OrderAuditAction = 'approved' | 'rejected' | 'deleted' | 'delivered' | 'price_adjusted';
+export type OrderAuditAction = 'approved' | 'rejected' | 'returned' | 'deleted' | 'delivered' | 'price_adjusted';
 
 export interface OrderAuditLog {
   id: string;

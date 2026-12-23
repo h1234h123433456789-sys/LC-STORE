@@ -64,7 +64,7 @@
         "currencyRate": { "type": "number" },
         "customer": { "type": "object" },
         "paymentMethod": { "type": "string", "enum": ["cod"] },
-        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "delivered"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "returned", "delivered"] },
         "adminNotes": { "type": "string", "maxLength": 500 },
         "isFreeShipping": { "type": "boolean" },
         "stockDeducted": { "type": "boolean" }
@@ -123,7 +123,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
-        "action": { "type": "string", "enum": ["approved", "rejected", "deleted", "delivered", "price_adjusted"] },
+        "action": { "type": "string", "enum": ["approved", "rejected", "returned", "deleted", "delivered", "price_adjusted"] },
         "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "actorRole": { "type": "string", "enum": ["admin", "manager"] },
