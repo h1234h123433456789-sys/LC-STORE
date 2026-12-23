@@ -1828,5 +1828,51 @@ export async function fetchFreeShippingConfigFromServer(): Promise<FreeShippingC
   }
 }
 
+export interface StoredPushSubscription {
+  id: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  deviceLabel?: string;
+  staffName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
+export async function savePushSubscriptionToFirestore(sub: StoredPushSubscription): Promise<void> {
+  if (isQuotaExceededInSession()) {
+    throw new Error('QUOTA_EXCEEDED');
+  }
+  const cleanId = sub.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  const payload = sanitizeDocData({
+    id: cleanId,
+    endpoint: sub.endpoint.slice(0, 1000),
+    keys: {
+      p256dh: sub.keys.p256dh.slice(0, 256),
+      auth: sub.keys.auth.slice(0, 256),
+    },
+    ...(sub.deviceLabel ? { deviceLabel: sub.deviceLabel.slice(0, 120) } : {}),
+    ...(sub.staffName ? { staffName: sub.staffName.slice(0, 100) } : {}),
+    createdAt: sub.createdAt,
+    updatedAt: sub.updatedAt,
+  });
+  try {
+    await setDoc(doc(db, 'pushSubscriptions', cleanId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `pushSubscriptions/${cleanId}`);
+    throw error;
+  }
+}
 
+export async function deletePushSubscriptionFromFirestore(subId: string): Promise<void> {
+  if (isQuotaExceededInSession()) return;
+  const cleanId = subId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  if (!cleanId) return;
+  try {
+    await deleteDoc(doc(db, 'pushSubscriptions', cleanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `pushSubscriptions/${cleanId}`);
+  }
+}

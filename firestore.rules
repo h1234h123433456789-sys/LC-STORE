@@ -180,6 +180,23 @@ service cloud.firestore {
         && data.createdAtMs is number && data.createdAtMs > 0;
     }
 
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll(['id', 'endpoint', 'keys', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'endpoint', 'keys', 'deviceLabel', 'staffName', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.endpoint is string && data.endpoint.size() >= 20 && data.endpoint.size() <= 1000
+        && data.endpoint.matches('^https://.+')
+        && data.keys is map
+        && data.keys.keys().hasAll(['p256dh', 'auth'])
+        && data.keys.keys().hasOnly(['p256dh', 'auth'])
+        && data.keys.p256dh is string && data.keys.p256dh.size() >= 10 && data.keys.p256dh.size() <= 256
+        && data.keys.auth is string && data.keys.auth.size() >= 8 && data.keys.auth.size() <= 256
+        && (!('deviceLabel' in data) || data.deviceLabel == null || (data.deviceLabel is string && data.deviceLabel.size() <= 120))
+        && (!('staffName' in data) || data.staffName == null || (data.staffName is string && data.staffName.size() <= 100))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
     // ================= DEFAULT DENY SAFETY NET =================
     match /{document=**} {
       allow read, write: if false;
@@ -273,6 +290,15 @@ service cloud.firestore {
         && incoming().id == logId;
       allow update: if false;
       allow delete: if false;
+    }
+
+    // ================= ADMIN WEB PUSH SUBSCRIPTIONS =================
+    match /pushSubscriptions/{subId} {
+      allow get: if isValidId(subId);
+      allow list: if isAdmin() || resource != null;
+      allow create: if isValidId(subId) && isValidPushSubscription(incoming()) && incoming().id == subId;
+      allow update: if isValidId(subId) && isValidPushSubscription(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(subId);
     }
 
     // ================= CONNECTION HEALTH CHECK =================

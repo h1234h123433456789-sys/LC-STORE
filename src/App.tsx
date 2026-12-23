@@ -60,7 +60,7 @@ import { useOnlineStatus, FullOfflineScreen } from './components/OfflineIndicato
 import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { SplashScreen } from './components/SplashScreen';
-import { sendDeviceNotification } from './lib/notifications';
+import { sendDeviceNotification, sendOrderPushNotificationToServer } from './lib/notifications';
 import { formatPrice, toIQD, getOrderProductsSubtotalIQD } from './utils/formatters';
 import { idbGet, idbSet } from './utils/idbCache';
 import { fitProductForFirestore } from './utils/imageCompressor';
@@ -1678,6 +1678,8 @@ export default function App() {
     // Persist to Firebase Cloud Firestore
     try {
       await saveOrderToFirestore(verifiedOrder);
+      // Trigger real background Web Push to all registered admin devices (non-blocking)
+      sendOrderPushNotificationToServer(verifiedOrder.id).catch(() => {});
     } catch (e) {
       console.warn('Firebase order sync error:', e);
     }

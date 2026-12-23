@@ -4,6 +4,11 @@
  * Audio Chime, Vibration, and Instant Notification Dispatch without hanging.
  */
 
+import {
+  savePushSubscriptionToFirestore,
+  deletePushSubscriptionFromFirestore,
+} from './firebase';
+
 export interface LCNotification {
   id: string;
   title: string;
@@ -308,27 +313,260 @@ export const markAllNotificationsAsRead = () => {
   }
 };
 
+const PUSH_SUB_ID_KEY = 'lc_admin_push_sub_id';
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+async function computePushSubId(endpoint: string): Promise<string> {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const data = new TextEncoder().encode(endpoint);
+      const hashBuf = await crypto.subtle.digest('SHA-256', data);
+      const hex = Array.from(new Uint8Array(hashBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+        .slice(0, 28);
+      return `sub_${hex}`;
+    }
+  } catch {
+    // fallback below
+  }
+  let hash = 0;
+  for (let i = 0; i < endpoint.length; i++) {
+    hash = ((hash << 5) - hash + endpoint.charCodeAt(i)) | 0;
+  }
+  return `sub_${Math.abs(hash).toString(16)}_${Date.now().toString(16)}`;
+}
+
+function getDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'جهاز إدارة';
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'هاتف أندرويد';
+  if (/iphone|ipad/i.test(ua)) return 'آيفون / آيباد';
+  if (/windows/i.test(ua)) return 'كمبيوتر ويندوز';
+  if (/macintosh/i.test(ua)) return 'جهاز ماك';
+  return 'متصفح إدارة';
+}
+
+export async function fetchVapidPublicKeyStatus(): Promise<{ configured: boolean; publicKey: string }> {
+  try {
+    const res = await fetch('/api/push/public-key', { cache: 'no-store' });
+    if (!res.ok) return { configured: false, publicKey: '' };
+    const data = (await res.json()) as { configured?: boolean; publicKey?: string };
+    return {
+      configured: Boolean(data?.configured && data?.publicKey),
+      publicKey: typeof data?.publicKey === 'string' ? data.publicKey : '',
+    };
+  } catch {
+    return { configured: false, publicKey: '' };
+  }
+}
+
+export async function getBackgroundPushStatus(): Promise<{
+  supported: boolean;
+  serverConfigured: boolean;
+  subscribed: boolean;
+  permission: NotificationPermission | 'unsupported';
+}> {
+  const supported =
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window;
+  const permission = getNotificationPermission();
+  if (!supported) {
+    return { supported: false, serverConfigured: false, subscribed: false, permission };
+  }
+
+  const vapid = await fetchVapidPublicKeyStatus();
+  let subscribed = false;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    const sub = await existing?.pushManager?.getSubscription();
+    subscribed = Boolean(sub);
+  } catch {
+    subscribed = false;
+  }
+
+  return {
+    supported: true,
+    serverConfigured: vapid.configured,
+    subscribed,
+    permission,
+  };
+}
+
 /**
- * Register Admin Device for notifications (Standard Service Worker registration)
+ * Register Admin Device for real background Web Push notifications
  */
 export const registerAdminDeviceForBackgroundPush = async (
   staffName?: string
-): Promise<{ success: boolean; message: string }> => {
+): Promise<{ success: boolean; message: string; notConfigured?: boolean }> => {
   try {
-    const permission = await requestNotificationPermission();
-    if (permission) {
-      return { success: true, message: 'تم تفعيل إشعارات جهاز الإدارة بنجاح 🔔' };
+    if (
+      typeof window === 'undefined' ||
+      !('Notification' in window) ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
+      return {
+        success: false,
+        message: 'المتصفح الحالي ما يدعم إشعارات الخلفية. على الآيفون ضف الموقع للشاشة الرئيسية أولاً.',
+      };
     }
-    return { success: false, message: 'يرجى السماح بالإشعارات من إعدادات المتصفح' };
+
+    const vapid = await fetchVapidPublicKeyStatus();
+    if (!vapid.configured || !vapid.publicKey) {
+      return {
+        success: false,
+        notConfigured: true,
+        message: 'بعدك ما ضفت مفتاحين الإشعارات بإعدادات استضافة فيرسل.',
+      };
+    }
+
+    const permission = await requestNotificationPermission();
+    if (!permission) {
+      return {
+        success: false,
+        message: 'يرجى السماح بالإشعارات من إعدادات المتصفح لهذا الموقع.',
+      };
+    }
+
+    const swReg = await resolveSWRegistration();
+    if (!swReg || !swReg.pushManager) {
+      return {
+        success: false,
+        message: 'تعذر تجهيز مشغّل الإشعارات بالخلفية. تأكد أنك فاتح رابط الموقع الرسمي مو المعاينة.',
+      };
+    }
+
+    const applicationServerKey = urlBase64ToUint8Array(vapid.publicKey);
+    let sub = await swReg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await swReg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey as unknown as BufferSource,
+      });
+    }
+
+    const json = sub.toJSON();
+    const endpoint = json.endpoint || sub.endpoint;
+    const p256dh = json.keys?.p256dh || '';
+    const auth = json.keys?.auth || '';
+    if (!endpoint || !p256dh || !auth) {
+      return { success: false, message: 'تعذر استخراج بيانات اشتراك الجهاز.' };
+    }
+
+    const subId = await computePushSubId(endpoint);
+    const nowIso = new Date().toISOString();
+    await savePushSubscriptionToFirestore({
+      id: subId,
+      endpoint,
+      keys: { p256dh, auth },
+      deviceLabel: getDeviceLabel(),
+      staffName: staffName ? staffName.slice(0, 100) : 'المدير العام',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    localStorage.setItem(PUSH_SUB_ID_KEY, subId);
+
+    // Send an immediate real background push test from the server
+    try {
+      await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: { endpoint, keys: { p256dh, auth } } }),
+      });
+    } catch {
+      // ignore if test call fails
+    }
+
+    return {
+      success: true,
+      message: 'تم تفعيل إشعارات الخلفية لهذا الجهاز بنجاح! راح توصلك الطلبات حتى لو الموقع مسدود.',
+    };
+  } catch (err) {
+    console.warn('registerAdminDeviceForBackgroundPush error:', err);
+    return { success: false, message: 'تعذر تفعيل إشعارات الخلفية، جرب تحدث الصفحة وتعيد المحاولة.' };
+  }
+};
+
+export const unregisterAdminDeviceBackgroundPush = async (): Promise<{ success: boolean; message: string }> => {
+  try {
+    const savedId = localStorage.getItem(PUSH_SUB_ID_KEY);
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        const subId = savedId || (await computePushSubId(sub.endpoint));
+        await sub.unsubscribe().catch(() => {});
+        await deletePushSubscriptionFromFirestore(subId);
+      } else if (savedId) {
+        await deletePushSubscriptionFromFirestore(savedId);
+      }
+    } else if (savedId) {
+      await deletePushSubscriptionFromFirestore(savedId);
+    }
+    localStorage.removeItem(PUSH_SUB_ID_KEY);
+    return { success: true, message: 'تم إيقاف إشعارات الخلفية على هذا الجهاز.' };
   } catch {
-    return { success: false, message: 'تعذر تفعيل الإشعارات' };
+    return { success: false, message: 'تعذر إيقاف إشعارات الخلفية.' };
+  }
+};
+
+export const testBackgroundPushOnServer = async (): Promise<{ success: boolean; message: string }> => {
+  try {
+    let subPayload: { endpoint: string; keys: { p256dh: string; auth: string } } | undefined;
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        const j = sub.toJSON();
+        if (j.endpoint && j.keys?.p256dh && j.keys?.auth) {
+          subPayload = {
+            endpoint: j.endpoint,
+            keys: { p256dh: j.keys.p256dh, auth: j.keys.auth },
+          };
+        }
+      }
+    }
+    const res = await fetch('/api/push/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(subPayload ? { subscription: subPayload } : {}),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; sent?: number };
+    if (!res.ok) {
+      return { success: false, message: data.error || 'تعذر إرسال الإشعار التجريبي.' };
+    }
+    return { success: true, message: 'تم إرسال إشعار حقيقي بالخلفية من السيرفر!' };
+  } catch {
+    return { success: false, message: 'تعذر الاتصال بالسيرفر لإرسال الإشعار التجريبي.' };
   }
 };
 
 /**
- * Dispatch notification helper
+ * Trigger real server-side Web Push notification for a newly saved order
  */
-export const sendOrderPushNotificationToServer = async (order: any) => {
-  // Safe no-op
+export const sendOrderPushNotificationToServer = async (orderId: string) => {
+  if (!orderId) return;
+  try {
+    await fetch('/api/push/notify-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId }),
+    });
+  } catch {
+    // Never block customer checkout if push server is unreachable
+  }
 };
 

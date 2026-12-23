@@ -6,6 +6,9 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import pushPublicKeyHandler from './api/push/public-key.ts';
+import pushNotifyOrderHandler from './api/push/notify-order.ts';
+import pushTestHandler from './api/push/test.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -472,6 +475,18 @@ app.get('/api/imagekit/status', (_req, res) => {
   res.json({
     configured: Boolean(getImageKitConfig()),
   });
+});
+
+app.get('/api/push/public-key', (req, res) => {
+  pushPublicKeyHandler(req, res);
+});
+
+app.post('/api/push/notify-order', async (req, res) => {
+  await pushNotifyOrderHandler(req, res);
+});
+
+app.post('/api/push/test', async (req, res) => {
+  await pushTestHandler(req, res);
 });
 
 app.post('/api/admin/imagekit/upload', imageUploadJsonParser, requireAdminOrFirebaseOwner, async (req, res) => {

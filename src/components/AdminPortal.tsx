@@ -77,7 +77,14 @@ import {
   isQuotaExceededInSession,
   bumpCatalogMetaVersion
 } from '../lib/firebase';
-import { requestNotificationPermission, sendDeviceNotification, registerAdminDeviceForBackgroundPush } from '../lib/notifications';
+import {
+  requestNotificationPermission,
+  sendDeviceNotification,
+  registerAdminDeviceForBackgroundPush,
+  getBackgroundPushStatus,
+  unregisterAdminDeviceBackgroundPush,
+  testBackgroundPushOnServer
+} from '../lib/notifications';
 import {
   checkAdminLockout,
   recordFailedAdminPinAttempt,
@@ -252,6 +259,70 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [showMissingCostList, setShowMissingCostList] = useState(false);
   const [quickCostDrafts, setQuickCostDrafts] = useState<Record<string, string>>({});
   const [savingQuickCostKey, setSavingQuickCostKey] = useState<string | null>(null);
+  const [bgPushState, setBgPushState] = useState<{
+    checked: boolean;
+    supported: boolean;
+    serverConfigured: boolean;
+    subscribed: boolean;
+  }>({ checked: false, supported: true, serverConfigured: false, subscribed: false });
+  const [bgPushBusy, setBgPushBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    getBackgroundPushStatus()
+      .then((status) => {
+        if (!active) return;
+        setBgPushState({
+          checked: true,
+          supported: status.supported,
+          serverConfigured: status.serverConfigured,
+          subscribed: status.subscribed,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
+  const handleEnableBackgroundPush = async () => {
+    setBgPushBusy(true);
+    try {
+      const result = await registerAdminDeviceForBackgroundPush(currentStaffSession?.name || 'المدير العام');
+      showToast(result.message);
+      const updated = await getBackgroundPushStatus();
+      setBgPushState({
+        checked: true,
+        supported: updated.supported,
+        serverConfigured: updated.serverConfigured,
+        subscribed: updated.subscribed,
+      });
+    } finally {
+      setBgPushBusy(false);
+    }
+  };
+
+  const handleDisableBackgroundPush = async () => {
+    setBgPushBusy(true);
+    try {
+      const result = await unregisterAdminDeviceBackgroundPush();
+      showToast(result.message);
+      setBgPushState((prev) => ({ ...prev, subscribed: false }));
+    } finally {
+      setBgPushBusy(false);
+    }
+  };
+
+  const handleTestBackgroundPush = async () => {
+    setBgPushBusy(true);
+    try {
+      const result = await testBackgroundPushOnServer();
+      showToast(result.message);
+    } finally {
+      setBgPushBusy(false);
+    }
+  };
 
   // On-demand, zero-cache Staff & Manager Order Audit Logs State (loaded ONLY when audit tab opens)
   const [auditLogs, setAuditLogs] = useState<OrderAuditLog[]>([]);
@@ -2723,6 +2794,83 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {/* ================= TAB 1: ORDERS MANAGEMENT ================= */}
         {activeTab === 'orders' && (
           <div key="tab-orders" className="space-y-4 animate-mac-tab">
+
+            {/* Background Web Push Status & One-Tap Activation Card */}
+            {bgPushState.checked && (
+              <div
+                className={`rounded-2xl p-3.5 sm:p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  bgPushState.subscribed
+                    ? 'bg-emerald-950/35 border-emerald-500/40'
+                    : bgPushState.serverConfigured
+                    ? 'bg-[#121218] border-[#D4AF37]/40'
+                    : 'bg-amber-950/30 border-amber-500/35'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <div
+                    className={`p-2 rounded-xl border shrink-0 ${
+                      bgPushState.subscribed
+                        ? 'bg-emerald-950/70 border-emerald-500/45 text-emerald-300'
+                        : bgPushState.serverConfigured
+                        ? 'bg-[#1C1A13] border-[#D4AF37]/45 text-[#D4AF37]'
+                        : 'bg-amber-950/70 border-amber-500/45 text-amber-300'
+                    }`}
+                  >
+                    <BellRing className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5 text-xs">
+                    <div className="font-bold text-neutral-100">
+                      {bgPushState.subscribed
+                        ? 'إشعارات الخلفية مفعّلة على هذا الجهاز'
+                        : bgPushState.serverConfigured
+                        ? 'فعّل إشعارات الخلفية لاستلام الطلبات والموقع مسدود'
+                        : 'إشعارات الخلفية بانتظار إضافة المفتاحين بالسيرفر'}
+                    </div>
+                    <p className="text-[11px] text-neutral-400 leading-relaxed">
+                      {bgPushState.subscribed
+                        ? 'راح يوصلك إشعار فوري من السيرفر لكل طلب جديد حتى لو المتصفح مسدود.'
+                        : bgPushState.serverConfigured
+                        ? 'اضغط زر التفعيل مرة وحدة حتى توصلك إشعارات الطلبات الجديدة حتى والموبايل مقفول.'
+                        : 'بعد إضافة مفتاحين الإشعارات بإعدادات استضافة الموقع راح يشتغل التفعيل فوراً.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {bgPushState.subscribed ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={bgPushBusy}
+                        onClick={handleTestBackgroundPush}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                      >
+                        {bgPushBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bell className="w-3.5 h-3.5" />}
+                        <span>تجربة إشعار حقيقي</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bgPushBusy}
+                        onClick={handleDisableBackgroundPush}
+                        className="px-3 py-1.5 rounded-xl bg-[#09090B] hover:bg-red-950/60 border border-neutral-700 text-neutral-300 hover:text-red-300 text-[11px] font-bold transition cursor-pointer"
+                      >
+                        إيقاف
+                      </button>
+                    </>
+                  ) : bgPushState.serverConfigured ? (
+                    <button
+                      type="button"
+                      disabled={bgPushBusy}
+                      onClick={handleEnableBackgroundPush}
+                      className="px-3.5 py-2 rounded-xl gold-gradient-bg text-black text-xs font-extrabold hover:brightness-110 disabled:opacity-50 transition cursor-pointer flex items-center gap-1.5 shadow-sm"
+                    >
+                      {bgPushBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                      <span>تفعيل إشعارات الخلفية</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )}
 
             {/* Free Shipping Threshold Control Panel (By Order Price in IQD) */}
             <div className="bg-[#121218] border border-[#D4AF37]/40 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
@@ -6150,7 +6298,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -6168,7 +6316,26 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                 <button
                   type="button"
+                  disabled={bgPushBusy}
+                  onClick={handleEnableBackgroundPush}
+                  className={`px-3.5 py-2 border active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs disabled:opacity-50 ${
+                    bgPushState.subscribed
+                      ? 'bg-emerald-950/60 border-emerald-500/45 text-emerald-300 hover:bg-emerald-900/60'
+                      : 'bg-[#1C1A13] border-[#D4AF37]/45 text-[#E8C96D] hover:bg-[#242430]'
+                  }`}
+                >
+                  {bgPushBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}
+                  <span>{bgPushState.subscribed ? 'إشعارات الخلفية مفعّلة' : 'تفعيل إشعارات الخلفية'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={bgPushBusy}
                   onClick={async () => {
+                    if (bgPushState.subscribed && bgPushState.serverConfigured) {
+                      await handleTestBackgroundPush();
+                      return;
+                    }
                     const granted = await requestNotificationPermission();
                     if (granted) {
                       await sendDeviceNotification('🛍️ طلب جديد تجريبي لمتجر LC!', {
@@ -6177,10 +6344,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       });
                       showToast('تم إرسال إشعار تجريبي لهاتفك بنجاح 🔔');
                     } else {
-                      alert('يرجى السماح بالإشعارات من إعدادات المتصفح');
+                      showToast('يرجى السماح بالإشعارات من إعدادات المتصفح');
                     }
                   }}
-                  className="px-3.5 py-2 bg-[#09090B] border border-[#D4AF37]/35 text-neutral-300 hover:text-[#E8C96D] hover:bg-[#1C1A13] active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                  className="px-3.5 py-2 bg-[#09090B] border border-[#D4AF37]/35 text-neutral-300 hover:text-[#E8C96D] hover:bg-[#1C1A13] active:scale-95 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs disabled:opacity-50"
                 >
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>اختبار رنة الإشعار</span>

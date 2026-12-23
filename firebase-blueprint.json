@@ -137,6 +137,21 @@
         "createdAtMs": { "type": "number" }
       },
       "required": ["id", "orderId", "orderNumber", "action", "actorId", "actorName", "actorRole", "customerName", "customerPhone", "totalIQD", "itemsSummary", "createdAt", "createdAtMs"]
+    },
+    "PushSubscription": {
+      "title": "PushSubscription",
+      "description": "Browser Web Push subscription for admin devices to receive background new-order notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "endpoint": { "type": "string", "minLength": 20, "maxLength": 1000 },
+        "keys": { "type": "object" },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "staffName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "endpoint", "keys", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -167,6 +182,10 @@
     "/orderAuditLogs/{logId}": {
       "schema": "OrderAuditLog",
       "description": "Immutable append-only log of staff and manager order actions (updates and deletes strictly denied)"
+    },
+    "/pushSubscriptions/{subId}": {
+      "schema": "PushSubscription",
+      "description": "Admin device Web Push subscriptions for background order alerts"
     }
   }
 }
