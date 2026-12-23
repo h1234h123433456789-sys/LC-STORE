@@ -22,6 +22,7 @@ import {
   saveOrderToFirestore,
   updateOrderStatusInFirestore,
   updateOrderPricingInFirestore,
+  updateOrderItemsInFirestore,
   deleteOrderFromFirestore,
   appendOrderAuditLog,
   subscribeToStoreCategories,
@@ -513,7 +514,10 @@ export default function App() {
     } catch (e) {
       console.warn(e);
     }
-    saveFreeShippingConfigToFirestore(sanitized).catch(console.warn);
+    saveFreeShippingConfigToFirestore(sanitized).catch((err) => {
+      console.warn('Failed to persist free shipping config:', err);
+      showToast('تعذر حفظ إعدادات التوصيل المجاني في السحابة — تأكد من الاتصال وحاول مجدداً');
+    });
   };
 
   const [lightboxState, setLightboxState] = useState<{
@@ -2240,6 +2244,57 @@ export default function App() {
     }
   };
 
+  const handleUpdateDeliveredItemCost = async (params: {
+    orderIds: string[];
+    matchId?: string;
+    matchName?: string;
+    costPriceIQD: number;
+  }) => {
+    const cleanCost = Math.max(0, Math.round(Number(params.costPriceIQD) || 0));
+    if (cleanCost <= 0 || !params.orderIds.length) return;
+    const normalizedMatchName = (params.matchName || '').trim().toLowerCase();
+    const orderIdSet = new Set(params.orderIds);
+
+    const updatedOrdersToPersist: Order[] = [];
+
+    const nextOrders = orders.map((o) => {
+      if (!orderIdSet.has(o.id)) return o;
+      let changed = false;
+      const nextItems = (o.items || []).map((it) => {
+        const isMatch = params.matchId
+          ? it?.product?.id === params.matchId
+          : normalizedMatchName !== '' && (it?.product?.name || '').trim().toLowerCase() === normalizedMatchName;
+        if (!isMatch) return it;
+        changed = true;
+        return {
+          ...it,
+          product: {
+            ...it.product,
+            costPriceIQD: cleanCost
+          }
+        };
+      });
+      if (!changed) return o;
+      const updatedOrder = { ...o, items: nextItems };
+      updatedOrdersToPersist.push(updatedOrder);
+      return updatedOrder;
+    });
+
+    if (updatedOrdersToPersist.length === 0) return;
+
+    setOrders(nextOrders);
+
+    try {
+      await Promise.all(
+        updatedOrdersToPersist.map((o) => updateOrderItemsInFirestore(o.id, o.items))
+      );
+      showToast('تم حفظ سعر الشراء وتحديث صافي الربح بنجاح');
+    } catch (e) {
+      console.warn('Firebase delivered item cost update error:', e);
+      showToast('تعذر حفظ سعر الشراء في السحابة، يرجى التحقق من الاتصال.');
+    }
+  };
+
   const handleDeleteOrder = async (orderId: string) => {
     const targetOrder = orders.find((o) => o.id === orderId);
     // If the deleted order had already deducted stock (approved or delivered), restore its quantities to inventory
@@ -2375,6 +2430,7 @@ export default function App() {
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onRestoreReturnedOrderStock={handleRestoreReturnedOrderStock}
             onUpdateOrderPricing={handleUpdateOrderPricing}
+            onUpdateDeliveredItemCost={handleUpdateDeliveredItemCost}
             onDeleteOrder={handleDeleteOrder}
             freeShippingConfig={freeShippingConfig}
             onUpdateFreeShippingConfig={handleUpdateFreeShippingConfig}

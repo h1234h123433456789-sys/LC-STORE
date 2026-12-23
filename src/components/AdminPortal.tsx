@@ -49,7 +49,9 @@ import {
   Smartphone,
   MessageCircle,
   Truck,
-  Minus
+  Minus,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from '../utils/formatters';
@@ -119,6 +121,12 @@ interface AdminPortalProps {
   onUpdateOrderStatus: (orderId: string, newStatus: 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered', note?: string) => void;
   onRestoreReturnedOrderStock?: (orderId: string) => void;
   onUpdateOrderPricing?: (orderId: string, updatedItems: CartItem[]) => Promise<void> | void;
+  onUpdateDeliveredItemCost?: (params: {
+    orderIds: string[];
+    matchId?: string;
+    matchName?: string;
+    costPriceIQD: number;
+  }) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => void;
   freeShippingConfig?: FreeShippingConfig;
   onUpdateFreeShippingConfig?: (config: FreeShippingConfig) => void;
@@ -150,6 +158,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onUpdateOrderStatus,
   onRestoreReturnedOrderStock,
   onUpdateOrderPricing,
+  onUpdateDeliveredItemCost,
   onDeleteOrder,
   freeShippingConfig = { enabled: true, minOrderAmountIQD: 50000 },
   onUpdateFreeShippingConfig,
@@ -240,6 +249,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [deliveredSearchTerm, setDeliveredSearchTerm] = useState('');
   const [deliveredSortOrder, setDeliveredSortOrder] = useState<'newest' | 'oldest' | 'highest-price'>('newest');
+  const [showMissingCostList, setShowMissingCostList] = useState(false);
+  const [quickCostDrafts, setQuickCostDrafts] = useState<Record<string, string>>({});
+  const [savingQuickCostKey, setSavingQuickCostKey] = useState<string | null>(null);
 
   // On-demand, zero-cache Staff & Manager Order Audit Logs State (loaded ONLY when audit tab opens)
   const [auditLogs, setAuditLogs] = useState<OrderAuditLog[]>([]);
@@ -2025,6 +2037,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const outOfStockProducts = (products || []).filter((p) => Boolean(p) && !isProductInStock(p));
 
   // Delivered Orders & Profit Metrics (products subtotal ONLY — never includes shipping)
+  const getCatalogMatchForItem = (it: CartItem): Product | undefined => {
+    const itemId = it?.product?.id;
+    if (!itemId) return undefined;
+    return (products || []).find((p) => p && p.id === itemId);
+  };
+
+  const getOrderItemUnitCost = (it: CartItem): number => {
+    const catalogMatch = getCatalogMatchForItem(it);
+    if (typeof catalogMatch?.costPriceIQD === 'number' && catalogMatch.costPriceIQD > 0) {
+      return Math.round(catalogMatch.costPriceIQD);
+    }
+    if (typeof it?.product?.costPriceIQD === 'number' && it.product.costPriceIQD > 0) {
+      return Math.round(it.product.costPriceIQD);
+    }
+    return 0;
+  };
+
   const getOrderFinancials = (ord: Order) => {
     const items = ord?.items || [];
     let costTotal = 0;
@@ -2032,15 +2061,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     let itemsWithCost = 0;
     items.forEach((it) => {
       const qty = Math.max(1, Number(it?.quantity) || 1);
-      const catalogMatch = (products || []).find((p) => p && p.id === it?.product?.id);
-      const rawCost =
-        typeof catalogMatch?.costPriceIQD === 'number' && catalogMatch.costPriceIQD > 0
-          ? catalogMatch.costPriceIQD
-          : typeof it?.product?.costPriceIQD === 'number' && it.product.costPriceIQD > 0
-          ? it.product.costPriceIQD
-          : 0;
-      if (rawCost > 0) {
-        costTotal += Math.round(rawCost) * qty;
+      const unitCost = getOrderItemUnitCost(it);
+      if (unitCost > 0) {
+        costTotal += unitCost * qty;
         itemsWithCost += qty;
       } else {
         missingCostItems += qty;
@@ -2065,6 +2088,99 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     (sum, o) => sum + getOrderFinancials(o).missingCostItems,
     0
   );
+
+  // Build grouped list of sold items in delivered orders that have no cost price set
+  const missingCostEntries = (() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        productId: string;
+        productName: string;
+        image: string;
+        totalQty: number;
+        unitSellPriceIQD: number;
+        orderIds: string[];
+        orderNumbers: string[];
+        catalogProduct?: Product;
+      }
+    >();
+
+    deliveredOrdersList.forEach((ord) => {
+      (ord.items || []).forEach((it) => {
+        const unitCost = getOrderItemUnitCost(it);
+        if (unitCost > 0) return;
+
+        const qty = Math.max(1, Number(it?.quantity) || 1);
+        const productId = (it?.product?.id || '').trim();
+        const productName = (it?.product?.name || 'منتج غير معروف').trim();
+        const key = productId ? `id:${productId}` : `name:${productName.toLowerCase()}`;
+        const catalogProduct = getCatalogMatchForItem(it);
+        const image = it?.selectedOptionImage || catalogProduct?.image || it?.product?.image || '/icon.svg';
+        const unitSellPriceIQD = toIQD(it?.product?.priceUSD ?? 0);
+
+        const existing = map.get(key);
+        if (existing) {
+          existing.totalQty += qty;
+          if (!existing.orderIds.includes(ord.id)) existing.orderIds.push(ord.id);
+          if (ord.orderNumber && !existing.orderNumbers.includes(ord.orderNumber)) {
+            existing.orderNumbers.push(ord.orderNumber);
+          }
+          if (!existing.catalogProduct && catalogProduct) {
+            existing.catalogProduct = catalogProduct;
+          }
+        } else {
+          map.set(key, {
+            key,
+            productId,
+            productName,
+            image,
+            totalQty: qty,
+            unitSellPriceIQD,
+            orderIds: [ord.id],
+            orderNumbers: ord.orderNumber ? [ord.orderNumber] : [],
+            catalogProduct
+          });
+        }
+      });
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.totalQty - a.totalQty);
+  })();
+
+  const handleSaveQuickMissingCost = async (entry: (typeof missingCostEntries)[number]) => {
+    const rawDraft = (quickCostDrafts[entry.key] || '').trim();
+    const parsedCost = Math.round(Number(rawDraft) || 0);
+    if (parsedCost <= 0) {
+      showToast('يرجى إدخال سعر شراء صحيح أكبر من صفر');
+      return;
+    }
+
+    setSavingQuickCostKey(entry.key);
+    try {
+      if (entry.catalogProduct) {
+        await onUpdateProduct(
+          { ...entry.catalogProduct, costPriceIQD: parsedCost },
+          undefined,
+          { silent: false }
+        );
+      } else if (onUpdateDeliveredItemCost) {
+        await onUpdateDeliveredItemCost({
+          orderIds: entry.orderIds,
+          matchId: entry.productId || undefined,
+          matchName: entry.productName,
+          costPriceIQD: parsedCost
+        });
+      }
+      setQuickCostDrafts((prev) => {
+        const next = { ...prev };
+        delete next[entry.key];
+        return next;
+      });
+    } finally {
+      setSavingQuickCostKey(null);
+    }
+  };
   const totalInventoryCostIQD = inStockProducts.reduce((sum, p) => {
     const unitCost = typeof p.costPriceIQD === 'number' && p.costPriceIQD > 0 ? Math.round(p.costPriceIQD) : 0;
     if (unitCost <= 0) return sum;
@@ -3432,11 +3548,136 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
 
               {totalDeliveredMissingCostItems > 0 && (
-                <div className="mt-3 p-3 rounded-xl bg-amber-950/40 border border-amber-500/35 text-[11px] text-amber-200 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>
-                    ملاحظة: توجد <strong className="font-mono">{totalDeliveredMissingCostItems}</strong> قطعة مباعة غير محدد لها سعر تكلفة/شراء — أضف سعر الشراء في تعديل المنتج ليظهر صافي الربح بدقة 100%.
-                  </span>
+                <div id="missing-cost-panel" className="mt-3 rounded-xl bg-amber-950/40 border border-amber-500/40 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowMissingCostList((prev) => !prev)}
+                    className="w-full p-3 text-right text-[11px] text-amber-200 flex items-center justify-between gap-2 hover:bg-amber-900/30 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start gap-2 min-w-0">
+                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">
+                        ملاحظة: توجد <strong className="font-mono text-amber-100">{totalDeliveredMissingCostItems}</strong> قطعة مباعة (ضمن{' '}
+                        <strong className="font-mono text-amber-100">{missingCostEntries.length}</strong>{' '}
+                        {missingCostEntries.length === 1 ? 'منتج' : 'منتجات'}) غير محدد لها سعر شراء — اضغط هنا لعرضها وتحديد سعر الشراء مباشرة.
+                      </span>
+                    </div>
+                    <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-100 font-bold text-[10px]">
+                      <span>{showMissingCostList ? 'إخفاء القائمة' : 'عرض المنتجات'}</span>
+                      {showMissingCostList ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                  </button>
+
+                  {showMissingCostList && (
+                    <div className="border-t border-amber-500/30 bg-[#09090B]/90 p-3 space-y-2.5">
+                      {missingCostEntries.map((entry) => {
+                        const isSaving = savingQuickCostKey === entry.key;
+                        const draftVal = quickCostDrafts[entry.key] ?? '';
+                        return (
+                          <div
+                            key={entry.key}
+                            className="p-3 rounded-xl bg-[#121218] border border-amber-500/30 flex flex-col sm:flex-row sm:items-center gap-3"
+                          >
+                            <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                              <img
+                                src={getOptimizedImageUrl(entry.image, 96, 75)}
+                                alt={entry.productName}
+                                loading="lazy"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 object-contain rounded-lg bg-[#09090B] p-0.5 border border-[#D4AF37]/30 shrink-0"
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="text-xs font-bold text-neutral-100 break-words">
+                                  {entry.productName}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]">
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-200 font-bold">
+                                    المباع: {entry.totalQty} {entry.totalQty === 1 ? 'قطعة' : 'قطع'}
+                                  </span>
+                                  {entry.unitSellPriceIQD > 0 && (
+                                    <span className="text-neutral-300 font-mono">
+                                      سعر البيع: {formatPrice(entry.unitSellPriceIQD, 'IQD')}
+                                    </span>
+                                  )}
+                                  {entry.catalogProduct ? (
+                                    <span className="text-emerald-300 font-semibold">
+                                      موجود في المتجر بدون سعر شراء
+                                    </span>
+                                  ) : (
+                                    <span className="text-amber-300 font-semibold">
+                                      محذوف أو تغيّر اسمه/معرّفه (يُحفظ للطلب)
+                                    </span>
+                                  )}
+                                </div>
+                                {entry.orderNumbers.length > 0 && (
+                                  <div className="text-[10px] text-neutral-400 flex flex-wrap items-center gap-1">
+                                    <span>الطلبات:</span>
+                                    {entry.orderNumbers.map((num) => (
+                                      <button
+                                        key={num}
+                                        type="button"
+                                        onClick={() => setDeliveredSearchTerm(num)}
+                                        className="font-mono text-[#E8C96D] hover:underline cursor-pointer dir-ltr"
+                                      >
+                                        {num}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                placeholder="سعر الشراء"
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setQuickCostDrafts((prev) => ({
+                                    ...prev,
+                                    [entry.key]: e.target.value
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSaveQuickMissingCost(entry);
+                                  }
+                                }}
+                                className="w-28 px-2.5 py-1.5 rounded-lg bg-[#09090B] border border-amber-500/40 text-xs text-neutral-100 placeholder-neutral-500 font-mono outline-none focus:border-[#D4AF37]"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSaving || (!entry.catalogProduct && !onUpdateDeliveredItemCost)}
+                                onClick={() => handleSaveQuickMissingCost(entry)}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                              >
+                                {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                <span>حفظ</span>
+                              </button>
+                              {entry.catalogProduct && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditProductModal(entry.catalogProduct!)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#1C1A13] hover:bg-[#2A261A] border border-[#D4AF37]/40 text-[#E8C96D] text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                  <span>تعديل المنتج</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3616,8 +3857,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             </div>
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-neutral-400">تكلفة المنتجات:</span>
-                              <span className="font-mono font-bold text-amber-300">
+                              <span className="font-mono font-bold text-amber-300 text-left">
                                 {fin.hasAnyCost ? formatPrice(fin.costTotal, 'IQD') : 'غير محددة'}
+                                {fin.hasAnyCost && fin.missingCostItems > 0 && (
+                                  <span className="block text-[9px] text-amber-400 font-sans font-semibold">
+                                    ناقص {fin.missingCostItems} بدون تكلفة
+                                  </span>
+                                )}
                               </span>
                             </div>
                           </div>
@@ -3636,35 +3882,61 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           المنتجات المستلمة في هذا الطلب:
                         </span>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                          {(ord.items || []).map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="p-2 bg-[#121218] rounded-lg border border-[#D4AF37]/25 flex items-center gap-2.5"
-                            >
-                              <img
-                                src={item?.selectedOptionImage || item.product?.image || '/icon.svg'}
-                                alt={item.product?.name}
-                                referrerPolicy="no-referrer"
-                                className="w-10 h-10 object-contain rounded bg-[#09090B] p-0.5 border border-[#D4AF37]/30 shrink-0"
-                              />
-                              <div className="min-w-0 flex-1 text-right">
-                                <div className="text-xs font-bold text-neutral-100 flex items-center gap-1.5 flex-wrap">
-                                  <span className="truncate">{item.product?.name}</span>
-                                </div>
-                                {item?.selectedOption && (
-                                  <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1C1A13] border border-[#D4AF37]/50 text-[10px] font-extrabold text-[#E8C96D]">
-                                    <span>{item.selectedOptionLabel || item.product?.customOptionLabel || 'الخانة'}:</span>
-                                    <span className="text-neutral-100">{item.selectedOption}</span>
+                          {(ord.items || []).map((item, idx) => {
+                            const itemUnitCost = getOrderItemUnitCost(item);
+                            const itemCatalogMatch = getCatalogMatchForItem(item);
+                            return (
+                              <div
+                                key={idx}
+                                className="p-2 bg-[#121218] rounded-lg border border-[#D4AF37]/25 flex items-center gap-2.5"
+                              >
+                                <img
+                                  src={item?.selectedOptionImage || item.product?.image || '/icon.svg'}
+                                  alt={item.product?.name}
+                                  referrerPolicy="no-referrer"
+                                  className="w-10 h-10 object-contain rounded bg-[#09090B] p-0.5 border border-[#D4AF37]/30 shrink-0"
+                                />
+                                <div className="min-w-0 flex-1 text-right">
+                                  <div className="text-xs font-bold text-neutral-100 flex items-center gap-1.5 flex-wrap">
+                                    <span className="truncate">{item.product?.name}</span>
                                   </div>
-                                )}
-                                <div className="flex items-center gap-2 text-[11px] mt-1">
-                                  <span className="text-[#E8C96D] font-mono font-bold">
-                                    {item.quantity} × {formatPrice(item.product?.priceUSD, 'IQD')}
-                                  </span>
+                                  {item?.selectedOption && (
+                                    <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1C1A13] border border-[#D4AF37]/50 text-[10px] font-extrabold text-[#E8C96D]">
+                                      <span>{item.selectedOptionLabel || item.product?.customOptionLabel || 'الخانة'}:</span>
+                                      <span className="text-neutral-100">{item.selectedOption}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] mt-1">
+                                    <span className="text-[#E8C96D] font-mono font-bold">
+                                      {item.quantity} × {formatPrice(item.product?.priceUSD, 'IQD')}
+                                    </span>
+                                    {itemUnitCost > 0 ? (
+                                      <span className="text-[10px] text-emerald-300 font-mono">
+                                        التكلفة: {formatPrice(itemUnitCost, 'IQD')}
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (itemCatalogMatch) {
+                                            openEditProductModal(itemCatalogMatch);
+                                          } else {
+                                            setShowMissingCostList(true);
+                                            setTimeout(() => {
+                                              document.getElementById('missing-cost-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                            }, 60);
+                                          }
+                                        }}
+                                        className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-300 hover:bg-amber-900/50 text-[10px] font-bold cursor-pointer transition"
+                                      >
+                                        بدون سعر شراء
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
 

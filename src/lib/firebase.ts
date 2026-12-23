@@ -926,6 +926,20 @@ export async function updateOrderPricingInFirestore(
   }
 }
 
+export async function updateOrderItemsInFirestore(orderId: string, items: Order['items']) {
+  if (isQuotaExceededInSession()) {
+    console.warn('Skipping updateOrderItemsInFirestore: Firestore quota exceeded.');
+    return;
+  }
+  try {
+    const docRef = doc(db, 'orders', orderId);
+    await updateDoc(docRef, { items: sanitizeDocData(items) });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+    throw error;
+  }
+}
+
 export async function deleteOrderFromFirestore(orderId: string) {
   if (isQuotaExceededInSession()) {
     console.warn('Skipping deleteOrderFromFirestore: Firestore quota exceeded.');
@@ -1752,16 +1766,20 @@ export function subscribeToFreeShippingConfig(
 }
 
 export async function saveFreeShippingConfigToFirestore(config: FreeShippingConfig): Promise<void> {
+  if (isQuotaExceededInSession()) {
+    throw new Error('Quota exceeded');
+  }
   try {
     const docRef = doc(db, 'settings', 'free_shipping');
     await setDoc(docRef, {
       enabled: Boolean(config.enabled),
       minOrderAmountIQD: Math.max(1000, Math.floor(Number(config.minOrderAmountIQD) || 50000)),
       updatedAt: new Date().toISOString()
-    }, { merge: true });
+    });
     bumpCatalogMetaVersion();
   } catch (error) {
-    console.warn('Error saving free shipping config to Firestore:', error);
+    handleFirestoreError(error, OperationType.WRITE, 'settings/free_shipping');
+    throw error;
   }
 }
 

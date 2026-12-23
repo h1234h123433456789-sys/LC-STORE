@@ -132,12 +132,13 @@ service cloud.firestore {
     }
 
     function isValidStoreSetting(data) {
-      return data.keys().hasOnly(['version', 'updatedAt', 'categories', 'enabled', 'minOrderAmountIQD', 'pinHash', 'members'])
+      return data.keys().hasOnly(['version', 'updatedAt', 'categories', 'enabled', 'minOrderAmountIQD', 'minItemsCount', 'pinHash', 'members'])
         && (!('version' in data) || data.version == null || data.version is number)
         && (!('updatedAt' in data) || data.updatedAt == null || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('categories' in data) || data.categories == null || (data.categories is list && data.categories.size() <= 100 && (data.categories.size() == 0 || data.categories[0] is string)))
         && (!('enabled' in data) || data.enabled == null || data.enabled is bool)
         && (!('minOrderAmountIQD' in data) || data.minOrderAmountIQD == null || (data.minOrderAmountIQD is number && data.minOrderAmountIQD >= 0))
+        && (!('minItemsCount' in data) || data.minItemsCount == null || (data.minItemsCount is number && data.minItemsCount >= 0))
         && (!('pinHash' in data) || data.pinHash == null || (data.pinHash is string && data.pinHash.size() <= 256))
         && (!('members' in data) || data.members == null || (data.members is list && data.members.size() <= 30 && (data.members.size() == 0 || data.members[0] is map)));
     }

@@ -100,6 +100,7 @@
         "categories": { "type": "array" },
         "enabled": { "type": "boolean" },
         "minOrderAmountIQD": { "type": "number" },
+        "minItemsCount": { "type": "number" },
         "pinHash": { "type": "string", "maxLength": 256 },
         "members": { "type": "array" }
       }
