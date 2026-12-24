@@ -18,6 +18,7 @@ import {
 import { User, Product } from '../types';
 import { formatPrice } from '../utils/formatters';
 import { getOptimizedImageUrl } from '../utils/imageCompressor';
+import { searchProductsSmart } from '../utils/smartSearch';
 
 interface NavbarProps {
   user: User | null;
@@ -93,17 +94,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [isSearchOpen]);
 
   const quickSearchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     if (!q) return [];
-    return searchProducts
-      .filter((p) => {
-        if (!p) return false;
-        const name = (p.name || '').toLowerCase();
-        const cat = (p.categoryLabel || p.category || '').toLowerCase();
-        const desc = (p.shortDesc || p.description || '').toLowerCase();
-        return name.includes(q) || cat.includes(q) || desc.includes(q);
-      })
-      .slice(0, 6);
+    return searchProductsSmart(searchProducts, q)
+      .slice(0, 6)
+      .map((m) => m.product);
   }, [searchProducts, searchQuery]);
 
   const handleSubmitSearch = (e: React.FormEvent) => {
@@ -424,7 +419,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="ابحث عن اسم منتج أو قسم..."
+                    placeholder="ابحث عن منتج (عربي أو إنكليزي)..."
                     className="w-full pr-9 pl-8 py-2 text-xs sm:text-sm bg-[#09090B] border border-[#D4AF37]/40 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none text-right"
                   />
                   {searchQuery && (

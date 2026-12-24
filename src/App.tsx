@@ -62,6 +62,7 @@ import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { SplashScreen } from './components/SplashScreen';
 import { sendDeviceNotification, sendOrderPushNotificationToServer } from './lib/notifications';
 import { formatPrice, toIQD, getOrderProductsSubtotalIQD } from './utils/formatters';
+import { searchProductsSmart } from './utils/smartSearch';
 import { idbGet, idbSet } from './utils/idbCache';
 import { fitProductForFirestore } from './utils/imageCompressor';
 import {
@@ -2350,49 +2351,56 @@ export default function App() {
   }, [inStockStoreProducts, shuffleSeed]);
 
   // Filtered products for customer storefront (strictly excludes depleted products)
-  const filteredProducts = useMemo(() => {
-    return inStockStoreProducts
-      .filter((p) => {
-        if (!p) return false;
+  const { filteredProducts, isSimilarSearchFallback } = useMemo(() => {
+    const baseFiltered = inStockStoreProducts.filter((p) => {
+      if (!p) return false;
 
-        // Custom List Filter (strictly isolated by productIds when assigned, fallback to category for unassigned)
-        if (activeListId !== 'all') {
-          const currentList = productLists.find((l) => l.id === activeListId);
-          if (currentList && !doesProductBelongToList(p, currentList, productLists)) {
-            return false;
-          }
+      // Custom List Filter (strictly isolated by productIds when assigned, fallback to category for unassigned)
+      if (activeListId !== 'all') {
+        const currentList = productLists.find((l) => l.id === activeListId);
+        if (currentList && !doesProductBelongToList(p, currentList, productLists)) {
+          return false;
         }
+      }
 
-        // Category filter
-        if (activeCategory !== 'all') {
-          const catLower = activeCategory.trim().toLowerCase();
-          const pLabel = (p.categoryLabel || '').trim().toLowerCase();
-          const pCat = (p.category || '').trim().toLowerCase();
-          if (pCat !== catLower && pLabel !== catLower && pCat.replace(/\s+/g, '-') !== catLower) {
-            return false;
-          }
+      // Category filter
+      if (activeCategory !== 'all') {
+        const catLower = activeCategory.trim().toLowerCase();
+        const pLabel = (p.categoryLabel || '').trim().toLowerCase();
+        const pCat = (p.category || '').trim().toLowerCase();
+        if (pCat !== catLower && pLabel !== catLower && pCat.replace(/\s+/g, '-') !== catLower) {
+          return false;
         }
+      }
 
-        // Search query
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matchName = (p.name || '').toLowerCase().includes(q);
-          const matchDesc = ((p.shortDesc || '') + ' ' + (p.description || '')).toLowerCase().includes(q);
-          return matchName || matchDesc;
-        }
+      return true;
+    });
 
-        return true;
-      })
-      .sort((a, b) => {
-        const priceA = a?.priceUSD || 0;
-        const priceB = b?.priceUSD || 0;
-        if (sortBy === 'price-asc') return priceA - priceB;
-        if (sortBy === 'price-desc') return priceB - priceA;
-        return (
-          getSeededProductWeight(a?.id || '', shuffleSeed) -
-          getSeededProductWeight(b?.id || '', shuffleSeed)
-        );
-      });
+    const trimmedQuery = searchQuery.trim();
+    if (trimmedQuery) {
+      const smartMatches = searchProductsSmart(baseFiltered, trimmedQuery);
+      const hasSimilarOnly = smartMatches.length > 0 && smartMatches.every((m) => !m.allRequiredMatched);
+      const productsList = smartMatches.map((m) => m.product);
+      if (sortBy === 'price-asc') {
+        productsList.sort((a, b) => (a?.priceUSD || 0) - (b?.priceUSD || 0));
+      } else if (sortBy === 'price-desc') {
+        productsList.sort((a, b) => (b?.priceUSD || 0) - (a?.priceUSD || 0));
+      }
+      // When sortBy is 'featured', keep the smart relevance order from searchProductsSmart
+      return { filteredProducts: productsList, isSimilarSearchFallback: hasSimilarOnly };
+    }
+
+    const sorted = [...baseFiltered].sort((a, b) => {
+      const priceA = a?.priceUSD || 0;
+      const priceB = b?.priceUSD || 0;
+      if (sortBy === 'price-asc') return priceA - priceB;
+      if (sortBy === 'price-desc') return priceB - priceA;
+      return (
+        getSeededProductWeight(a?.id || '', shuffleSeed) -
+        getSeededProductWeight(b?.id || '', shuffleSeed)
+      );
+    });
+    return { filteredProducts: sorted, isSimilarSearchFallback: false };
   }, [inStockStoreProducts, activeListId, productLists, activeCategory, searchQuery, sortBy, shuffleSeed]);
 
   const totalCartCount = cart.reduce((sum, item) => sum + (item?.quantity || 0), 0);
@@ -2568,7 +2576,7 @@ export default function App() {
                 <input
                   id="catalog-search-input"
                   type="text"
-                  placeholder="ابحث عن منتج..."
+                  placeholder="ابحث عن منتج (عربي أو إنكليزي)..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pr-9 pl-8 py-2 text-xs bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none transition-colors text-right"
@@ -2699,7 +2707,8 @@ export default function App() {
             {searchQuery.trim().length > 0 && (
               <div className="pt-1.5 border-t border-[#D4AF37]/15 flex items-center justify-between text-[11px]">
                 <span className="text-neutral-400">
-                  نتائج البحث: <strong className="text-[#E8C96D] font-mono">{filteredProducts.length}</strong> منتج
+                  {isSimilarSearchFallback ? 'منتجات مشابهة:' : 'نتائج البحث:'}{' '}
+                  <strong className="text-[#E8C96D] font-mono">{filteredProducts.length}</strong> منتج
                 </span>
                 <button
                   type="button"
