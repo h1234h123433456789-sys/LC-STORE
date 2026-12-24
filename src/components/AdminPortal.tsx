@@ -1731,17 +1731,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       cleanPhone = '964' + cleanPhone;
     }
 
-    const itemsSummary = (ord.items || [])
-      .map((it) => {
-        const qty = Math.max(1, Number(it.quantity) || 1);
-        const linePrice = toIQD(it.product?.priceUSD) * qty;
-        const optText = it.selectedOption
-          ? ` (${it.selectedOptionLabel || it.product?.customOptionLabel || 'الاختيار'}: ${toEnglishDigits(String(it.selectedOption))})`
-          : '';
-        return `• ${toEnglishDigits(it.product?.name || 'منتج')}${optText} × ${qty} (${formatNumEN(linePrice)} د.ع)`;
-      })
-      .join('\n');
-
     const subtotalNum = (ord.items || []).reduce((sum, it) => {
       return sum + toIQD(it.product?.priceUSD) * Math.max(1, Number(it.quantity) || 1);
     }, 0);
@@ -1775,9 +1764,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       'شكراً لطلبك من متجر LC',
       `رقم الطلب: ${orderNum}`,
       `📍 العنوان: ${cleanAddress}`,
-      '',
-      'المنتجات:',
-      itemsSummary,
       '',
       `سعر المنتجات: ${formatNumEN(subtotalNum)} د.ع`,
       deliveryLine,
