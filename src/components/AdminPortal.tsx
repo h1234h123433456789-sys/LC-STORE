@@ -1715,7 +1715,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   const handleSendOrderWhatsApp = (ord: Order) => {
-    const phone = ord.customer?.phone || '';
+    const toEnglishDigits = (value: string) =>
+      value
+        .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+        .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
+
+    const formatNumEN = (amount: number) =>
+      Math.max(0, Math.round(Number(amount) || 0)).toLocaleString('en-US');
+
+    const phone = toEnglishDigits(ord.customer?.phone || '');
     let cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone.startsWith('0')) {
       cleanPhone = '964' + cleanPhone.substring(1);
@@ -1725,15 +1733,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
     const itemsSummary = (ord.items || [])
       .map((it) => {
+        const qty = Math.max(1, Number(it.quantity) || 1);
+        const linePrice = toIQD(it.product?.priceUSD) * qty;
         const optText = it.selectedOption
-          ? ` (${it.selectedOptionLabel || it.product?.customOptionLabel || 'الخانة'}: ${it.selectedOption})`
+          ? ` (${it.selectedOptionLabel || it.product?.customOptionLabel || 'الاختيار'}: ${toEnglishDigits(String(it.selectedOption))})`
           : '';
-        return `• ${it.product?.name || 'منتج'}${optText} × ${it.quantity} — ${formatPrice((it.product?.priceUSD || 0) * (it.quantity || 1), ord.currency)}`;
+        return `• ${toEnglishDigits(it.product?.name || 'منتج')}${optText} × ${qty} (${formatNumEN(linePrice)} د.ع)`;
       })
       .join('\n');
 
     const subtotalNum = (ord.items || []).reduce((sum, it) => {
-      return sum + toIQD(it.product?.priceUSD) * (it.quantity || 1);
+      return sum + toIQD(it.product?.priceUSD) * Math.max(1, Number(it.quantity) || 1);
     }, 0);
 
     const minAmount = freeShippingConfig?.minOrderAmountIQD || 50000;
@@ -1746,10 +1756,36 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const deliveryFee = qualifiesForFreeShipping ? 0 : 5000;
     const grandTotal = subtotalNum + deliveryFee;
     const deliveryLine = qualifiesForFreeShipping
-      ? `🚚 سعر التوصيل: مجاني 🎉 (عرض التوصيل المجاني)`
-      : `🚚 سعر التوصيل: ${deliveryFee.toLocaleString('ar-IQ')} د.ع`;
+      ? 'التوصيل: مجاني'
+      : `التوصيل: ${formatNumEN(deliveryFee)} د.ع`;
 
-    const message = `مرحباً بك يا ${ord.customer?.name || 'عزيزنا الزبون'} 👋\nشكرًا لتسوقك في متجر LC Store 🛍️✨\n\nهل تريد تأكيد طلبك رقم: #${ord.orderNumber}؟\n\n📍 عنوان التوصيل: ${ord.customer?.city || 'العراق'} - ${ord.customer?.address || ''}\n\nالمنتجات المطلوبة:\n${itemsSummary}\n\n────────────────\n🔹 سعر المنتجات: ${subtotalNum.toLocaleString('ar-IQ')} د.ع\n${deliveryLine}\n💰 المجموع الكلي (مع التوصيل): ${grandTotal.toLocaleString('ar-IQ')} د.ع\n────────────────\n\nالدفع كاش عند الاستلام.\nيرجى تأكيد الطلب للبدء بالتجهيز وإرساله إليك! شكراً لاختيارك LC ⚜️`;
+    const customerName = (ord.customer?.name || 'عزيزنا الزبون').trim();
+    const orderNum = toEnglishDigits(String(ord.orderNumber || '').replace(/^#+/, '').trim());
+    const city = toEnglishDigits((ord.customer?.city || '').trim());
+    const address = toEnglishDigits((ord.customer?.address || '').trim());
+    const cleanAddress =
+      city && address
+        ? address.startsWith(city)
+          ? address
+          : `${city} - ${address}`
+        : address || city || 'العراق';
+
+    const message = [
+      `مرحباً ${customerName} 👋`,
+      'شكراً لطلبك من متجر LC',
+      `رقم الطلب: ${orderNum}`,
+      `📍 العنوان: ${cleanAddress}`,
+      '',
+      'المنتجات:',
+      itemsSummary,
+      '',
+      `سعر المنتجات: ${formatNumEN(subtotalNum)} د.ع`,
+      deliveryLine,
+      `المجموع الكلي: ${formatNumEN(grandTotal)} د.ع`,
+      '',
+      'الدفع عند الاستلام.',
+      'يرجى تثبيت الطلب للبدء بالتجهيز ⚜️'
+    ].join('\n');
 
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
     window.open(waUrl, '_blank');
