@@ -297,13 +297,25 @@ html.theme-light.bg-\[\#09090B\],
 .theme-light.bg-\[\#09090B\] {
   background-color: #FAF8F5 !important;
 }
+html.theme-light .bg-\[\#09090B\]\/90,
+.theme-light .bg-\[\#09090B\]\/90 {
+  background-color: rgba(250, 248, 245, 0.96) !important;
+}
+html.theme-light .bg-\[\#0A0A0E\]\/98,
+.theme-light .bg-\[\#0A0A0E\]\/98 {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+}
 html.theme-light .bg-\[\#0A0A0E\]\/95,
 .theme-light .bg-\[\#0A0A0E\]\/95 {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+}
+html.theme-light .bg-\[\#0A0A0E\]\/92,
+.theme-light .bg-\[\#0A0A0E\]\/92 {
   background-color: rgba(255, 255, 255, 0.94) !important;
 }
 html.theme-light .bg-\[\#0A0A0E\]\/90,
 .theme-light .bg-\[\#0A0A0E\]\/90 {
-  background-color: rgba(255, 255, 255, 0.9) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
 }
 html.theme-light .bg-\[\#121218\],
 .theme-light .bg-\[\#121218\] {
@@ -331,17 +343,67 @@ html.theme-light .bg-\[\#22222C\],
 }
 
 /* Status Backgrounds */
+html.theme-light .bg-emerald-950\/35,
+.theme-light .bg-emerald-950\/35 {
+  background-color: #F0FDF4 !important;
+}
 html.theme-light .bg-emerald-950\/60,
 .theme-light .bg-emerald-950\/60 {
   background-color: #ECFDF5 !important;
+}
+html.theme-light .bg-emerald-950\/70,
+.theme-light .bg-emerald-950\/70 {
+  background-color: #D1FAE5 !important;
+}
+html.theme-light .bg-emerald-950\/90,
+.theme-light .bg-emerald-950\/90 {
+  background-color: #D1FAE5 !important;
+}
+html.theme-light .bg-emerald-900\/60,
+.theme-light .bg-emerald-900\/60 {
+  background-color: #A7F3D0 !important;
+}
+html.theme-light .bg-amber-950\/10,
+.theme-light .bg-amber-950\/10,
+html.theme-light .bg-amber-950\/30,
+.theme-light .bg-amber-950\/30,
+html.theme-light .bg-amber-950\/40,
+.theme-light .bg-amber-950\/40,
+html.theme-light .bg-amber-950\/50,
+.theme-light .bg-amber-950\/50 {
+  background-color: #FFFBEB !important;
 }
 html.theme-light .bg-amber-950\/60,
 .theme-light .bg-amber-950\/60 {
   background-color: #FFFBEB !important;
 }
+html.theme-light .bg-amber-950\/70,
+.theme-light .bg-amber-950\/70 {
+  background-color: #FEF3C7 !important;
+}
+html.theme-light .bg-amber-900\/30,
+.theme-light .bg-amber-900\/30,
+html.theme-light .bg-amber-900\/50,
+.theme-light .bg-amber-900\/50 {
+  background-color: #FDE68A !important;
+}
+html.theme-light .bg-red-950\/35,
+.theme-light .bg-red-950\/35,
+html.theme-light .bg-red-950\/40,
+.theme-light .bg-red-950\/40 {
+  background-color: #FEF2F2 !important;
+}
 html.theme-light .bg-red-950\/60,
 .theme-light .bg-red-950\/60 {
   background-color: #FEF2F2 !important;
+}
+html.theme-light .bg-red-950\/70,
+.theme-light .bg-red-950\/70,
+html.theme-light .bg-red-950\/85,
+.theme-light .bg-red-950\/85,
+html.theme-light .bg-red-950\/95,
+.theme-light .bg-red-950\/95 {
+  background-color: #FEE2E2 !important;
 }
 html.theme-light .bg-red-950\/60\/40,
 .theme-light .bg-red-950\/60\/40 {
@@ -407,20 +469,46 @@ html.theme-light .text-\[\#E8C96D\],
 .theme-light .text-\[\#E8C96D\] {
   color: #8A6412 !important;
 }
+html.theme-light .hover\:bg-emerald-900\/60:hover,
+.theme-light .hover\:bg-emerald-900\/60:hover {
+  background-color: #A7F3D0 !important;
+}
+html.theme-light .hover\:bg-amber-900\/30:hover,
+.theme-light .hover\:bg-amber-900\/30:hover,
+html.theme-light .hover\:bg-amber-900\/50:hover,
+.theme-light .hover\:bg-amber-900\/50:hover {
+  background-color: #FEF3C7 !important;
+}
+html.theme-light .text-emerald-200,
+.theme-light .text-emerald-200,
 html.theme-light .text-emerald-300,
-.theme-light .text-emerald-300 {
+.theme-light .text-emerald-300,
+html.theme-light .text-emerald-400,
+.theme-light .text-emerald-400 {
   color: #047857 !important;
 }
+html.theme-light .text-amber-100,
+.theme-light .text-amber-100,
+html.theme-light .text-amber-200,
+.theme-light .text-amber-200,
 html.theme-light .text-amber-300,
-.theme-light .text-amber-300 {
-  color: #B45309 !important;
+.theme-light .text-amber-300,
+html.theme-light .text-amber-400,
+.theme-light .text-amber-400 {
+  color: #92400E !important;
 }
+html.theme-light .text-red-200,
+.theme-light .text-red-200,
 html.theme-light .text-red-300,
-.theme-light .text-red-300 {
+.theme-light .text-red-300,
+html.theme-light .text-red-400,
+.theme-light .text-red-400 {
   color: #B91C1C !important;
 }
 html.theme-light .placeholder-neutral-400::placeholder,
-.theme-light .placeholder-neutral-400::placeholder {
+.theme-light .placeholder-neutral-400::placeholder,
+html.theme-light .placeholder-neutral-500::placeholder,
+.theme-light .placeholder-neutral-500::placeholder {
   color: #78716C !important;
 }
 
