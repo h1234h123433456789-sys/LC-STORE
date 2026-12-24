@@ -2514,6 +2514,13 @@ export default function App() {
         cartCount={totalCartCount}
         siteTheme={siteTheme}
         onToggleTheme={toggleSiteTheme}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onSearchSubmit={() => {
+          document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        searchProducts={inStockStoreProducts}
+        onSelectSearchProduct={(product) => setSelectedProduct(product)}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenAuth={() => {
           setAuthReason(undefined);
@@ -2551,199 +2558,160 @@ export default function App() {
       {/* Main Catalog Section (Compact & Sleek) */}
       <main id="catalog" className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-3.5">
         
-        {/* Admin-Created Custom Lists & Collections (Compact Box) */}
-        {productLists.length > 0 && inStockStoreProducts.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 space-y-2 bg-[#121218] p-2.5 sm:p-3.5 rounded-2xl border border-[#D4AF37]/35 shadow-xs text-right"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] sm:text-xs font-extrabold text-[#E8C96D] flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>قوائم ومجموعات المنتجات المميزة:</span>
-              </span>
-              {activeListId !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveListId('all');
-                    setActiveCategory('all');
-                  }}
-                  className="text-[10px] sm:text-[11px] text-[#E8C96D] hover:underline cursor-pointer font-bold"
-                >
-                  عرض كافة المعروضات
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveListId('all');
-                  setActiveCategory('all');
-                }}
-                className={`relative px-3 py-1.5 text-[11px] font-extrabold rounded-lg whitespace-nowrap cursor-pointer select-none active:scale-95 transition-all duration-150 ${
-                  activeListId === 'all'
-                    ? 'gold-gradient-bg text-black shadow-xs font-black'
-                    : 'bg-[#09090B] text-neutral-300 hover:text-neutral-950 border border-[#D4AF37]/30 hover:border-[#D4AF37]'
-                }`}
-              >
-                <span>كافة المعروضات</span>
-                <span className="mr-1 text-[9.5px] opacity-85 font-mono">({inStockStoreProducts.length})</span>
-              </button>
-
-              {productLists.map((list) => {
-                const count = inStockStoreProducts.filter((p) =>
-                  doesProductBelongToList(p, list, productLists)
-                ).length;
-                const isSelected = activeListId === list.id;
-                return (
+        {/* Unified Clean Filter, Lists & Search Area */}
+        {inStockStoreProducts.length > 0 && (
+          <div className="relative z-10 bg-[#121218] border border-[#D4AF37]/25 rounded-2xl p-2.5 sm:p-3.5 shadow-xs space-y-2.5">
+            
+            {/* Row 1: Inline Search & Sort (Clean Single Row) */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  id="catalog-search-input"
+                  type="text"
+                  placeholder="ابحث عن منتج..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pr-9 pl-8 py-2 text-xs bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none transition-colors text-right"
+                />
+                <Search className="w-3.5 h-3.5 text-[#D4AF37] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {searchQuery && (
                   <button
                     type="button"
-                    key={list.id}
-                    onClick={() => {
-                      setActiveListId(list.id);
-                      setActiveCategory('all');
-                    }}
-                    className={`relative px-3 py-1.5 text-[11px] font-extrabold rounded-lg whitespace-nowrap flex items-center gap-1.5 cursor-pointer select-none active:scale-95 transition-all duration-150 ${
-                      isSelected
-                        ? 'gold-gradient-bg text-black shadow-xs font-black'
-                        : 'bg-[#09090B] text-neutral-300 hover:text-neutral-950 border border-[#D4AF37]/30 hover:border-[#D4AF37]'
-                    }`}
+                    onClick={() => setSearchQuery('')}
+                    aria-label="مسح البحث"
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-200 p-0.5 cursor-pointer"
                   >
-                    <span>{list.name}</span>
-                    <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-mono ${
-                      isSelected ? 'bg-black/15 text-black font-extrabold' : 'bg-[#1C1A13] text-[#E8C96D] font-bold border border-[#D4AF37]/25'
-                    }`}>
-                      {count}
-                    </span>
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                );
-              })}
-            </div>
-
-            {/* Active List description card */}
-            <AnimatePresence>
-              {activeListId !== 'all' && (() => {
-                const activeList = productLists.find((l) => l.id === activeListId);
-                if (!activeList) return null;
-                return (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="p-2.5 rounded-xl bg-[#1C1A13] border border-[#D4AF37]/40 flex items-center justify-between text-[11px] shadow-xs overflow-hidden"
-                  >
-                    <div>
-                      <h3 className="font-extrabold text-neutral-100 flex items-center gap-1.5">
-                        <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-                        <span>قائمة: {activeList.name}</span>
-                      </h3>
-                      {activeList.description && (
-                        <p className="text-neutral-400 text-[10px] mt-0.5">{activeList.description}</p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveListId('all');
-                        setActiveCategory('all');
-                      }}
-                      className="p-1 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-[#121218] cursor-pointer"
-                      title="الرجوع لكافة المعروضات"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </motion.div>
-                );
-              })()}
-            </AnimatePresence>
-          </motion.div>
-        )}
-
-        {/* Dynamic Category Filter Controls & Search Studio Box (Compact) */}
-        {inStockStoreProducts.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-2.5 sm:p-3.5 shadow-xs"
-          >
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5">
-              
-              {/* Category Filter Tabs */}
-              {dynamicCategories.length > 1 ? (
-                <div className="space-y-1.5 flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#E8C96D] font-bold px-0.5">
-                    <Tag className="w-3 h-3 text-[#D4AF37]" />
-                    <span>
-                      {activeListId !== 'all' ? 'الأقسام التابعة لهذه القائمة:' : 'تصفح حسب القسم:'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 p-1 bg-[#09090B] rounded-xl border border-[#D4AF37]/25 overflow-x-auto scrollbar-thin">
-                    {dynamicCategories.map((cat) => {
-                      const isActive = activeCategory === cat.id;
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setActiveCategory(cat.id)}
-                          className={`relative px-3 py-1.5 text-[11px] font-bold rounded-lg whitespace-nowrap cursor-pointer select-none active:scale-95 transition-all duration-150 ${
-                            isActive
-                              ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-xs font-extrabold'
-                              : 'bg-transparent text-neutral-300 hover:text-neutral-950 border border-transparent hover:bg-[#121218]'
-                          }`}
-                        >
-                          <span>{cat.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="text-[11px] sm:text-xs font-bold text-[#E8C96D] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>إجمالي المعروضات المتاحة ({filteredProducts.length} منتج)</span>
-                </div>
-              )}
-
-              {/* Search and Sort Controls */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                <div className="relative flex-1 sm:w-56">
-                  <input
-                    type="text"
-                    placeholder="ابحث عن اسم أو مواصفات منتج..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pr-8 pl-7 py-1.5 sm:py-2 text-xs bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 placeholder-neutral-400 outline-none transition-colors text-right"
-                  />
-                  <Search className="w-3.5 h-3.5 text-[#D4AF37] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="absolute left-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-200 p-0.5 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
-                  className="px-3 py-1.5 sm:py-2 text-xs font-semibold bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-lg text-neutral-100 outline-none cursor-pointer transition-colors"
-                >
-                  <option value="featured" className="bg-[#121218] text-neutral-100">الترتيب الافتراضي</option>
-                  <option value="price-asc" className="bg-[#121218] text-neutral-100">السعر: من الأقل للأعلى</option>
-                  <option value="price-desc" className="bg-[#121218] text-neutral-100">السعر: من الأعلى للأقل</option>
-                </select>
+                )}
               </div>
 
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                aria-label="ترتيب المنتجات"
+                className="w-[126px] sm:w-[162px] shrink-0 px-2.5 py-2 text-[11px] sm:text-xs font-semibold bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 outline-none cursor-pointer transition-colors"
+              >
+                <option value="featured" className="bg-[#121218] text-neutral-100">الافتراضي</option>
+                <option value="price-asc" className="bg-[#121218] text-neutral-100">الأقل سعراً</option>
+                <option value="price-desc" className="bg-[#121218] text-neutral-100">الأعلى سعراً</option>
+              </select>
             </div>
-          </motion.div>
+
+            {/* Row 2: Product Lists / Collections */}
+            {productLists.length > 0 && (
+              <div className="pt-2 border-t border-[#D4AF37]/15 space-y-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveListId('all');
+                      setActiveCategory('all');
+                    }}
+                    className={`relative px-3 py-1.5 text-[11px] font-bold rounded-lg whitespace-nowrap cursor-pointer select-none active:scale-95 transition-colors ${
+                      activeListId === 'all'
+                        ? 'gold-gradient-bg text-black font-black'
+                        : 'bg-[#09090B] text-neutral-300 border border-[#D4AF37]/20 hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    <span>الكل</span>
+                    <span className="mr-1 text-[9.5px] opacity-80 font-mono">({inStockStoreProducts.length})</span>
+                  </button>
+
+                  {productLists.map((list) => {
+                    const count = inStockStoreProducts.filter((p) =>
+                      doesProductBelongToList(p, list, productLists)
+                    ).length;
+                    const isSelected = activeListId === list.id;
+                    return (
+                      <button
+                        type="button"
+                        key={list.id}
+                        onClick={() => {
+                          setActiveListId(list.id);
+                          setActiveCategory('all');
+                        }}
+                        className={`relative px-3 py-1.5 text-[11px] font-bold rounded-lg whitespace-nowrap flex items-center gap-1.5 cursor-pointer select-none active:scale-95 transition-colors ${
+                          isSelected
+                            ? 'gold-gradient-bg text-black font-black'
+                            : 'bg-[#09090B] text-neutral-300 border border-[#D4AF37]/20 hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        <span>{list.name}</span>
+                        <span
+                          className={`px-1.5 rounded-full text-[9.5px] font-mono ${
+                            isSelected ? 'bg-black/15 text-black font-extrabold' : 'bg-[#1C1A13] text-[#E8C96D]'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeListId !== 'all' && (() => {
+                  const activeList = productLists.find((l) => l.id === activeListId);
+                  if (!activeList?.description) return null;
+                  return (
+                    <div className="px-2.5 py-1.5 rounded-xl bg-[#1C1A13] border border-[#D4AF37]/25 flex items-center justify-between text-[10.5px]">
+                      <p className="text-neutral-300 truncate">{activeList.description}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveListId('all');
+                          setActiveCategory('all');
+                        }}
+                        className="text-[#E8C96D] font-bold shrink-0 mr-2 hover:underline cursor-pointer"
+                      >
+                        عرض الكل
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* Row 3: Dynamic Categories (only when > 1 category exists) */}
+            {dynamicCategories.length > 1 && (
+              <div className="pt-2 border-t border-[#D4AF37]/15 flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+                {dynamicCategories.map((cat) => {
+                  const isActive = activeCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveCategory(cat.id)}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap cursor-pointer select-none active:scale-95 transition-colors ${
+                        isActive
+                          ? 'bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/60 font-bold'
+                          : 'bg-transparent text-neutral-400 border border-transparent hover:text-neutral-100 hover:bg-[#09090B]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Subtle active search summary */}
+            {searchQuery.trim().length > 0 && (
+              <div className="pt-1.5 border-t border-[#D4AF37]/15 flex items-center justify-between text-[11px]">
+                <span className="text-neutral-400">
+                  نتائج البحث: <strong className="text-[#E8C96D] font-mono">{filteredProducts.length}</strong> منتج
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-[#E8C96D] font-bold hover:underline cursor-pointer"
+                >
+                  مسح البحث
+                </button>
+              </div>
+            )}
+
+          </div>
         )}
 
         {/* Product Grid / Clean Store Waiting or Loading State */}
