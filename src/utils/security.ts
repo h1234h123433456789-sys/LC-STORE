@@ -339,11 +339,16 @@ function computeEnvelopeMac(key: string, payloadB64: string): string {
   return sha256HexSync(`${STORAGE_INTEGRITY_SEED}:${originHint}:${key}:${payloadB64}`);
 }
 
+const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const textDecoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+
 function utf8ToBase64(str: string): string {
-  const bytes = new TextEncoder().encode(str);
+  const bytes = textEncoder ? textEncoder.encode(str) : new TextEncoder().encode(str);
+  const CHUNK_SIZE = 0x2000;
   let bin = '';
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const chunk = bytes.subarray(i, i + CHUNK_SIZE);
+    bin += String.fromCharCode.apply(null, Array.from(chunk));
   }
   return btoa(bin);
 }
@@ -354,7 +359,7 @@ function base64ToUtf8(b64: string): string {
   for (let i = 0; i < bin.length; i++) {
     bytes[i] = bin.charCodeAt(i);
   }
-  return new TextDecoder().decode(bytes);
+  return textDecoder ? textDecoder.decode(bytes) : new TextDecoder().decode(bytes);
 }
 
 export function sealLocalStorageSync<T>(storageKey: string, data: T): void {

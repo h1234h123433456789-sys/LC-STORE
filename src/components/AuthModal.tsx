@@ -131,7 +131,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           className="fixed inset-0 z-[125] w-full h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
         >
           {/* Top Sticky Header Bar */}
-          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
             <div className="flex items-center gap-3">
               <button
                 type="button"

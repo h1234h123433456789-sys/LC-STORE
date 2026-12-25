@@ -116,7 +116,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           className="fixed inset-0 z-[100] h-[100dvh] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-y-auto selection:bg-[#D4AF37]/25 selection:text-neutral-100"
         >
           {/* 1. Luxury Sticky Top Header */}
-          <header className="sticky top-0 z-30 bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shadow-xs shrink-0">
+          <header className="sticky top-0 z-30 bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shadow-xs shrink-0">
             <div className="flex items-center gap-3">
               <button
                 type="button"

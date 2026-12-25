@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   MapPin, 
@@ -10,7 +10,8 @@ import {
   ShieldCheck, 
   Sparkles,
   AlertCircle,
-  ArrowRight
+  ArrowRight,
+  Loader2
 } from 'lucide-react';
 import { CartItem, User, Order, FreeShippingConfig, Product } from '../types';
 import { formatPrice, toIQD } from '../utils/formatters';
@@ -57,26 +58,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const rawValidItems = (items || []).filter((item) => item && item.product && item.product.id);
-  const enforcedCart = catalogProducts.length > 0
-    ? enforceCatalogPricesOnCart(rawValidItems, catalogProducts)
-    : { items: rawValidItems, tampered: false, subtotal: 0 };
-  const validItems = enforcedCart.items;
-  const totalPieces = validItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
-
-  const subtotalIQD = validItems.reduce((sum, item) => {
-    return sum + toIQD(item.product?.priceUSD || 0) * (item.quantity || 1);
-  }, 0);
-
-  const minAmountIQD = freeShippingConfig?.minOrderAmountIQD || 50000;
-  const isFreeShippingUnlocked = Boolean(
-    freeShippingConfig?.enabled &&
-    minAmountIQD > 0 &&
-    subtotalIQD >= minAmountIQD
-  );
-
-  const shippingFeeIQD = isFreeShippingUnlocked ? 0 : 5000;
-  const grandTotalIQD = subtotalIQD + shippingFeeIQD;
+  const { rawValidItems, validItems, totalPieces, subtotalIQD, minAmountIQD, isFreeShippingUnlocked, shippingFeeIQD, grandTotalIQD } = useMemo(() => {
+    const raw = (items || []).filter((item) => item && item.product && item.product.id);
+    const enforced = catalogProducts.length > 0
+      ? enforceCatalogPricesOnCart(raw, catalogProducts)
+      : { items: raw, tampered: false, subtotal: 0 };
+    const valid = enforced.items;
+    const pieces = valid.reduce((sum, item) => sum + (item.quantity || 1), 0);
+    const sub = valid.reduce((sum, item) => {
+      return sum + toIQD(item.product?.priceUSD || 0) * (item.quantity || 1);
+    }, 0);
+    const minAmount = freeShippingConfig?.minOrderAmountIQD || 50000;
+    const free = Boolean(freeShippingConfig?.enabled && minAmount > 0 && sub >= minAmount);
+    const ship = free ? 0 : 5000;
+    return {
+      rawValidItems: raw,
+      validItems: valid,
+      totalPieces: pieces,
+      subtotalIQD: sub,
+      minAmountIQD: minAmount,
+      isFreeShippingUnlocked: free,
+      shippingFeeIQD: ship,
+      grandTotalIQD: sub + ship
+    };
+  }, [items, catalogProducts, freeShippingConfig]);
 
   const [prevUserId, setPrevUserId] = useState<string | undefined>(user?.id);
   if (user?.id !== prevUserId) {
@@ -87,6 +92,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isProcessing) return;
     setError(null);
 
     const cleanName = sanitizeInput(fullName, 120);
@@ -165,15 +171,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           address: cleanAddress,
           notes: cleanNotes
         },
-        items: validItems.map((item) => ({
-          product: item.product,
-          quantity: item.quantity,
-          ...(item.selectedOption ? { selectedOption: sanitizeInput(item.selectedOption, 100) } : {}),
-          ...(item.selectedOption && (item.selectedOptionLabel || item.product.customOptionLabel)
-            ? { selectedOptionLabel: sanitizeInput(item.selectedOptionLabel || item.product.customOptionLabel || '', 120) }
-            : {}),
-          ...(item.selectedOptionImage ? { selectedOptionImage: item.selectedOptionImage } : {})
-        })),
+        items: validItems.map((item) => {
+          const { images: _dropImages, description: _dropDesc, ...compactProduct } = item.product;
+          return {
+            product: compactProduct as Product,
+            quantity: item.quantity,
+            ...(item.selectedOption ? { selectedOption: sanitizeInput(item.selectedOption, 100) } : {}),
+            ...(item.selectedOption && (item.selectedOptionLabel || item.product.customOptionLabel)
+              ? { selectedOptionLabel: sanitizeInput(item.selectedOptionLabel || item.product.customOptionLabel || '', 120) }
+              : {}),
+            ...(item.selectedOptionImage ? { selectedOptionImage: item.selectedOptionImage } : {})
+          };
+        }),
         subtotalUSD: subtotalIQD,
         shippingUSD: shippingFeeIQD,
         totalUSD: subtotalIQD,
@@ -205,18 +214,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         >
           {/* Animated Full-Screen Modal Content Container */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 18 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 14 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className="relative z-10 w-full h-full flex flex-col overflow-hidden"
           >
             {/* Top Sticky Header Bar */}
-            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
               <div className="flex items-center gap-3">
                 <button
+                  type="button"
                   onClick={onClose}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-all cursor-pointer active:scale-95"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-colors cursor-pointer active:scale-95"
                 >
                   <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
                   <span>إلغاء والعودة</span>
@@ -392,22 +402,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 </div>
 
-                <motion.button
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.97 }}
+                <button
                   type="submit"
                   disabled={isProcessing}
-                  className="w-full py-3.5 gold-gradient-bg text-black font-extrabold text-xs sm:text-sm rounded-xl hover:brightness-110 transition-all shadow-[0_4px_20px_rgba(212,175,55,0.28)] flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3.5 gold-gradient-bg text-black font-extrabold text-xs sm:text-sm rounded-xl hover:brightness-110 active:scale-[0.98] disabled:opacity-75 transition-transform shadow-[0_4px_20px_rgba(212,175,55,0.28)] flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {isProcessing ? (
-                    <span>جاري تأكيد وتسجيل الشحنة...</span>
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-black" />
+                      <span>جاري تأكيد وتسجيل الشحنة...</span>
+                    </>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4 fill-black" />
                       <span>تأكيد وشحن الطلب الآن</span>
                     </>
                   )}
-                </motion.button>
+                </button>
               </motion.form>
             </main>
           </motion.div>

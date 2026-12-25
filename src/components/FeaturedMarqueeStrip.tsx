@@ -6,16 +6,18 @@ interface FeaturedMarqueeStripProps {
   onSelectProduct: (product: Product) => void;
 }
 
-export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
+const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
   products,
   onSelectProduct
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const group1Ref = useRef<HTMLDivElement>(null);
   
   const offsetRef = useRef(0);
   const halfWidthRef = useRef(0);
   const isDraggingRef = useRef(false);
+  const isInViewRef = useRef(true);
   const startPointerXRef = useRef(0);
   const startOffsetRef = useRef(0);
   const hasDraggedRef = useRef(false);
@@ -28,13 +30,9 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
     return products.slice(0, 10);
   }, [products]);
 
-  // If no products exist, hide strip
-  if (selectedProducts.length === 0) {
-    return null;
-  }
-
   // 2. Build a compact solid block containing all products in sequence (minimum 10 items)
   const singleHalfBlock = useMemo(() => {
+    if (selectedProducts.length === 0) return [];
     const list = [...selectedProducts];
     const targetMin = 10;
     const repeats = Math.max(1, Math.ceil(targetMin / list.length));
@@ -55,8 +53,23 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
     }
   }, []);
 
-  // 3. Lightweight 60fps/120fps GPU Glide Loop (Auto-pauses when tab is hidden to save battery)
+  // Pause rAF loop automatically when the marquee scrolls off-screen
   useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isInViewRef.current = entries.some((entry) => entry.isIntersecting);
+      },
+      { threshold: 0.01 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [selectedProducts.length]);
+
+  // 3. Lightweight 60fps/120fps GPU Glide Loop (Auto-pauses when tab is hidden or off-screen)
+  useEffect(() => {
+    if (singleHalfBlock.length === 0) return;
     updateMeasurement();
     const handleResize = () => updateMeasurement();
     window.addEventListener('resize', handleResize, { passive: true });
@@ -66,7 +79,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
     const loop = () => {
       const halfW = halfWidthRef.current;
 
-      if (!document.hidden && !isDraggingRef.current && trackRef.current && halfW > 0) {
+      if (!document.hidden && isInViewRef.current && !isDraggingRef.current && trackRef.current && halfW > 0) {
         offsetRef.current += speed;
 
         // Continuous wrap-around
@@ -142,8 +155,13 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
     }
   };
 
+  // If no products exist, hide strip (after all hooks)
+  if (selectedProducts.length === 0) {
+    return null;
+  }
+
   return (
-    <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-1">
+    <div ref={containerRef} className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-1">
       {/* Outer Strip Frame with Luxury Gold Outline */}
       <div 
         dir="ltr"
@@ -154,7 +172,7 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
         onPointerCancel={handlePointerUp}
         style={{ 
           direction: 'ltr',
-          touchAction: 'none',
+          touchAction: 'pan-y',
           contain: 'content',
           transform: 'translateZ(0)'
         }}
@@ -221,3 +239,5 @@ export const FeaturedMarqueeStrip: React.FC<FeaturedMarqueeStripProps> = ({
     </div>
   );
 };
+
+export const FeaturedMarqueeStrip = React.memo(FeaturedMarqueeStripComponent);

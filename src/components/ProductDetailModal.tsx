@@ -185,14 +185,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         >
           {/* Animated Full-Screen Modal Content Container */}
           <motion.div
-            initial={{ scale: 0.96, y: 18 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.96, y: 14 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+            initial={{ y: 12 }}
+            animate={{ y: 0 }}
+            exit={{ y: 10 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className="relative z-10 w-full h-full flex flex-col overflow-hidden"
           >
             {/* Top Sticky Header Bar */}
-            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
               <div className="flex items-center gap-3">
                 <button
                   onClick={onClose}

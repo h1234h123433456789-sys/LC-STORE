@@ -63,17 +63,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="fixed inset-0 bg-black/60 md:bg-black/45 md:backdrop-blur-xs"
             onClick={onClose}
           />
 
-          {/* Premium Right-to-Left Sliding Panel with Spring Animation */}
+          {/* Premium Right-to-Left Sliding Panel */}
           <motion.div
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 300, mass: 0.85 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="relative w-full max-w-md bg-[#09090B] border-l border-[#D4AF37]/40 shadow-[0_0_60px_rgba(0,0,0,0.2)] flex flex-col justify-between h-[100dvh] max-h-[100dvh] z-10 text-right overflow-hidden text-neutral-100"
             onClick={(e) => e.stopPropagation()}
           >

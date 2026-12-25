@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
 import { Product, CartItem, User, Order, OrderAuditAction, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, isProductInStock, doesProductBelongToList, sortProductLists } from './types';
@@ -636,11 +636,12 @@ export default function App() {
   const [currency] = useState<'IQD' | 'USD'>('IQD');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
 
   useEffect(() => {
     setVisibleProductCount(6);
-  }, [activeCategory, activeListId, searchQuery, sortBy]);
+  }, [activeCategory, activeListId, deferredSearchQuery, sortBy]);
 
   // Customer Modals
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -658,12 +659,12 @@ export default function App() {
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((cur) => (cur === msg ? null : cur));
     }, 2800);
-  };
+  }, []);
 
   // Keep View & URL Hash in sync across page reloads
   useEffect(() => {
@@ -1299,19 +1300,28 @@ export default function App() {
   }, [productLists]);
 
   useEffect(() => {
-    sealLocalStorageSync('lc_cart', cart);
-    encryptLocalJson('lc_cart', cart).catch(() => {});
+    const timer = window.setTimeout(() => {
+      sealLocalStorageSync('lc_cart', cart);
+      encryptLocalJson('lc_cart', cart).catch(() => {});
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [cart]);
 
   useEffect(() => {
-    sealLocalStorageSync('lc_orders', orders);
-    encryptLocalJson('lc_orders', orders).catch(() => {});
+    const timer = window.setTimeout(() => {
+      sealLocalStorageSync('lc_orders', orders);
+      encryptLocalJson('lc_orders', orders).catch(() => {});
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [orders]);
 
   useEffect(() => {
     if (user) {
-      sealLocalStorageSync('lc_user_session', user);
-      encryptLocalJson('lc_user_session', user).catch(() => {});
+      const timer = window.setTimeout(() => {
+        sealLocalStorageSync('lc_user_session', user);
+        encryptLocalJson('lc_user_session', user).catch(() => {});
+      }, 0);
+      return () => window.clearTimeout(timer);
     } else {
       clearEncryptedLocalStorage('lc_user_session');
     }
@@ -1580,7 +1590,7 @@ export default function App() {
       ];
     });
 
-    if (!user) {
+    if (!userRef.current) {
       setAuthReason('لتأكيد عملية الشراء والتوصيل لموقعك، يرجى تسجيل الدخول برقم هاتفك أولاً');
       setPendingCheckoutAfterAuth(true);
       setIsAuthOpen(true);
@@ -1588,6 +1598,33 @@ export default function App() {
       setIsCheckoutOpen(true);
     }
   };
+
+  // Stable refs + callbacks so React.memo(ProductCard) avoids re-rendering unchanged cards on keystrokes/toasts/modals
+  const handleAddToCartRef = useRef(handleAddToCart);
+  handleAddToCartRef.current = handleAddToCart;
+  const handleBuyNowRef = useRef(handleBuyNow);
+  handleBuyNowRef.current = handleBuyNow;
+
+  const handleQuickViewCard = useCallback((p: Product) => {
+    setSelectedProduct(p);
+  }, []);
+
+  const handleAddToCartCard = useCallback((p: Product, selectedOption?: string) => {
+    handleAddToCartRef.current(p, 1, selectedOption);
+  }, []);
+
+  const handleBuyNowCard = useCallback((p: Product, selectedOption?: string) => {
+    handleBuyNowRef.current(p, 1, selectedOption);
+  }, []);
+
+  const handleOpenZoomCard = useCallback((images: string[], initialIndex: number, title: string) => {
+    setLightboxState({
+      isOpen: true,
+      images,
+      initialIndex,
+      title
+    });
+  }, []);
 
   // User auth
   const handleLoginSuccess = (loggedInUser: User) => {
@@ -1626,11 +1663,16 @@ export default function App() {
     const authoritativeSubtotal = integrity.correctSubtotalUSD;
     const isFreeShipping = freeShippingConfig.enabled && authoritativeSubtotal >= freeShippingConfig.minOrderAmountIQD;
     const verifiedShipping = isFreeShipping ? 0 : Math.max(0, Number(newOrder.shippingUSD) || 0);
+    const compactItems = enforced.items.map((item) => {
+      if (!item?.product) return item;
+      const { images: _dropImages, description: _dropDesc, ...compactProduct } = item.product;
+      return { ...item, product: compactProduct as Product };
+    });
     const verifiedOrder: Order = {
       ...newOrder,
       ownerUid: newOrder.ownerUid || user?.uid || user?.id,
       userId: newOrder.userId || user?.id,
-      items: enforced.items,
+      items: compactItems,
       subtotalUSD: authoritativeSubtotal,
       shippingUSD: verifiedShipping,
       totalUSD: authoritativeSubtotal,
@@ -2376,7 +2418,7 @@ export default function App() {
       return true;
     });
 
-    const trimmedQuery = searchQuery.trim();
+    const trimmedQuery = deferredSearchQuery.trim();
     if (trimmedQuery) {
       const smartMatches = searchProductsSmart(baseFiltered, trimmedQuery);
       const hasSimilarOnly = smartMatches.length > 0 && smartMatches.every((m) => !m.allRequiredMatched);
@@ -2401,7 +2443,7 @@ export default function App() {
       );
     });
     return { filteredProducts: sorted, isSimilarSearchFallback: false };
-  }, [inStockStoreProducts, activeListId, productLists, activeCategory, searchQuery, sortBy, shuffleSeed]);
+  }, [inStockStoreProducts, activeListId, productLists, activeCategory, deferredSearchQuery, sortBy, shuffleSeed]);
 
   const totalCartCount = cart.reduce((sum, item) => sum + (item?.quantity || 0), 0);
 
@@ -2502,7 +2544,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -14, scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 360, damping: 24 }}
-            className="fixed top-16 left-1/2 -translate-x-1/2 z-[110] px-4 py-2.5 rounded-2xl bg-[#0A0A0E]/95 backdrop-blur-md border-2 border-[#D4AF37] text-neutral-100 text-xs font-extrabold shadow-[0_12px_36px_rgba(0,0,0,0.12)] flex items-center gap-2.5 max-w-[92vw]"
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-[110] px-4 py-2.5 rounded-2xl bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-2 border-[#D4AF37] text-neutral-100 text-xs font-extrabold shadow-[0_12px_36px_rgba(0,0,0,0.12)] flex items-center gap-2.5 max-w-[92vw]"
           >
             <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span>{toastMessage}</span>
@@ -2800,17 +2842,10 @@ export default function App() {
                     index={idx}
                     currency={currency}
                     freeShippingConfig={freeShippingConfig}
-                    onQuickView={(p) => setSelectedProduct(p)}
-                    onAddToCart={(p, selectedOption) => handleAddToCart(p, 1, selectedOption)}
-                    onBuyNow={(p, selectedOption) => handleBuyNow(p, 1, selectedOption)}
-                    onOpenZoom={(images, initialIndex, title) => {
-                      setLightboxState({
-                        isOpen: true,
-                        images,
-                        initialIndex,
-                        title
-                      });
-                    }}
+                    onQuickView={handleQuickViewCard}
+                    onAddToCart={handleAddToCartCard}
+                    onBuyNow={handleBuyNowCard}
+                    onOpenZoom={handleOpenZoomCard}
                   />
                 ))}
             </div>

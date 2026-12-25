@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Eye, ShoppingBag, Zap, Maximize2, Images, Package } from 'lucide-react';
 import { Product, FreeShippingConfig, getProductVariants } from '../types';
 import { formatPrice } from '../utils/formatters';
@@ -27,7 +27,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
 }) => {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
 
-  const variants = getProductVariants(product);
+  const variants = useMemo(() => getProductVariants(product), [product]);
   const firstAvailableVariant = variants.find((v) => v.stockCount > 0) || variants[0];
 
   const [selectedOption, setSelectedOption] = useState<string>(() => firstAvailableVariant?.name || '');
@@ -41,13 +41,15 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
   const effectiveSelectedOption = activeVariant?.name;
 
   // Build complete image list including variant images
-  const baseImages = product.images && product.images.length > 0 ? product.images : [product.image];
-  const imagesList = Array.from(
-    new Set([
-      ...baseImages,
-      ...variants.map((v) => v.image).filter((img): img is string => Boolean(img && img.trim()))
-    ])
-  );
+  const imagesList = useMemo(() => {
+    const baseImages = product.images && product.images.length > 0 ? product.images : [product.image];
+    return Array.from(
+      new Set([
+        ...baseImages,
+        ...variants.map((v) => v.image).filter((img): img is string => Boolean(img && img.trim()))
+      ])
+    );
+  }, [product.images, product.image, variants]);
 
   // Switch displayed card image immediately if the selected variant has a linked image
   const displayedImage = activeVariant?.image || product.image;

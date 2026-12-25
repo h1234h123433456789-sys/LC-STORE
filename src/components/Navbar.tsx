@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ShoppingBag, 
@@ -93,13 +93,16 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   }, [isSearchOpen]);
 
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
   const quickSearchMatches = useMemo(() => {
-    const q = searchQuery.trim();
+    if (!isSearchOpen) return [];
+    const q = deferredSearchQuery.trim();
     if (!q) return [];
     return searchProductsSmart(searchProducts, q)
       .slice(0, 6)
       .map((m) => m.product);
-  }, [searchProducts, searchQuery]);
+  }, [isSearchOpen, searchProducts, deferredSearchQuery]);
 
   const handleSubmitSearch = (e: React.FormEvent) => {
     e.preventDefault();

@@ -1415,13 +1415,15 @@ export async function saveVerifiedUserProfile({
   };
 }
 
-// Check if the customer is blocked before placing orders
+// Check if the customer is blocked before placing orders (with fast timeout so checkout never stalls on slow mobile networks)
 export async function checkCustomerBlocked(uidOrFallback?: string): Promise<{ isBlocked: boolean; reason?: string }> {
   const targetUid = uidOrFallback || auth.currentUser?.uid;
   if (!targetUid || isQuotaExceededInSession()) return { isBlocked: false };
   try {
-    const snap = await getDoc(doc(db, 'users', targetUid));
-    if (snap.exists()) {
+    const fetchPromise = getDoc(doc(db, 'users', targetUid));
+    const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
+    const snap = await Promise.race([fetchPromise, timeoutPromise]);
+    if (snap && snap.exists()) {
       const data = snap.data() as UserAccountData;
       if (data.isBlocked) {
         return { isBlocked: true, reason: data.blockReason || undefined };

@@ -334,6 +334,10 @@ function extractTokens(raw: string): string[] {
   return Array.from(tokens);
 }
 
+// Reusable typed-array buffers for zero-allocation Levenshtein distance checks
+let levPrev = new Int32Array(64);
+let levCurr = new Int32Array(64);
+
 // Fast Levenshtein distance with early cutoff
 function editDistanceWithin(a: string, b: string, maxDist: number): boolean {
   if (a === b) return true;
@@ -341,8 +345,14 @@ function editDistanceWithin(a: string, b: string, maxDist: number): boolean {
   const lenB = b.length;
   if (Math.abs(lenA - lenB) > maxDist) return false;
 
-  let prev = new Array<number>(lenB + 1);
-  let curr = new Array<number>(lenB + 1);
+  if (lenB + 1 > levPrev.length) {
+    const newSize = Math.max(lenB + 1, levPrev.length * 2);
+    levPrev = new Int32Array(newSize);
+    levCurr = new Int32Array(newSize);
+  }
+
+  let prev = levPrev;
+  let curr = levCurr;
   for (let j = 0; j <= lenB; j++) prev[j] = j;
 
   for (let i = 1; i <= lenA; i++) {
@@ -373,9 +383,17 @@ interface QueryGroup {
   softVariants: Set<string>;
 }
 
+let lastRawQuery = '';
+let lastQueryGroups: QueryGroup[] = [];
+
 function buildQueryGroups(rawQuery: string): QueryGroup[] {
+  if (rawQuery === lastRawQuery) return lastQueryGroups;
   let working = normalizeSearchText(rawQuery);
-  if (!working) return [];
+  if (!working) {
+    lastRawQuery = rawQuery;
+    lastQueryGroups = [];
+    return [];
+  }
 
   const groups: QueryGroup[] = [];
   const consumedPhrases = new Set<string>();
@@ -478,6 +496,8 @@ function buildQueryGroups(rawQuery: string): QueryGroup[] {
     }
   }
 
+  lastRawQuery = rawQuery;
+  lastQueryGroups = groups;
   return groups;
 }
 

@@ -38,7 +38,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
           className="fixed inset-0 z-[120] w-full h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
         >
           {/* Top Header */}
-          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
             <button
               onClick={onClose}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-all cursor-pointer active:scale-95"
@@ -54,10 +54,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
 
           <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center relative z-10">
             <motion.div
-              initial={{ scale: 0.94, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.94, y: 12 }}
-              transition={{ type: 'spring', damping: 26, stiffness: 300 }}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="relative w-full max-w-lg bg-[#121218] border border-[#D4AF37]/45 rounded-2xl shadow-lg p-6 sm:p-8 text-right"
             >
               {/* Success Icon Badge */}
