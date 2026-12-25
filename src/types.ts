@@ -178,6 +178,33 @@ export interface OrderAuditLog {
   createdAtMs: number;
 }
 
+export interface ProfitSettlementOrderSummary {
+  orderNumber: string;
+  customerName: string;
+  city: string;
+  revenueIQD: number;
+  costIQD: number;
+  netProfitIQD: number;
+  itemsCount: number;
+  createdAt: string;
+}
+
+export interface ProfitSettlement {
+  id: string;
+  settledAt: string;
+  settledAtMs: number;
+  periodStart: string;
+  periodEnd: string;
+  ordersCount: number;
+  itemsCount: number;
+  revenueIQD: number;
+  costIQD: number;
+  netProfitIQD: number;
+  settledBy?: string;
+  note?: string;
+  ordersSnapshot?: ProfitSettlementOrderSummary[];
+}
+
 export interface FreeShippingConfig {
   enabled: boolean;
   minOrderAmountIQD: number; // Minimum order subtotal in IQD to unlock free shipping

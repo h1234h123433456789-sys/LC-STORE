@@ -51,9 +51,11 @@ import {
   Truck,
   Minus,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  History,
+  Calendar
 } from 'lucide-react';
-import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
+import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProfitSettlement, ProfitSettlementOrderSummary, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from '../utils/formatters';
 import { compressImageFile, estimateDataUrlBytes, getOptimizedImageUrl, prepareHighQualityImageDataUrl, uploadImageToImageKit } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
@@ -74,6 +76,7 @@ import {
   saveAdminStaffToFirestore,
   getAdminStaffFromFirestore,
   fetchOrderAuditLogsPage,
+  fetchProfitSettlementsFromServer,
   isQuotaExceededInSession,
   bumpCatalogMetaVersion
 } from '../lib/firebase';
@@ -135,6 +138,7 @@ interface AdminPortalProps {
     costPriceIQD: number;
   }) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => void;
+  onClearDeliveredProfits?: (settlement?: ProfitSettlement, orderIds?: string[]) => Promise<number> | Promise<void> | void;
   freeShippingConfig?: FreeShippingConfig;
   onUpdateFreeShippingConfig?: (config: FreeShippingConfig) => void;
   onRefreshData?: () => Promise<void>;
@@ -167,6 +171,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onUpdateOrderPricing,
   onUpdateDeliveredItemCost,
   onDeleteOrder,
+  onClearDeliveredProfits,
   freeShippingConfig = { enabled: true, minOrderAmountIQD: 50000 },
   onUpdateFreeShippingConfig,
   onRefreshData,
@@ -250,8 +255,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [adminConfirmPinInput, setAdminConfirmPinInput] = useState('');
   const [adminResetPinError, setAdminResetPinError] = useState<string | null>(null);
 
-  // Active View Tab (orders | delivered | products | outofstock | add | lists | accounts | staff | audit)
-  const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'products' | 'outofstock' | 'add' | 'lists' | 'accounts' | 'staff' | 'audit'>('orders');
+  // Active View Tab (orders | delivered | profitHistory | products | outofstock | add | lists | accounts | staff | audit)
+  const [activeTab, setActiveTab] = useState<'orders' | 'delivered' | 'profitHistory' | 'products' | 'outofstock' | 'add' | 'lists' | 'accounts' | 'staff' | 'audit'>('orders');
   const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered'>('all');
   const [orderSearchTerm, setOrderSearchTerm] = useState('');
   const [deliveredSearchTerm, setDeliveredSearchTerm] = useState('');
@@ -259,6 +264,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [showMissingCostList, setShowMissingCostList] = useState(false);
   const [quickCostDrafts, setQuickCostDrafts] = useState<Record<string, string>>({});
   const [savingQuickCostKey, setSavingQuickCostKey] = useState<string | null>(null);
+  const [isClearProfitsModalOpen, setIsClearProfitsModalOpen] = useState(false);
+  const [isClearingProfits, setIsClearingProfits] = useState(false);
+  const [clearProfitsNote, setClearProfitsNote] = useState('');
+  const [profitSettlements, setProfitSettlements] = useState<ProfitSettlement[]>(() => {
+    try {
+      const raw = localStorage.getItem('lc_profit_settlements');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isLoadingProfitHistory, setIsLoadingProfitHistory] = useState(false);
+  const [hasLoadedProfitHistory, setHasLoadedProfitHistory] = useState(false);
+  const [expandedSettlementIds, setExpandedSettlementIds] = useState<Record<string, boolean>>({});
   const [bgPushState, setBgPushState] = useState<{
     checked: boolean;
     supported: boolean;
@@ -285,6 +306,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       active = false;
     };
   }, [isAuthenticated]);
+
+  const loadProfitSettlements = async (force = false) => {
+    if (isLoadingProfitHistory && !force) return;
+    setIsLoadingProfitHistory(true);
+    try {
+      const remote = await fetchProfitSettlementsFromServer();
+      setProfitSettlements(remote);
+      setHasLoadedProfitHistory(true);
+      try {
+        localStorage.setItem('lc_profit_settlements', JSON.stringify(remote.slice(0, 100)));
+      } catch {
+        // ignore storage errors
+      }
+    } catch (e) {
+      console.warn('Failed to load profit settlements:', e);
+    } finally {
+      setIsLoadingProfitHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated || activeTab !== 'profitHistory' || hasLoadedProfitHistory) return;
+    loadProfitSettlements(false);
+  }, [isAuthenticated, activeTab, hasLoadedProfitHistory]);
 
   const handleEnableBackgroundPush = async () => {
     setBgPushBusy(true);
@@ -2693,6 +2738,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </span>
             </button>
 
+            {/* Dedicated Monthly Profit Settlements Archive Tab */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('profitHistory')}
+              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === 'profitHistory'
+                  ? 'gold-gradient-bg text-black border border-[#D4AF37] shadow-sm'
+                  : 'text-neutral-400 hover:text-[#E8C96D] hover:bg-[#09090B]'
+              }`}
+            >
+              <History className={`w-3.5 h-3.5 ${activeTab === 'profitHistory' ? 'text-black' : 'text-[#D4AF37]'}`} />
+              <span>سجل الأرباح</span>
+              {profitSettlements.length > 0 && (
+                <span className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded-full ${
+                  activeTab === 'profitHistory'
+                    ? 'bg-black/15 text-black'
+                    : 'bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40'
+                }`}>
+                  {profitSettlements.length}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setActiveTab('products')}
@@ -3658,16 +3726,40 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
 
                 {/* Big Profit Counter Display */}
-                <div className="w-full lg:w-auto p-4 sm:p-5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-center space-y-1 shrink-0 shadow-xs">
-                  <span className="text-xs text-emerald-300 font-bold block">صافي الربح (بعد خصم التكلفة والتوصيل):</span>
-                  <div className={`text-3xl sm:text-4xl font-black font-mono tracking-tight tabular-nums ${
-                    totalDeliveredNetProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'
-                  }`}>
-                    {formatPrice(totalDeliveredNetProfitIQD, 'IQD')}
+                <div className="w-full lg:w-auto flex flex-col gap-2.5 shrink-0">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-center space-y-1 shadow-xs">
+                    <span className="text-xs text-emerald-300 font-bold block">صافي الربح (بعد خصم التكلفة والتوصيل):</span>
+                    <div className={`text-3xl sm:text-4xl font-black font-mono tracking-tight tabular-nums ${
+                      totalDeliveredNetProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'
+                    }`}>
+                      {formatPrice(totalDeliveredNetProfitIQD, 'IQD')}
+                    </div>
+                    <div className="text-[11px] text-neutral-400 font-medium">
+                      من إجمالي <strong className="text-neutral-100 font-mono">{deliveredOrdersList.length}</strong> طلب مكتمل
+                    </div>
                   </div>
-                  <div className="text-[11px] text-neutral-400 font-medium">
-                    من إجمالي <strong className="text-neutral-100 font-mono">{deliveredOrdersList.length}</strong> طلب مكتمل
-                  </div>
+
+                  {onClearDeliveredProfits && (
+                    <button
+                      type="button"
+                      disabled={deliveredOrdersList.length === 0 || isClearingProfits}
+                      onClick={() => setIsClearProfitsModalOpen(true)}
+                      className="w-full px-4 py-2.5 rounded-xl bg-red-950/60 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/45 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                      title={deliveredOrdersList.length === 0 ? 'لا توجد أرباح أو طلبات مستلمة للتصفية' : 'حفظ أرباح هذا الشهر في سجل الأرباح وتصفير الخانة الحالية'}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>تصفية الأرباح والطلبات</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('profitHistory')}
+                    className="w-full px-4 py-2 rounded-xl bg-[#09090B] hover:bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/35 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <History className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>عرض سجل الأرباح ({profitSettlements.length})</span>
+                  </button>
                 </div>
               </div>
 
@@ -3884,6 +3976,164 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Confirmation Modal: Clear Monthly Profits & Delivered Orders */}
+            {isClearProfitsModalOpen && (
+              <div
+                className="fixed inset-0 z-[160] bg-black/75 flex items-center justify-center p-4"
+                onClick={() => {
+                  if (!isClearingProfits) setIsClearProfitsModalOpen(false);
+                }}
+              >
+                <div
+                  className="w-full max-w-md bg-[#121218] border-2 border-red-500/50 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-red-950/70 border border-red-500/45 flex items-center justify-center text-red-400 shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-base font-black text-neutral-100">
+                        تصفية وترحيل الأرباح إلى السجل
+                      </h3>
+                      <p className="text-xs text-neutral-400 leading-relaxed">
+                        راح تنحفظ كل أرقام هذا الشهر وتفاصيل الطلبات بتاريخ التصفير داخل خانة «سجل الأرباح» قبل ما تتصفر الخانة الحالية.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-400">عدد الطلبات التي ستُرحّل:</span>
+                      <strong className="text-[#E8C96D] font-mono">{deliveredOrdersList.length} طلب</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-400">إجمالي المبيعات:</span>
+                      <strong className="text-[#E8C96D] font-mono">{formatPrice(totalDeliveredRevenueIQD, 'IQD')}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-400">تكلفة المنتجات:</span>
+                      <strong className="text-amber-200 font-mono">{formatPrice(totalDeliveredCostIQD, 'IQD')}</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-400">صافي الربح:</span>
+                      <strong className="text-emerald-300 font-mono">{formatPrice(totalDeliveredNetProfitIQD, 'IQD')}</strong>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-neutral-300 block">
+                      ملاحظة التصفية (اختياري)
+                    </label>
+                    <input
+                      type="text"
+                      value={clearProfitsNote}
+                      onChange={(e) => setClearProfitsNote(e.target.value)}
+                      maxLength={250}
+                      placeholder="مثال: أرباح شهر كانون الأول 2026"
+                      className="w-full px-3 py-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] text-xs text-neutral-100 placeholder-neutral-400 outline-none"
+                    />
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/35 text-[11px] text-emerald-200 leading-relaxed">
+                    اطمئن: الأرباح ما تضيع — راح تبقى محفوظة للأبد بتاريخ التصفير في خانة «سجل الأرباح». والمخزون ما يتغيّر، والطلبات الجديدة أو قيد التجهيز تبقى بمكانها.
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isClearingProfits}
+                      onClick={() => setIsClearProfitsModalOpen(false)}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-[#09090B] hover:bg-[#1C1A13] border border-[#D4AF37]/35 text-neutral-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isClearingProfits}
+                      onClick={async () => {
+                        if (!onClearDeliveredProfits || isClearingProfits || deliveredOrdersList.length === 0) return;
+                        setIsClearingProfits(true);
+                        try {
+                          const now = new Date();
+                          const nowMs = now.getTime();
+                          const sortedDates = deliveredOrdersList
+                            .map((o) => o.createdAt || '')
+                            .filter(Boolean)
+                            .sort();
+                          const periodStart = sortedDates[0] || now.toISOString();
+                          const periodEnd = sortedDates[sortedDates.length - 1] || now.toISOString();
+
+                          const ordersSnapshot: ProfitSettlementOrderSummary[] = deliveredOrdersList
+                            .slice(0, 100)
+                            .map((ord) => {
+                              const fin = getOrderFinancials(ord);
+                              const rev = getOrderProductsSubtotalIQD(ord);
+                              const itemsCnt = (ord.items || []).reduce(
+                                (sum, it) => sum + Math.max(1, Number(it?.quantity) || 1),
+                                0
+                              );
+                              return {
+                                orderNumber: String(ord.orderNumber || ''),
+                                customerName: String(ord.customer?.name || 'زبون'),
+                                city: String(ord.customer?.city || ''),
+                                revenueIQD: Math.round(rev),
+                                costIQD: Math.round(fin.costTotal),
+                                netProfitIQD: Math.round(rev - fin.costTotal),
+                                itemsCount: itemsCnt,
+                                createdAt: String(ord.createdAt || now.toISOString())
+                              };
+                            });
+
+                          const settlement: ProfitSettlement = {
+                            id: `stl-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+                            settledAt: now.toISOString(),
+                            settledAtMs: nowMs,
+                            periodStart,
+                            periodEnd,
+                            ordersCount: deliveredOrdersList.length,
+                            itemsCount: totalDeliveredItemsCount,
+                            revenueIQD: Math.round(totalDeliveredRevenueIQD),
+                            costIQD: Math.round(totalDeliveredCostIQD),
+                            netProfitIQD: Math.round(totalDeliveredNetProfitIQD),
+                            settledBy: currentStaffSession?.name || 'المدير',
+                            ...(clearProfitsNote.trim() ? { note: clearProfitsNote.trim() } : {}),
+                            ordersSnapshot
+                          };
+
+                          const deliveredIds = deliveredOrdersList.map((o) => o.id).filter(Boolean);
+                          await onClearDeliveredProfits(settlement, deliveredIds);
+                          setProfitSettlements((prev) => [
+                            settlement,
+                            ...prev.filter((s) => s && s.id !== settlement.id)
+                          ]);
+                          setHasLoadedProfitHistory(true);
+                          setClearProfitsNote('');
+                          setDeliveredSearchTerm('');
+                          setIsClearProfitsModalOpen(false);
+                        } finally {
+                          setIsClearingProfits(false);
+                        }
+                      }}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {isClearingProfits ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>جاري الحفظ والتصفية...</span>
+                        </>
+                      ) : (
+                        <>
+                          <History className="w-3.5 h-3.5" />
+                          <span>حفظ وتصفية الآن</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Filter & Search Bar for Delivered Orders */}
             <div className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-4 space-y-3.5 shadow-sm">
@@ -4146,6 +4396,252 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
           </div>
         )}
+
+        {/* ================= TAB: MONTHLY PROFIT SETTLEMENTS ARCHIVE ================= */}
+        {activeTab === 'profitHistory' && (() => {
+          const allArchivedNetProfit = profitSettlements.reduce((sum, s) => sum + (Number(s?.netProfitIQD) || 0), 0);
+          const allArchivedRevenue = profitSettlements.reduce((sum, s) => sum + (Number(s?.revenueIQD) || 0), 0);
+          const allArchivedCost = profitSettlements.reduce((sum, s) => sum + (Number(s?.costIQD) || 0), 0);
+          const allArchivedOrders = profitSettlements.reduce((sum, s) => sum + (Number(s?.ordersCount) || 0), 0);
+
+          const formatHistoryDate = (iso: string | undefined) => {
+            if (!iso) return '—';
+            try {
+              const d = new Date(iso);
+              if (isNaN(d.getTime())) return String(iso);
+              return d.toLocaleDateString('ar-IQ', {
+                numberingSystem: 'latn',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              } as Intl.DateTimeFormatOptions);
+            } catch {
+              return String(iso);
+            }
+          };
+
+          const formatHistoryShortDate = (iso: string | undefined) => {
+            if (!iso) return '—';
+            try {
+              const d = new Date(iso);
+              if (isNaN(d.getTime())) return String(iso);
+              return d.toLocaleDateString('ar-IQ', {
+                numberingSystem: 'latn',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+              } as Intl.DateTimeFormatOptions);
+            } catch {
+              return String(iso);
+            }
+          };
+
+          const formatEN = (val: number) => `${Math.round(Number(val) || 0).toLocaleString('en-US')} د.ع`;
+
+          return (
+            <div key="tab-profit-history" className="space-y-5 animate-mac-tab text-right">
+              {/* Summary Header Banner */}
+              <div className="rounded-3xl bg-[#121218] border border-[#D4AF37]/40 p-5 sm:p-6 shadow-sm space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40 text-xs font-bold">
+                      <History className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>أرشيف محفوظ دائماً</span>
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-black text-neutral-100">
+                      سجل الأرباح والتصفيات الشهرية
+                    </h2>
+                    <p className="text-xs text-neutral-400 leading-relaxed max-w-xl">
+                      كل مرة تصفر بيها خانة الأرباح ينحفظ هنا سجل ثابت بتاريخ التصفير مع تفاصيل المبيعات والتكلفة وصافي الربح وقائمة الطلبات.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isLoadingProfitHistory}
+                    onClick={() => loadProfitSettlements(true)}
+                    className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#09090B] hover:bg-[#1C1A13] border border-[#D4AF37]/40 text-[#E8C96D] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className={`w-3.5 h-3.5 text-[#D4AF37] ${isLoadingProfitHistory ? 'animate-spin' : ''}`} />
+                    <span>تحديث السجل</span>
+                  </button>
+                </div>
+
+                {/* All-time archived totals */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-[#D4AF37]/20">
+                  <div className="p-3.5 rounded-xl bg-[#09090B] border border-emerald-500/35 space-y-1">
+                    <span className="text-[11px] text-emerald-300 font-semibold block">مجموع الأرباح المؤرشفة</span>
+                    <div className={`text-lg font-black font-mono ${allArchivedNetProfit >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                      {formatEN(allArchivedNetProfit)}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 space-y-1">
+                    <span className="text-[11px] text-neutral-400 font-semibold block">إجمالي المبيعات</span>
+                    <div className="text-lg font-black text-[#E8C96D] font-mono">
+                      {formatEN(allArchivedRevenue)}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-[#09090B] border border-amber-500/35 space-y-1">
+                    <span className="text-[11px] text-amber-300 font-semibold block">إجمالي التكلفة</span>
+                    <div className="text-lg font-black text-amber-200 font-mono">
+                      {formatEN(allArchivedCost)}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 space-y-1">
+                    <span className="text-[11px] text-neutral-400 font-semibold block">التصفيات / الطلبات</span>
+                    <div className="text-lg font-black text-neutral-100 font-mono">
+                      {profitSettlements.length} / {allArchivedOrders}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Loading / Empty / List */}
+              {isLoadingProfitHistory && profitSettlements.length === 0 ? (
+                <div className="bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-10 text-center space-y-2">
+                  <Loader2 className="w-7 h-7 animate-spin text-[#D4AF37] mx-auto" />
+                  <p className="text-xs text-neutral-400">جاري تحميل سجل الأرباح...</p>
+                </div>
+              ) : profitSettlements.length === 0 ? (
+                <div className="bg-[#121218] border border-[#D4AF37]/30 rounded-2xl p-10 text-center space-y-2.5">
+                  <div className="w-12 h-12 rounded-2xl bg-[#1C1A13] border border-[#D4AF37]/35 flex items-center justify-center mx-auto text-[#D4AF37]">
+                    <History className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-sm font-black text-neutral-100">لا توجد تصفيات مسجلة بعد</h3>
+                  <p className="text-xs text-neutral-400 max-w-md mx-auto leading-relaxed">
+                    من تضغط «تصفية الأرباح والطلبات» بخانة الطلبات المستلمة والأرباح، راح ينحفظ التقرير الكامل هنا تلقائياً بتاريخ التصفير.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {profitSettlements.map((stl) => {
+                    const isExpanded = Boolean(expandedSettlementIds[stl.id]);
+                    const snapshot = Array.isArray(stl.ordersSnapshot) ? stl.ordersSnapshot : [];
+                    return (
+                      <div
+                        key={stl.id}
+                        className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl overflow-hidden shadow-sm"
+                      >
+                        <div className="p-4 sm:p-5 space-y-4">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1C1A13] border border-[#D4AF37]/40 text-[#E8C96D] text-xs font-extrabold">
+                                  <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                  <span>تاريخ التصفير: {formatHistoryDate(stl.settledAt)}</span>
+                                </span>
+                                {stl.settledBy && (
+                                  <span className="px-2 py-0.5 rounded-md bg-[#09090B] border border-[#D4AF37]/25 text-[10px] text-neutral-300 font-bold">
+                                    بواسطة: {stl.settledBy}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="text-[11px] text-neutral-400 flex items-center gap-2 flex-wrap">
+                                <span>
+                                  الفترة: {formatHistoryShortDate(stl.periodStart)} إلى {formatHistoryShortDate(stl.periodEnd)}
+                                </span>
+                                <span>•</span>
+                                <span className="font-mono text-neutral-200 font-bold">{stl.ordersCount} طلب</span>
+                                <span>•</span>
+                                <span className="font-mono text-neutral-200 font-bold">{stl.itemsCount} قطعة</span>
+                              </div>
+
+                              {stl.note && (
+                                <p className="text-xs text-[#E8C96D] font-semibold bg-[#09090B] border border-[#D4AF37]/20 rounded-lg px-2.5 py-1.5 inline-block">
+                                  {stl.note}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="px-4 py-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-center shrink-0">
+                              <span className="text-[10px] text-emerald-300 font-bold block">صافي الربح</span>
+                              <div className={`text-xl font-black font-mono ${stl.netProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                                {formatEN(stl.netProfitIQD)}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-3 border-t border-[#D4AF37]/15 text-xs">
+                            <div className="p-2.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/20 flex items-center justify-between">
+                              <span className="text-neutral-400">المبيعات:</span>
+                              <strong className="text-[#E8C96D] font-mono">{formatEN(stl.revenueIQD)}</strong>
+                            </div>
+                            <div className="p-2.5 rounded-xl bg-[#09090B] border border-amber-500/25 flex items-center justify-between">
+                              <span className="text-amber-300">التكلفة:</span>
+                              <strong className="text-amber-200 font-mono">{formatEN(stl.costIQD)}</strong>
+                            </div>
+                            <div className="p-2.5 rounded-xl bg-[#09090B] border border-emerald-500/25 flex items-center justify-between col-span-2 sm:col-span-1">
+                              <span className="text-emerald-300">الصافي:</span>
+                              <strong className={`font-mono ${stl.netProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                                {formatEN(stl.netProfitIQD)}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {snapshot.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSettlementIds((prev) => ({ ...prev, [stl.id]: !prev[stl.id] }))
+                              }
+                              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#09090B] hover:bg-[#1C1A13] border border-[#D4AF37]/30 text-neutral-200 text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-[#D4AF37]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#D4AF37]" />}
+                              <span>
+                                {isExpanded ? 'إخفاء تفاصيل الطلبات' : `عرض تفاصيل الطلبات (${snapshot.length})`}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isExpanded && snapshot.length > 0 && (
+                          <div className="border-t border-[#D4AF37]/25 bg-[#09090B] p-3 sm:p-4 overflow-x-auto">
+                            <table className="w-full text-right text-xs min-w-[560px]">
+                              <thead>
+                                <tr className="text-neutral-400 border-b border-[#D4AF37]/20">
+                                  <th className="py-2 px-2 font-bold">رقم الطلب</th>
+                                  <th className="py-2 px-2 font-bold">الزبون</th>
+                                  <th className="py-2 px-2 font-bold">المحافظة</th>
+                                  <th className="py-2 px-2 font-bold">المبيعات</th>
+                                  <th className="py-2 px-2 font-bold">التكلفة</th>
+                                  <th className="py-2 px-2 font-bold">الربح</th>
+                                  <th className="py-2 px-2 font-bold">التاريخ</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {snapshot.map((row, idx) => (
+                                  <tr key={`${stl.id}-${idx}`} className="border-b border-[#D4AF37]/10 last:border-b-0">
+                                    <td className="py-2 px-2 font-mono text-[#E8C96D] font-bold">{row.orderNumber}</td>
+                                    <td className="py-2 px-2 text-neutral-100 font-semibold">{row.customerName}</td>
+                                    <td className="py-2 px-2 text-neutral-400">{row.city || '—'}</td>
+                                    <td className="py-2 px-2 font-mono text-neutral-200">{formatEN(row.revenueIQD)}</td>
+                                    <td className="py-2 px-2 font-mono text-amber-200">{formatEN(row.costIQD)}</td>
+                                    <td className={`py-2 px-2 font-mono font-bold ${row.netProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                                      {formatEN(row.netProfitIQD)}
+                                    </td>
+                                    <td className="py-2 px-2 font-mono text-neutral-400">{formatHistoryShortDate(row.createdAt)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {stl.ordersCount > snapshot.length && (
+                              <p className="text-[10.5px] text-neutral-400 pt-2 text-center">
+                                تم حفظ تفاصيل أحدث {snapshot.length} طلب من أصل {stl.ordersCount} طلب داخل هذا السجل، والإجمالي محسوب للكل.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ================= TAB 2: PRODUCTS LIST & INVENTORY EDIT ================= */}
         {activeTab === 'products' && (

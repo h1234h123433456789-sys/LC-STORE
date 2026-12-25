@@ -197,6 +197,35 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
+    function isValidProfitSettlement(data) {
+      return data.keys().hasAll([
+          'id', 'settledAt', 'settledAtMs', 'periodStart', 'periodEnd',
+          'ordersCount', 'itemsCount', 'revenueIQD', 'costIQD', 'netProfitIQD'
+        ])
+        && data.keys().hasOnly([
+          'id', 'settledAt', 'settledAtMs', 'periodStart', 'periodEnd',
+          'ordersCount', 'itemsCount', 'revenueIQD', 'costIQD', 'netProfitIQD',
+          'settledBy', 'note', 'ordersSnapshot'
+        ])
+        && isValidId(data.id)
+        && data.settledAt is string && data.settledAt.size() >= 1 && data.settledAt.size() <= 64
+        && data.settledAtMs is number && data.settledAtMs > 0
+        && data.periodStart is string && data.periodStart.size() <= 64
+        && data.periodEnd is string && data.periodEnd.size() <= 64
+        && data.ordersCount is number && data.ordersCount >= 1 && data.ordersCount <= 100000
+        && data.itemsCount is number && data.itemsCount >= 0 && data.itemsCount <= 1000000
+        && data.revenueIQD is number && data.revenueIQD >= 0 && data.revenueIQD <= 1000000000
+        && data.costIQD is number && data.costIQD >= 0 && data.costIQD <= 1000000000
+        && data.netProfitIQD is number && data.netProfitIQD >= -1000000000 && data.netProfitIQD <= 1000000000
+        && (!('settledBy' in data) || data.settledBy == null || (data.settledBy is string && data.settledBy.size() <= 100))
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300))
+        && (!('ordersSnapshot' in data) || (
+          data.ordersSnapshot is list
+          && data.ordersSnapshot.size() <= 100
+          && (data.ordersSnapshot.size() == 0 || data.ordersSnapshot[0] is map)
+        ));
+    }
+
     // ================= DEFAULT DENY SAFETY NET =================
     match /{document=**} {
       allow read, write: if false;
@@ -299,6 +328,17 @@ service cloud.firestore {
       allow create: if isValidId(subId) && isValidPushSubscription(incoming()) && incoming().id == subId;
       allow update: if isValidId(subId) && isValidPushSubscription(incoming()) && incoming().id == existing().id;
       allow delete: if isValidId(subId);
+    }
+
+    // ================= IMMUTABLE MONTHLY PROFIT SETTLEMENT ARCHIVE =================
+    match /profitSettlements/{settlementId} {
+      allow get: if isValidId(settlementId);
+      allow list: if isAdmin() || resource != null;
+      allow create: if isValidId(settlementId)
+        && isValidProfitSettlement(incoming())
+        && incoming().id == settlementId;
+      allow update: if false;
+      allow delete: if false;
     }
 
     // ================= CONNECTION HEALTH CHECK =================

@@ -29,7 +29,7 @@ import {
   persistentMultipleTabManager
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Product, ProductList, Order, OrderAuditLog, User, AdminStaffMember, FreeShippingConfig, sortProductLists } from '../types';
+import { Product, ProductList, Order, OrderAuditLog, ProfitSettlement, User, AdminStaffMember, FreeShippingConfig, sortProductLists } from '../types';
 import { hashPin, hashPassword, verifyPassword, verifyPin, sanitizeInput } from '../utils/security';
 
 export const STORE_OWNER_ADMIN_EMAIL = 'h1234h123433456789@gmail.com';
@@ -950,6 +950,127 @@ export async function deleteOrderFromFirestore(orderId: string) {
     await deleteDoc(docRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
+    throw error;
+  }
+}
+
+export async function deleteDeliveredOrdersBatchFromFirestore(orderIds: string[]): Promise<number> {
+  const uniqueIds = Array.from(new Set(orderIds.filter((id) => typeof id === 'string' && id.trim().length > 0)));
+  if (uniqueIds.length === 0) return 0;
+  if (isQuotaExceededInSession()) {
+    console.warn('Skipping deleteDeliveredOrdersBatchFromFirestore: Firestore quota exceeded.');
+    return 0;
+  }
+  const CHUNK_SIZE = 450;
+  let deletedCount = 0;
+  try {
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const orderId of chunk) {
+        batch.delete(doc(db, 'orders', orderId));
+      }
+      await batch.commit();
+      deletedCount += chunk.length;
+    }
+    return deletedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'orders/batch-clear-delivered');
+    throw error;
+  }
+}
+
+// Atomically save an immutable ProfitSettlement archive record AND delete cleared delivered orders
+export async function saveProfitSettlementAndClearDeliveredOrders(
+  settlement: ProfitSettlement,
+  orderIds: string[]
+): Promise<number> {
+  const uniqueIds = Array.from(new Set(orderIds.filter((id) => typeof id === 'string' && id.trim().length > 0)));
+  if (isQuotaExceededInSession()) {
+    console.warn('Skipping saveProfitSettlementAndClearDeliveredOrders: Firestore quota exceeded.');
+    return 0;
+  }
+
+  const sanitizedSettlement: Record<string, any> = {
+    id: sanitizeInput(settlement.id, 128).replace(/[^a-zA-Z0-9_\-]/g, '') || `stl-${Date.now()}`,
+    settledAt: sanitizeInput(settlement.settledAt || new Date().toISOString(), 64),
+    settledAtMs: Math.max(1, Math.floor(Number(settlement.settledAtMs) || Date.now())),
+    periodStart: sanitizeInput(settlement.periodStart || '', 64),
+    periodEnd: sanitizeInput(settlement.periodEnd || '', 64),
+    ordersCount: Math.max(1, Math.min(100000, Math.floor(Number(settlement.ordersCount) || uniqueIds.length || 1))),
+    itemsCount: Math.max(0, Math.min(1000000, Math.floor(Number(settlement.itemsCount) || 0))),
+    revenueIQD: Math.max(0, Math.min(1000000000, Math.round(Number(settlement.revenueIQD) || 0))),
+    costIQD: Math.max(0, Math.min(1000000000, Math.round(Number(settlement.costIQD) || 0))),
+    netProfitIQD: Math.max(-1000000000, Math.min(1000000000, Math.round(Number(settlement.netProfitIQD) || 0))),
+  };
+  if (settlement.settledBy && settlement.settledBy.trim()) {
+    sanitizedSettlement.settledBy = sanitizeInput(settlement.settledBy.trim(), 100);
+  }
+  if (settlement.note && settlement.note.trim()) {
+    sanitizedSettlement.note = sanitizeInput(settlement.note.trim(), 300);
+  }
+  if (Array.isArray(settlement.ordersSnapshot) && settlement.ordersSnapshot.length > 0) {
+    sanitizedSettlement.ordersSnapshot = settlement.ordersSnapshot.slice(0, 100).map((s) => ({
+      orderNumber: sanitizeInput(s.orderNumber || '', 40),
+      customerName: sanitizeInput(s.customerName || '', 120),
+      city: sanitizeInput(s.city || '', 60),
+      revenueIQD: Math.max(0, Math.round(Number(s.revenueIQD) || 0)),
+      costIQD: Math.max(0, Math.round(Number(s.costIQD) || 0)),
+      netProfitIQD: Math.round(Number(s.netProfitIQD) || 0),
+      itemsCount: Math.max(0, Math.floor(Number(s.itemsCount) || 0)),
+      createdAt: sanitizeInput(s.createdAt || '', 64),
+    }));
+  }
+
+  try {
+    // First atomic batch: write archive record + delete first up to 449 delivered orders together
+    const firstChunk = uniqueIds.slice(0, 449);
+    const firstBatch = writeBatch(db);
+    firstBatch.set(doc(db, 'profitSettlements', sanitizedSettlement.id), sanitizedSettlement);
+    for (const orderId of firstChunk) {
+      firstBatch.delete(doc(db, 'orders', orderId));
+    }
+    await firstBatch.commit();
+
+    let deletedCount = firstChunk.length;
+    for (let i = 449; i < uniqueIds.length; i += 450) {
+      const chunk = uniqueIds.slice(i, i + 450);
+      const batch = writeBatch(db);
+      for (const orderId of chunk) {
+        batch.delete(doc(db, 'orders', orderId));
+      }
+      await batch.commit();
+      deletedCount += chunk.length;
+    }
+    return deletedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `profitSettlements/${sanitizedSettlement.id}`);
+    throw error;
+  }
+}
+
+// Fetch archived monthly profit settlements on-demand (zero listeners, bounded to 100 records)
+export async function fetchProfitSettlementsFromServer(): Promise<ProfitSettlement[]> {
+  if (isQuotaExceededInSession()) {
+    return [];
+  }
+  try {
+    const q = query(collection(db, 'profitSettlements'), limit(100));
+    const snap = await getDocs(q);
+    const list: ProfitSettlement[] = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() as ProfitSettlement;
+      if (data && typeof data.id === 'string') {
+        list.push({
+          ...data,
+          id: docSnap.id,
+        });
+      }
+    });
+    list.sort((a, b) => (Number(b.settledAtMs) || 0) - (Number(a.settledAtMs) || 0));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'profitSettlements');
     throw error;
   }
 }

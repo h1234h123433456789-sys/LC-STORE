@@ -152,6 +152,27 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "endpoint", "keys", "createdAt", "updatedAt"]
+    },
+    "ProfitSettlement": {
+      "title": "ProfitSettlement",
+      "description": "Immutable monthly profit settlement archive created when admin resets delivered orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "settledAt": { "type": "string", "maxLength": 64 },
+        "settledAtMs": { "type": "number" },
+        "periodStart": { "type": "string", "maxLength": 64 },
+        "periodEnd": { "type": "string", "maxLength": 64 },
+        "ordersCount": { "type": "number" },
+        "itemsCount": { "type": "number" },
+        "revenueIQD": { "type": "number" },
+        "costIQD": { "type": "number" },
+        "netProfitIQD": { "type": "number" },
+        "settledBy": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "ordersSnapshot": { "type": "array" }
+      },
+      "required": ["id", "settledAt", "settledAtMs", "periodStart", "periodEnd", "ordersCount", "itemsCount", "revenueIQD", "costIQD", "netProfitIQD"]
     }
   },
   "firestore": {
@@ -186,6 +207,10 @@
     "/pushSubscriptions/{subId}": {
       "schema": "PushSubscription",
       "description": "Admin device Web Push subscriptions for background order alerts"
+    },
+    "/profitSettlements/{settlementId}": {
+      "schema": "ProfitSettlement",
+      "description": "Immutable archive log of cleared monthly profit settlements (updates and deletes strictly denied)"
     }
   }
 }

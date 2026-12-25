@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Sparkles, Package, X, Clock, ShieldCheck, Lock, Layers, Database, Tag } from 'lucide-react';
-import { Product, CartItem, User, Order, OrderAuditAction, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, isProductInStock, doesProductBelongToList, sortProductLists } from './types';
+import { Product, CartItem, User, Order, OrderAuditAction, ProfitSettlement, ProductList, FreeShippingConfig, AdminAuthSession, getProductVariants, isProductInStock, doesProductBelongToList, sortProductLists } from './types';
 import { INITIAL_PRODUCTS } from './data/initialProducts';
 import { 
   testConnection, 
@@ -24,6 +24,8 @@ import {
   updateOrderPricingInFirestore,
   updateOrderItemsInFirestore,
   deleteOrderFromFirestore,
+  deleteDeliveredOrdersBatchFromFirestore,
+  saveProfitSettlementAndClearDeliveredOrders,
   appendOrderAuditLog,
   subscribeToStoreCategories,
   saveStoreCategoriesToFirestore,
@@ -2383,6 +2385,65 @@ export default function App() {
     }
   };
 
+  // Archive monthly delivered profits & clear delivered orders WITHOUT restoring sold stock or touching active orders
+  const handleClearDeliveredProfits = async (
+    settlement?: ProfitSettlement,
+    explicitOrderIds?: string[]
+  ): Promise<number> => {
+    const deliveredOrders = orders.filter((o) => o && o.status === 'delivered');
+    const deliveredIds =
+      Array.isArray(explicitOrderIds) && explicitOrderIds.length > 0
+        ? explicitOrderIds.filter(Boolean)
+        : deliveredOrders.map((o) => o.id).filter(Boolean);
+
+    if (deliveredIds.length === 0) {
+      showToast('الأرباح والطلبات المستلمة مصفّرة حالياً بالفعل');
+      return 0;
+    }
+
+    const deliveredIdSet = new Set(deliveredIds);
+
+    // Record deleted IDs locally so stale caches never resurrect cleared delivered orders
+    try {
+      const saved = localStorage.getItem('lc_deleted_order_ids');
+      const existing: string[] = saved ? JSON.parse(saved) : [];
+      const merged = Array.from(new Set([...existing, ...deliveredIds])).slice(-500);
+      localStorage.setItem('lc_deleted_order_ids', JSON.stringify(merged));
+    } catch (e) {
+      console.warn(e);
+    }
+
+    // Cache the new settlement locally right away so Profit History tab reflects it immediately
+    if (settlement) {
+      try {
+        const raw = localStorage.getItem('lc_profit_settlements');
+        const list: ProfitSettlement[] = raw ? JSON.parse(raw) : [];
+        const updated = [settlement, ...list.filter((s) => s && s.id !== settlement.id)].slice(0, 100);
+        localStorage.setItem('lc_profit_settlements', JSON.stringify(updated));
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    // Clear only delivered orders from state (pending, approved, returned, rejected stay intact; stock is untouched)
+    setOrders((prev) => prev.filter((o) => o && !deliveredIdSet.has(o.id)));
+
+    try {
+      if (settlement) {
+        await saveProfitSettlementAndClearDeliveredOrders(settlement, deliveredIds);
+        showToast(`تم تصفية الأرباح وحفظ ${deliveredIds.length} طلب بتاريخ اليوم في «سجل الأرباح»`);
+      } else {
+        await deleteDeliveredOrdersBatchFromFirestore(deliveredIds);
+        showToast(`تم تصفية الأرباح وحذف ${deliveredIds.length} طلب مستلم بنجاح (المخزون محفوظ بدون تغيير)`);
+      }
+      return deliveredIds.length;
+    } catch (e) {
+      console.warn('Firebase settlement & clear delivered orders error:', e);
+      showToast('تم الحفظ محلياً لكن صار خطأ أثناء الحفظ بالسيرفر، تأكد من النت وأعد المحاولة');
+      return deliveredIds.length;
+    }
+  };
+
   // Randomized product list for storefront & marquee (fresh random order every visit, in-stock only)
   const randomizedProducts = useMemo(() => {
     return [...inStockStoreProducts].sort(
@@ -2484,6 +2545,7 @@ export default function App() {
             onUpdateOrderPricing={handleUpdateOrderPricing}
             onUpdateDeliveredItemCost={handleUpdateDeliveredItemCost}
             onDeleteOrder={handleDeleteOrder}
+            onClearDeliveredProfits={handleClearDeliveredProfits}
             freeShippingConfig={freeShippingConfig}
             onUpdateFreeShippingConfig={handleUpdateFreeShippingConfig}
             onRefreshData={syncAllFromServer}
