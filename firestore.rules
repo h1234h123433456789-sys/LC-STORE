@@ -205,7 +205,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'settledAt', 'settledAtMs', 'periodStart', 'periodEnd',
           'ordersCount', 'itemsCount', 'revenueIQD', 'costIQD', 'netProfitIQD',
-          'settledBy', 'note', 'ordersSnapshot'
+          'settledBy', 'note', 'ordersSnapshot', 'productsSnapshot'
         ])
         && isValidId(data.id)
         && data.settledAt is string && data.settledAt.size() >= 1 && data.settledAt.size() <= 64
@@ -223,6 +223,11 @@ service cloud.firestore {
           data.ordersSnapshot is list
           && data.ordersSnapshot.size() <= 100
           && (data.ordersSnapshot.size() == 0 || data.ordersSnapshot[0] is map)
+        ))
+        && (!('productsSnapshot' in data) || (
+          data.productsSnapshot is list
+          && data.productsSnapshot.size() <= 100
+          && (data.productsSnapshot.size() == 0 || data.productsSnapshot[0] is map)
         ));
     }
 

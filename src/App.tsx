@@ -979,9 +979,22 @@ export default function App() {
         }
       }
       if (remoteOrders) {
-        setOrders(remoteOrders);
-        sealLocalStorageSync('lc_orders', remoteOrders);
-        encryptLocalJson('lc_orders', remoteOrders).catch(() => {});
+        let deletedSet = new Set<string>();
+        try {
+          const savedDeleted = localStorage.getItem('lc_deleted_order_ids');
+          if (savedDeleted) {
+            const parsed = JSON.parse(savedDeleted);
+            if (Array.isArray(parsed)) deletedSet = new Set(parsed);
+          }
+        } catch {
+          // ignore
+        }
+        const visibleOrders = deletedSet.size > 0
+          ? remoteOrders.filter((o) => o && !deletedSet.has(o.id))
+          : remoteOrders;
+        setOrders(visibleOrders);
+        sealLocalStorageSync('lc_orders', visibleOrders);
+        encryptLocalJson('lc_orders', visibleOrders).catch(() => {});
       }
       if (remoteCats && remoteCats.length > 0) {
         setStoreCategories(remoteCats);
@@ -1015,9 +1028,22 @@ export default function App() {
       isInitial?: boolean
     ) => {
       if (!remoteOrders || !Array.isArray(remoteOrders)) return;
-      setOrders(remoteOrders);
-      sealLocalStorageSync('lc_orders', remoteOrders);
-      encryptLocalJson('lc_orders', remoteOrders).catch(() => {});
+      let deletedSet = new Set<string>();
+      try {
+        const savedDeleted = localStorage.getItem('lc_deleted_order_ids');
+        if (savedDeleted) {
+          const parsed = JSON.parse(savedDeleted);
+          if (Array.isArray(parsed)) deletedSet = new Set(parsed);
+        }
+      } catch {
+        // ignore
+      }
+      const visibleOrders = deletedSet.size > 0
+        ? remoteOrders.filter((o) => o && !deletedSet.has(o.id))
+        : remoteOrders;
+      setOrders(visibleOrders);
+      sealLocalStorageSync('lc_orders', visibleOrders);
+      encryptLocalJson('lc_orders', visibleOrders).catch(() => {});
 
       try {
         const isAdminDevice = isAdminVerifiedRef.current;
@@ -2425,8 +2451,13 @@ export default function App() {
       }
     }
 
-    // Clear only delivered orders from state (pending, approved, returned, rejected stay intact; stock is untouched)
-    setOrders((prev) => prev.filter((o) => o && !deliveredIdSet.has(o.id)));
+    // Clear only delivered orders from state & cache (pending, approved, returned, rejected stay intact; stock is untouched)
+    setOrders((prev) => {
+      const next = prev.filter((o) => o && !deliveredIdSet.has(o.id));
+      sealLocalStorageSync('lc_orders', next);
+      encryptLocalJson('lc_orders', next).catch(() => {});
+      return next;
+    });
 
     try {
       if (settlement) {

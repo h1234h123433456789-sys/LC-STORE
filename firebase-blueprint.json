@@ -170,7 +170,8 @@
         "netProfitIQD": { "type": "number" },
         "settledBy": { "type": "string", "maxLength": 100 },
         "note": { "type": "string", "maxLength": 300 },
-        "ordersSnapshot": { "type": "array" }
+        "ordersSnapshot": { "type": "array" },
+        "productsSnapshot": { "type": "array" }
       },
       "required": ["id", "settledAt", "settledAtMs", "periodStart", "periodEnd", "ordersCount", "itemsCount", "revenueIQD", "costIQD", "netProfitIQD"]
     }

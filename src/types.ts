@@ -186,7 +186,17 @@ export interface ProfitSettlementOrderSummary {
   costIQD: number;
   netProfitIQD: number;
   itemsCount: number;
+  itemsSummary?: string;
   createdAt: string;
+}
+
+export interface ProfitSettlementProductSummary {
+  name: string;
+  optionLabel?: string;
+  quantity: number;
+  revenueIQD: number;
+  costIQD: number;
+  netProfitIQD: number;
 }
 
 export interface ProfitSettlement {
@@ -203,6 +213,7 @@ export interface ProfitSettlement {
   settledBy?: string;
   note?: string;
   ordersSnapshot?: ProfitSettlementOrderSummary[];
+  productsSnapshot?: ProfitSettlementProductSummary[];
 }
 
 export interface FreeShippingConfig {

@@ -1010,16 +1010,37 @@ export async function saveProfitSettlementAndClearDeliveredOrders(
     sanitizedSettlement.note = sanitizeInput(settlement.note.trim(), 300);
   }
   if (Array.isArray(settlement.ordersSnapshot) && settlement.ordersSnapshot.length > 0) {
-    sanitizedSettlement.ordersSnapshot = settlement.ordersSnapshot.slice(0, 100).map((s) => ({
-      orderNumber: sanitizeInput(s.orderNumber || '', 40),
-      customerName: sanitizeInput(s.customerName || '', 120),
-      city: sanitizeInput(s.city || '', 60),
-      revenueIQD: Math.max(0, Math.round(Number(s.revenueIQD) || 0)),
-      costIQD: Math.max(0, Math.round(Number(s.costIQD) || 0)),
-      netProfitIQD: Math.round(Number(s.netProfitIQD) || 0),
-      itemsCount: Math.max(0, Math.floor(Number(s.itemsCount) || 0)),
-      createdAt: sanitizeInput(s.createdAt || '', 64),
-    }));
+    sanitizedSettlement.ordersSnapshot = settlement.ordersSnapshot.slice(0, 100).map((s) => {
+      const entry: Record<string, any> = {
+        orderNumber: sanitizeInput(s.orderNumber || '', 40),
+        customerName: sanitizeInput(s.customerName || '', 120),
+        city: sanitizeInput(s.city || '', 60),
+        revenueIQD: Math.max(0, Math.round(Number(s.revenueIQD) || 0)),
+        costIQD: Math.max(0, Math.round(Number(s.costIQD) || 0)),
+        netProfitIQD: Math.round(Number(s.netProfitIQD) || 0),
+        itemsCount: Math.max(0, Math.floor(Number(s.itemsCount) || 0)),
+        createdAt: sanitizeInput(s.createdAt || '', 64),
+      };
+      if (s.itemsSummary && s.itemsSummary.trim()) {
+        entry.itemsSummary = sanitizeInput(s.itemsSummary.trim(), 300);
+      }
+      return entry;
+    });
+  }
+  if (Array.isArray(settlement.productsSnapshot) && settlement.productsSnapshot.length > 0) {
+    sanitizedSettlement.productsSnapshot = settlement.productsSnapshot.slice(0, 100).map((p) => {
+      const entry: Record<string, any> = {
+        name: sanitizeInput(p.name || 'منتج غير معروف', 160),
+        quantity: Math.max(1, Math.min(1000000, Math.floor(Number(p.quantity) || 1))),
+        revenueIQD: Math.max(0, Math.min(1000000000, Math.round(Number(p.revenueIQD) || 0))),
+        costIQD: Math.max(0, Math.min(1000000000, Math.round(Number(p.costIQD) || 0))),
+        netProfitIQD: Math.max(-1000000000, Math.min(1000000000, Math.round(Number(p.netProfitIQD) || 0))),
+      };
+      if (p.optionLabel && p.optionLabel.trim()) {
+        entry.optionLabel = sanitizeInput(p.optionLabel.trim(), 100);
+      }
+      return entry;
+    });
   }
 
   try {

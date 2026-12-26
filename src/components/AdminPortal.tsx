@@ -55,7 +55,7 @@ import {
   History,
   Calendar
 } from 'lucide-react';
-import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProfitSettlement, ProfitSettlementOrderSummary, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
+import { Product, CartItem, Order, OrderAuditLog, OrderAuditAction, ProfitSettlement, ProfitSettlementOrderSummary, ProfitSettlementProductSummary, ProductList, AdminStaffMember, AdminAuthSession, FreeShippingConfig, ProductVariantOption, getProductVariants, getTotalProductStock, isProductInStock } from '../types';
 import { formatPrice, formatDateTime, toIQD, getOrderProductsSubtotalIQD } from '../utils/formatters';
 import { compressImageFile, estimateDataUrlBytes, getOptimizedImageUrl, prepareHighQualityImageDataUrl, uploadImageToImageKit } from '../utils/imageCompressor';
 import { ProductListsManager } from './ProductListsManager';
@@ -280,6 +280,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [isLoadingProfitHistory, setIsLoadingProfitHistory] = useState(false);
   const [hasLoadedProfitHistory, setHasLoadedProfitHistory] = useState(false);
   const [expandedSettlementIds, setExpandedSettlementIds] = useState<Record<string, boolean>>({});
+  const [expandedSettlementTab, setExpandedSettlementTab] = useState<Record<string, 'products' | 'orders'>>({});
   const [bgPushState, setBgPushState] = useState<{
     checked: boolean;
     supported: boolean;
@@ -3998,7 +3999,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         تصفية وترحيل الأرباح إلى السجل
                       </h3>
                       <p className="text-xs text-neutral-400 leading-relaxed">
-                        راح تنحفظ كل أرقام هذا الشهر وتفاصيل الطلبات بتاريخ التصفير داخل خانة «سجل الأرباح» قبل ما تتصفر الخانة الحالية.
+                        راح تنحفظ كل أرقام هذا الشهر وقائمة المنتجات المباعة وتفاصيل الطلبات بتاريخ التصفير داخل خانة «سجل الأرباح» قبل ما تتصفر الخانة الحالية.
                       </p>
                     </div>
                   </div>
@@ -4007,6 +4008,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-neutral-400">عدد الطلبات التي ستُرحّل:</span>
                       <strong className="text-[#E8C96D] font-mono">{deliveredOrdersList.length} طلب</strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-neutral-400">إجمالي القطع المباعة التي ستُرحّل:</span>
+                      <strong className="text-[#E8C96D] font-mono">{totalDeliveredItemsCount} قطعة</strong>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-neutral-400">إجمالي المبيعات:</span>
@@ -4037,7 +4042,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </div>
 
                   <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/35 text-[11px] text-emerald-200 leading-relaxed">
-                    اطمئن: الأرباح ما تضيع — راح تبقى محفوظة للأبد بتاريخ التصفير في خانة «سجل الأرباح». والمخزون ما يتغيّر، والطلبات الجديدة أو قيد التجهيز تبقى بمكانها.
+                    اطمئن: الأرباح والمنتجات المباعة ما تضيع — راح تنقل كاملة بتاريخ التصفير إلى «سجل الأرباح» ويتصفر العداد الحالي. المخزون بالمخزن ما يتغيّر، والطلبات الجديدة أو قيد التجهيز تبقى بمكانها.
                   </div>
 
                   <div className="flex items-center gap-2 pt-1">
@@ -4065,6 +4070,40 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           const periodStart = sortedDates[0] || now.toISOString();
                           const periodEnd = sortedDates[sortedDates.length - 1] || now.toISOString();
 
+                          const productsMap = new Map<string, ProfitSettlementProductSummary>();
+                          deliveredOrdersList.forEach((ord) => {
+                            (ord.items || []).forEach((it) => {
+                              const name = String(it?.product?.name || 'منتج غير معروف').trim();
+                              const optionLabel = String(it?.selectedOption || it?.selectedSize || '').trim();
+                              const qty = Math.max(1, Number(it?.quantity) || 1);
+                              const unitSellIQD = Math.max(0, toIQD(it?.product?.priceUSD ?? 0));
+                              const unitCostIQD = Math.max(0, getOrderItemUnitCost(it));
+                              const lineRevenue = Math.round(unitSellIQD * qty);
+                              const lineCost = Math.round(unitCostIQD * qty);
+                              const lineProfit = lineRevenue - lineCost;
+                              const key = `${name.toLowerCase()}||${optionLabel.toLowerCase()}`;
+                              const existing = productsMap.get(key);
+                              if (existing) {
+                                existing.quantity += qty;
+                                existing.revenueIQD += lineRevenue;
+                                existing.costIQD += lineCost;
+                                existing.netProfitIQD += lineProfit;
+                              } else {
+                                productsMap.set(key, {
+                                  name,
+                                  ...(optionLabel ? { optionLabel } : {}),
+                                  quantity: qty,
+                                  revenueIQD: lineRevenue,
+                                  costIQD: lineCost,
+                                  netProfitIQD: lineProfit
+                                });
+                              }
+                            });
+                          });
+                          const productsSnapshot: ProfitSettlementProductSummary[] = Array.from(productsMap.values())
+                            .sort((a, b) => (b.quantity - a.quantity) || (b.revenueIQD - a.revenueIQD))
+                            .slice(0, 100);
+
                           const ordersSnapshot: ProfitSettlementOrderSummary[] = deliveredOrdersList
                             .slice(0, 100)
                             .map((ord) => {
@@ -4074,6 +4113,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 (sum, it) => sum + Math.max(1, Number(it?.quantity) || 1),
                                 0
                               );
+                              const itemsSummary = (ord.items || [])
+                                .map((it) => {
+                                  const nm = String(it?.product?.name || 'منتج').trim();
+                                  const opt = String(it?.selectedOption || it?.selectedSize || '').trim();
+                                  const q = Math.max(1, Number(it?.quantity) || 1);
+                                  return `${nm}${opt ? ` (${opt})` : ''} × ${q}`;
+                                })
+                                .join('، ')
+                                .slice(0, 300);
                               return {
                                 orderNumber: String(ord.orderNumber || ''),
                                 customerName: String(ord.customer?.name || 'زبون'),
@@ -4082,6 +4130,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 costIQD: Math.round(fin.costTotal),
                                 netProfitIQD: Math.round(rev - fin.costTotal),
                                 itemsCount: itemsCnt,
+                                ...(itemsSummary ? { itemsSummary } : {}),
                                 createdAt: String(ord.createdAt || now.toISOString())
                               };
                             });
@@ -4099,7 +4148,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             netProfitIQD: Math.round(totalDeliveredNetProfitIQD),
                             settledBy: currentStaffSession?.name || 'المدير',
                             ...(clearProfitsNote.trim() ? { note: clearProfitsNote.trim() } : {}),
-                            ordersSnapshot
+                            ordersSnapshot,
+                            productsSnapshot
                           };
 
                           const deliveredIds = deliveredOrdersList.map((o) => o.id).filter(Boolean);
@@ -4403,6 +4453,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           const allArchivedRevenue = profitSettlements.reduce((sum, s) => sum + (Number(s?.revenueIQD) || 0), 0);
           const allArchivedCost = profitSettlements.reduce((sum, s) => sum + (Number(s?.costIQD) || 0), 0);
           const allArchivedOrders = profitSettlements.reduce((sum, s) => sum + (Number(s?.ordersCount) || 0), 0);
+          const allArchivedItems = profitSettlements.reduce((sum, s) => sum + (Number(s?.itemsCount) || 0), 0);
 
           const formatHistoryDate = (iso: string | undefined) => {
             if (!iso) return '—';
@@ -4454,7 +4505,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       سجل الأرباح والتصفيات الشهرية
                     </h2>
                     <p className="text-xs text-neutral-400 leading-relaxed max-w-xl">
-                      كل مرة تصفر بيها خانة الأرباح ينحفظ هنا سجل ثابت بتاريخ التصفير مع تفاصيل المبيعات والتكلفة وصافي الربح وقائمة الطلبات.
+                      كل مرة تصفر بيها خانة الأرباح ينحفظ هنا سجل ثابت بتاريخ التصفير مع تفاصيل المبيعات والتكلفة وصافي الربح وقائمة المنتجات المباعة والطلبات.
                     </p>
                   </div>
 
@@ -4490,9 +4541,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </div>
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 space-y-1">
-                    <span className="text-[11px] text-neutral-400 font-semibold block">التصفيات / الطلبات</span>
+                    <span className="text-[11px] text-neutral-400 font-semibold block">الطلبات / القطع المباعة</span>
                     <div className="text-lg font-black text-neutral-100 font-mono">
-                      {profitSettlements.length} / {allArchivedOrders}
+                      {allArchivedOrders} طلب · {allArchivedItems} قطعة
                     </div>
                   </div>
                 </div>
@@ -4519,6 +4570,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   {profitSettlements.map((stl) => {
                     const isExpanded = Boolean(expandedSettlementIds[stl.id]);
                     const snapshot = Array.isArray(stl.ordersSnapshot) ? stl.ordersSnapshot : [];
+                    const productsSnapshot = Array.isArray(stl.productsSnapshot) ? stl.productsSnapshot : [];
+                    const hasDetails = productsSnapshot.length > 0 || snapshot.length > 0;
+                    const activeSection: 'products' | 'orders' =
+                      expandedSettlementTab[stl.id] || (productsSnapshot.length > 0 ? 'products' : 'orders');
                     return (
                       <div
                         key={stl.id}
@@ -4581,7 +4636,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             </div>
                           </div>
 
-                          {snapshot.length > 0 && (
+                          {hasDetails && (
                             <button
                               type="button"
                               onClick={() =>
@@ -4591,46 +4646,121 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             >
                               {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-[#D4AF37]" /> : <ChevronDown className="w-3.5 h-3.5 text-[#D4AF37]" />}
                               <span>
-                                {isExpanded ? 'إخفاء تفاصيل الطلبات' : `عرض تفاصيل الطلبات (${snapshot.length})`}
+                                {isExpanded
+                                  ? 'إخفاء المنتجات والطلبات'
+                                  : `عرض المنتجات والطلبات (${productsSnapshot.length > 0 ? `${productsSnapshot.length} صنف · ` : ''}${snapshot.length} طلب)`}
                               </span>
                             </button>
                           )}
                         </div>
 
-                        {isExpanded && snapshot.length > 0 && (
-                          <div className="border-t border-[#D4AF37]/25 bg-[#09090B] p-3 sm:p-4 overflow-x-auto">
-                            <table className="w-full text-right text-xs min-w-[560px]">
-                              <thead>
-                                <tr className="text-neutral-400 border-b border-[#D4AF37]/20">
-                                  <th className="py-2 px-2 font-bold">رقم الطلب</th>
-                                  <th className="py-2 px-2 font-bold">الزبون</th>
-                                  <th className="py-2 px-2 font-bold">المحافظة</th>
-                                  <th className="py-2 px-2 font-bold">المبيعات</th>
-                                  <th className="py-2 px-2 font-bold">التكلفة</th>
-                                  <th className="py-2 px-2 font-bold">الربح</th>
-                                  <th className="py-2 px-2 font-bold">التاريخ</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {snapshot.map((row, idx) => (
-                                  <tr key={`${stl.id}-${idx}`} className="border-b border-[#D4AF37]/10 last:border-b-0">
-                                    <td className="py-2 px-2 font-mono text-[#E8C96D] font-bold">{row.orderNumber}</td>
-                                    <td className="py-2 px-2 text-neutral-100 font-semibold">{row.customerName}</td>
-                                    <td className="py-2 px-2 text-neutral-400">{row.city || '—'}</td>
-                                    <td className="py-2 px-2 font-mono text-neutral-200">{formatEN(row.revenueIQD)}</td>
-                                    <td className="py-2 px-2 font-mono text-amber-200">{formatEN(row.costIQD)}</td>
-                                    <td className={`py-2 px-2 font-mono font-bold ${row.netProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
-                                      {formatEN(row.netProfitIQD)}
-                                    </td>
-                                    <td className="py-2 px-2 font-mono text-neutral-400">{formatHistoryShortDate(row.createdAt)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                            {stl.ordersCount > snapshot.length && (
-                              <p className="text-[10.5px] text-neutral-400 pt-2 text-center">
-                                تم حفظ تفاصيل أحدث {snapshot.length} طلب من أصل {stl.ordersCount} طلب داخل هذا السجل، والإجمالي محسوب للكل.
-                              </p>
+                        {isExpanded && hasDetails && (
+                          <div className="border-t border-[#D4AF37]/25 bg-[#09090B] p-3 sm:p-4 space-y-3">
+                            {/* Inner Switcher: Sold Products vs Orders */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {productsSnapshot.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSettlementTab((prev) => ({ ...prev, [stl.id]: 'products' }))
+                                  }
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                                    activeSection === 'products'
+                                      ? 'gold-gradient-bg text-black border-[#D4AF37]'
+                                      : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:border-[#D4AF37]/50'
+                                  }`}
+                                >
+                                  <Package className="w-3.5 h-3.5" />
+                                  <span>المنتجات المباعة ({productsSnapshot.length})</span>
+                                </button>
+                              )}
+                              {snapshot.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSettlementTab((prev) => ({ ...prev, [stl.id]: 'orders' }))
+                                  }
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                                    activeSection === 'orders'
+                                      ? 'gold-gradient-bg text-black border-[#D4AF37]'
+                                      : 'bg-[#121218] text-neutral-300 border-[#D4AF37]/25 hover:border-[#D4AF37]/50'
+                                  }`}
+                                >
+                                  <ShoppingBag className="w-3.5 h-3.5" />
+                                  <span>الطلبات ({snapshot.length})</span>
+                                </button>
+                              )}
+                            </div>
+
+                            {activeSection === 'products' && productsSnapshot.length > 0 && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-right text-xs min-w-[520px]">
+                                  <thead>
+                                    <tr className="text-neutral-400 border-b border-[#D4AF37]/20">
+                                      <th className="py-2 px-2 font-bold">المنتج</th>
+                                      <th className="py-2 px-2 font-bold">النوع / الخيار</th>
+                                      <th className="py-2 px-2 font-bold">الكمية المباعة</th>
+                                      <th className="py-2 px-2 font-bold">المبيعات</th>
+                                      <th className="py-2 px-2 font-bold">التكلفة</th>
+                                      <th className="py-2 px-2 font-bold">صافي الربح</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {productsSnapshot.map((prod, idx) => (
+                                      <tr key={`${stl.id}-prod-${idx}`} className="border-b border-[#D4AF37]/10 last:border-b-0">
+                                        <td className="py-2 px-2 text-neutral-100 font-bold">{prod.name}</td>
+                                        <td className="py-2 px-2 text-[#E8C96D] text-[11px]">{prod.optionLabel || '—'}</td>
+                                        <td className="py-2 px-2 font-mono text-neutral-100 font-bold">{prod.quantity} قطعة</td>
+                                        <td className="py-2 px-2 font-mono text-neutral-200">{formatEN(prod.revenueIQD)}</td>
+                                        <td className="py-2 px-2 font-mono text-amber-200">{formatEN(prod.costIQD)}</td>
+                                        <td className={`py-2 px-2 font-mono font-bold ${prod.netProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                                          {formatEN(prod.netProfitIQD)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {activeSection === 'orders' && snapshot.length > 0 && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-right text-xs min-w-[680px]">
+                                  <thead>
+                                    <tr className="text-neutral-400 border-b border-[#D4AF37]/20">
+                                      <th className="py-2 px-2 font-bold">رقم الطلب</th>
+                                      <th className="py-2 px-2 font-bold">الزبون</th>
+                                      <th className="py-2 px-2 font-bold">المحافظة</th>
+                                      <th className="py-2 px-2 font-bold">المنتجات المباعة</th>
+                                      <th className="py-2 px-2 font-bold">المبيعات</th>
+                                      <th className="py-2 px-2 font-bold">التكلفة</th>
+                                      <th className="py-2 px-2 font-bold">الربح</th>
+                                      <th className="py-2 px-2 font-bold">التاريخ</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {snapshot.map((row, idx) => (
+                                      <tr key={`${stl.id}-${idx}`} className="border-b border-[#D4AF37]/10 last:border-b-0">
+                                        <td className="py-2 px-2 font-mono text-[#E8C96D] font-bold">{row.orderNumber}</td>
+                                        <td className="py-2 px-2 text-neutral-100 font-semibold">{row.customerName}</td>
+                                        <td className="py-2 px-2 text-neutral-400">{row.city || '—'}</td>
+                                        <td className="py-2 px-2 text-neutral-300 text-[11px] max-w-[220px]">{row.itemsSummary || '—'}</td>
+                                        <td className="py-2 px-2 font-mono text-neutral-200">{formatEN(row.revenueIQD)}</td>
+                                        <td className="py-2 px-2 font-mono text-amber-200">{formatEN(row.costIQD)}</td>
+                                        <td className={`py-2 px-2 font-mono font-bold ${row.netProfitIQD >= 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                                          {formatEN(row.netProfitIQD)}
+                                        </td>
+                                        <td className="py-2 px-2 font-mono text-neutral-400">{formatHistoryShortDate(row.createdAt)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                                {stl.ordersCount > snapshot.length && (
+                                  <p className="text-[10.5px] text-neutral-400 pt-2 text-center">
+                                    تم حفظ تفاصيل أحدث {snapshot.length} طلب من أصل {stl.ordersCount} طلب داخل هذا السجل، والإجمالي محسوب للكل.
+                                  </p>
+                                )}
+                              </div>
                             )}
                           </div>
                         )}
