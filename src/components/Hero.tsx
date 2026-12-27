@@ -21,9 +21,9 @@ export const Hero: React.FC<HeroProps> = ({ onExploreClick, hasProducts, freeShi
           
           {/* Text & Brand Statement */}
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
             className="lg:col-span-7 space-y-2.5 text-right"
           >
             {/* Top Badges Row: Clean & Focused */}

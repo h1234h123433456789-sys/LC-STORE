@@ -128,7 +128,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="fixed inset-0 z-[125] w-full h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
+          className="fixed inset-0 z-[125] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
         >
           {/* Top Sticky Header Bar */}
           <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
@@ -149,12 +149,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </header>
 
           {/* Body Content Area */}
-          <main ref={mainScrollRef} className="flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center relative z-10">
+          <main ref={mainScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8 flex items-center justify-center relative z-10">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              initial={{ opacity: 0, scale: 0.98, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              transition={{ type: 'spring', damping: 26, stiffness: 300 }}
+              exit={{ opacity: 0, scale: 0.98, y: 8 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
               className="relative w-full max-w-md bg-[#121218] border border-[#D4AF37]/40 rounded-2xl shadow-lg p-5 sm:p-7 my-auto"
             >
               <div className="text-center space-y-2 mb-5">

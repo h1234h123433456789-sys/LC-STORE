@@ -4,7 +4,6 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    -webkit-overflow-scrolling: touch;
   }
   body {
     background-color: #09090B;
@@ -13,20 +12,27 @@
     user-select: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    overflow-x: hidden;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
   }
 
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Cairo', 'Alexandria', system-ui, sans-serif;
     letter-spacing: -0.01em;
   }
+
+  button, a, [role="button"], select {
+    touch-action: manipulation;
+  }
 }
 
-/* Smooth GPU layer promotion for main navigation only */
-header, nav {
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
+/* Prevent iOS Safari violent auto-zoom & layout jump when focusing small form inputs */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 .gold-gradient-text {
@@ -182,10 +188,9 @@ header, nav {
   animation: pulseGlowGold 6s ease-in-out infinite;
 }
 
-/* Content-visibility boost so off-screen product cards skip paint & layout until scrolled into view */
+/* Safe layout containment for product cards (avoids iOS Safari content-visibility:auto blank flashes & scroll jumps) */
 .perf-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 340px;
+  contain: layout style;
 }
 
 /* Mobile Performance Boost: Ultra-smooth scrolling and zero-lag rendering */

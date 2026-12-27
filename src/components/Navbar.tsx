@@ -66,9 +66,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const searchPanelRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Close dropdown menu when clicking outside
+  // Close dropdown menu when clicking/tapping outside (pointerdown responds instantly on iOS Safari)
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleClickOutside = (event: PointerEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setIsUserMenuOpen(false);
       }
@@ -77,10 +77,10 @@ export const Navbar: React.FC<NavbarProps> = ({
       }
     };
     if (isUserMenuOpen || isSearchOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('pointerdown', handleClickOutside);
     }
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
     };
   }, [isUserMenuOpen, isSearchOpen]);
 
@@ -113,7 +113,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header
       ref={searchPanelRef}
-      className="sticky top-0 z-40 w-full bg-[#0A0A0E]/95 border-b border-[#D4AF37]/25 shadow-xs"
+      className="sticky top-0 z-40 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 border-b border-[#D4AF37]/25 shadow-xs"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
         
@@ -274,10 +274,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <AnimatePresence>
                 {isUserMenuOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.95 }}
-                    transition={{ type: 'spring', damping: 25, stiffness: 350 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                    transition={{ duration: 0.14, ease: 'easeOut' }}
                     dir="rtl"
                     className="absolute left-0 mt-2 w-56 rounded-2xl bg-[#121218] border border-[#D4AF37]/50 shadow-[0_20px_50px_rgba(0,0,0,0.2)] p-2 z-50 text-right space-y-1"
                   >
@@ -390,7 +390,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   initial={{ scale: 0.4, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   exit={{ scale: 0.4, opacity: 0 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 16 }}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
                   className="absolute -top-1.5 -left-1.5 w-4.5 h-4.5 flex items-center justify-center text-[9.5px] font-extrabold text-black gold-gradient-bg rounded-full shadow-md"
                 >
                   {cartCount}
@@ -423,7 +423,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
                     placeholder="ابحث عن منتج (عربي أو إنكليزي)..."
-                    className="w-full pr-9 pl-8 py-2 text-xs sm:text-sm bg-[#09090B] border border-[#D4AF37]/40 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none text-right"
+                    className="w-full pr-9 pl-8 py-2 text-base sm:text-sm bg-[#09090B] border border-[#D4AF37]/40 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none text-right"
                   />
                   {searchQuery && (
                     <button

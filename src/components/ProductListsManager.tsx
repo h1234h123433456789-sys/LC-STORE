@@ -1180,7 +1180,7 @@ export const ProductListsManager: React.FC<ProductListsManagerProps> = ({
       {/* ================= EDIT CATEGORY MODAL ================= */}
       {editingCategory && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/65 md:bg-black/55 md:backdrop-blur-xs"
           onClick={() => setEditingCategory(null)}
         >
           <div

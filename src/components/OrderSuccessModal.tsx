@@ -35,7 +35,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-[120] w-full h-[100dvh] bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
+          className="fixed inset-0 z-[120] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
         >
           {/* Top Header */}
           <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
@@ -52,7 +52,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
             </span>
           </header>
 
-          <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center relative z-10">
+          <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8 flex items-center justify-center relative z-10">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}

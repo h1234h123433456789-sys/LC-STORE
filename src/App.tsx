@@ -1379,13 +1379,31 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (isAnyModalOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    if (!isAnyModalOpen) return;
+    const savedScrollY = window.scrollY || window.pageYOffset || 0;
+    const prevOverflow = document.body.style.overflow;
+    const prevPosition = document.body.style.position;
+    const prevTop = document.body.style.top;
+    const prevLeft = document.body.style.left;
+    const prevRight = document.body.style.right;
+    const prevWidth = document.body.style.width;
+
+    // iOS-safe scroll lock: prevents background rubber-banding and keeps exact scroll offset on close
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
+      document.body.style.position = prevPosition;
+      document.body.style.top = prevTop;
+      document.body.style.left = prevLeft;
+      document.body.style.right = prevRight;
+      document.body.style.width = prevWidth;
+      window.scrollTo({ top: savedScrollY, behavior: 'auto' });
     };
   }, [isAnyModalOpen]);
 
@@ -2624,7 +2642,7 @@ export default function App() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className={`relative min-h-[100dvh] ${siteTheme === 'light' ? 'theme-light bg-[#FAF8F5] text-neutral-900' : 'bg-[#09090B] text-neutral-100'} flex flex-col font-sans selection:bg-[#D4AF37]/25 selection:text-[#7A5912] overflow-x-hidden`}
+          className={`relative min-h-[100dvh] ${siteTheme === 'light' ? 'theme-light bg-[#FAF8F5] text-neutral-900' : 'bg-[#09090B] text-neutral-100'} flex flex-col font-sans selection:bg-[#D4AF37]/25 selection:text-[#7A5912] overflow-x-clip`}
         >
           {/* High-End Brand Luxury Splash Screen Animation */}
           {!hasPlayedIntro && <SplashScreen onFinish={handleSplashFinish} siteTheme={siteTheme} />}
@@ -2695,6 +2713,7 @@ export default function App() {
         <FeaturedMarqueeStrip
           products={randomizedProducts}
           onSelectProduct={(product) => setSelectedProduct(product)}
+          isPaused={isAnyModalOpen}
         />
       )}
 
@@ -2714,7 +2733,7 @@ export default function App() {
                   placeholder="ابحث عن منتج (عربي أو إنكليزي)..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pr-9 pl-8 py-2 text-xs bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none transition-colors text-right"
+                  className="w-full pr-9 pl-8 py-2 text-base sm:text-xs bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 placeholder-neutral-400 outline-none transition-colors text-right"
                 />
                 <Search className="w-3.5 h-3.5 text-[#D4AF37] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 {searchQuery && (
@@ -2733,7 +2752,7 @@ export default function App() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
                 aria-label="ترتيب المنتجات"
-                className="w-[126px] sm:w-[162px] shrink-0 px-2.5 py-2 text-[11px] sm:text-xs font-semibold bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 outline-none cursor-pointer transition-colors"
+                className="w-[126px] sm:w-[162px] shrink-0 px-2.5 py-2 text-base sm:text-xs font-semibold bg-[#09090B] border border-[#D4AF37]/25 focus:border-[#D4AF37] rounded-xl text-neutral-100 outline-none cursor-pointer transition-colors"
               >
                 <option value="featured" className="bg-[#121218] text-neutral-100">الافتراضي</option>
                 <option value="price-asc" className="bg-[#121218] text-neutral-100">الأقل سعراً</option>

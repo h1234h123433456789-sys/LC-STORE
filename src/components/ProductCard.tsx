@@ -94,7 +94,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            className={`w-full h-full object-contain object-center transition-transform duration-300 ease-out md:group-hover:scale-105 ${isEntireProductOutOfStock ? 'opacity-50 grayscale-[45%]' : ''}`}
+            className={`w-full h-full object-contain object-center md:transition-transform md:duration-300 md:ease-out md:group-hover:scale-105 ${isEntireProductOutOfStock ? 'opacity-50 grayscale-[45%]' : ''}`}
           />
 
           {/* Top-Right Category Label */}

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Trash2, Plus, Minus, ShoppingBag, Banknote, Sparkles, Truck, CheckCircle2 } from 'lucide-react';
 import { CartItem, User, FreeShippingConfig, getProductVariants } from '../types';
 import { formatPrice, toIQD } from '../utils/formatters';
+import { getOptimizedImageUrl } from '../utils/imageCompressor';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -74,7 +75,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="relative w-full max-w-md bg-[#09090B] border-l border-[#D4AF37]/40 shadow-[0_0_60px_rgba(0,0,0,0.2)] flex flex-col justify-between h-[100dvh] max-h-[100dvh] z-10 text-right overflow-hidden text-neutral-100"
+            className="relative w-full max-w-md bg-[#09090B] border-l border-[#D4AF37]/40 shadow-[0_0_60px_rgba(0,0,0,0.2)] flex flex-col justify-between h-full z-10 text-right overflow-hidden text-neutral-100"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -181,8 +182,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
             {/* Items List (Scrolls inside drawer) */}
             <div
-              className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5 scrollbar-thin"
-              style={{ WebkitOverflowScrolling: 'touch', transform: 'translateZ(0)' }}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5 scrollbar-thin"
             >
               {validItems.length === 0 ? (
                 <motion.div
@@ -233,10 +233,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         >
                           <div className="w-16 h-16 bg-[#09090B] rounded-xl overflow-hidden shrink-0 border border-[#D4AF37]/25 flex items-center justify-center p-1.5 transition-colors">
                             <img
-                              src={displayThumb}
+                              src={getOptimizedImageUrl(displayThumb, 160, 75)}
                               alt={item.product.name}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
-                              className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                              className="w-full h-full object-contain md:transition-transform md:duration-300 md:group-hover:scale-105"
                             />
                           </div>
 

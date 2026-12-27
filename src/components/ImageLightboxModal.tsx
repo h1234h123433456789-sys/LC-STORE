@@ -76,7 +76,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: 'easeOut' }}
-          className="fixed inset-0 z-[300] flex flex-col w-full h-[100dvh] bg-[#09090B] select-none"
+          className="fixed inset-0 z-[300] flex flex-col w-full bg-[#09090B] select-none overscroll-contain"
           dir="rtl"
         >
           {/* Top Header Bar */}

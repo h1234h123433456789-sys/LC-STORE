@@ -81,7 +81,7 @@ export const FullOfflineScreen: React.FC<FullOfflineScreenProps> = ({ onRetry })
       className="fixed inset-0 z-[9999] min-h-screen w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-y-auto selection:bg-[#D4AF37]/25 selection:text-[#7A5912] animate-mac-page"
     >
       {/* 1. Luxury Sticky Top Header */}
-      <header className="sticky top-0 z-20 bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-6 py-3.5 flex items-center justify-between shadow-xs">
+      <header className="sticky top-0 z-20 bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-6 py-3.5 flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-neutral-100">
           <div className="w-2.5 h-2.5 rounded-full bg-red-950/600 animate-ping" />
           <span>تنبيه: انقطاع الاتصال بالإنترنت</span>

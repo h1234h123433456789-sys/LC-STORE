@@ -157,18 +157,18 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-[100] w-full h-[100dvh] bg-[#09090B] text-neutral-100 overflow-hidden text-right"
+          className="fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right"
         >
           {/* Animated Full-Screen Modal Content Container */}
           <motion.div
-            initial={{ scale: 0.96, y: 18 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.96, y: 14 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+            initial={{ opacity: 0.92, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             className="relative z-10 w-full h-full flex flex-col overflow-hidden"
           >
             {/* Top Sticky Header Bar */}
-            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E]/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
               <div className="flex items-center gap-3">
                 <button
                   onClick={onClose}
@@ -194,8 +194,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
 
             {/* Main Content Area */}
             <main 
-              className="flex-1 overflow-y-auto p-4 sm:p-8 max-w-4xl mx-auto w-full scrollbar-thin space-y-5 relative z-10"
-              style={{ WebkitOverflowScrolling: 'touch' }}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8 max-w-4xl mx-auto w-full scrollbar-thin space-y-5 relative z-10"
             >
               {/* ================= CUSTOMER PROFILE CARD ================= */}
               {user && (

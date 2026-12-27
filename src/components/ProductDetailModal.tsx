@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Product, FreeShippingConfig, getProductVariants } from '../types';
 import { formatPrice, toIQD } from '../utils/formatters';
+import { getOptimizedImageUrl } from '../utils/imageCompressor';
 import { ImageLightboxModal } from './ImageLightboxModal';
 
 interface ProductDetailModalProps {
@@ -181,7 +182,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className={`fixed inset-0 z-[100] w-full h-[100dvh] bg-[#09090B] text-neutral-100 overflow-hidden text-right ${isCovered ? 'hidden' : ''}`}
+          className={`fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right ${isCovered ? 'hidden' : ''}`}
         >
           {/* Animated Full-Screen Modal Content Container */}
           <motion.div
@@ -222,16 +223,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
             {/* Full Screen Body Content Area */}
             <main 
-              className="flex-1 overflow-y-auto p-4 sm:p-7 max-w-5xl mx-auto w-full scrollbar-thin relative z-10"
-              style={{ WebkitOverflowScrolling: 'touch' }}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-7 max-w-5xl mx-auto w-full scrollbar-thin relative z-10"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-7 items-start">
                 
                 {/* Left Column: Image Viewer Stage */}
                 <motion.div
-                  initial={{ x: 20 }}
-                  animate={{ x: 0 }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+                  initial={{ opacity: 0.9, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
                   className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-3 sm:p-5 space-y-3 sm:space-y-4 shadow-sm relative"
                 >
                   {/* Main Image Stage */}
@@ -259,10 +259,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         className="absolute inset-2 sm:inset-3 flex items-center justify-center z-10"
                       >
                         <img
-                          src={currentImage}
+                          src={getOptimizedImageUrl(currentImage, 900, 82)}
                           alt={product.name}
+                          decoding="async"
                           referrerPolicy="no-referrer"
-                          className="max-w-full max-h-full w-auto h-auto object-contain select-none transition-transform duration-500 group-hover:scale-105"
+                          className="max-w-full max-h-full w-auto h-auto object-contain select-none md:transition-transform md:duration-500 md:group-hover:scale-105"
                         />
                       </motion.div>
                     </AnimatePresence>
@@ -349,8 +350,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                               }`}
                             >
                               <img
-                                src={imgUrl}
+                                src={getOptimizedImageUrl(imgUrl, 160, 75)}
                                 alt={`${product.name} - ${index + 1}`}
+                                loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full object-contain"
                               />
@@ -369,9 +372,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
                 {/* Right Column: Full Product Information */}
                 <motion.div
-                  initial={{ x: -20 }}
-                  animate={{ x: 0 }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+                  initial={{ opacity: 0.9, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
                   className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm"
                 >
                   {/* Category & Stock Availability */}

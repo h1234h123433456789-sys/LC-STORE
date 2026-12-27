@@ -1,14 +1,17 @@
 import React, { useRef, useEffect, useMemo, useCallback } from 'react';
 import { Product } from '../types';
+import { getOptimizedImageUrl } from '../utils/imageCompressor';
 
 interface FeaturedMarqueeStripProps {
   products: Product[];
   onSelectProduct: (product: Product) => void;
+  isPaused?: boolean;
 }
 
 const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
   products,
-  onSelectProduct
+  onSelectProduct,
+  isPaused = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -17,11 +20,19 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
   const offsetRef = useRef(0);
   const halfWidthRef = useRef(0);
   const isDraggingRef = useRef(false);
+  const dragLockedAxisRef = useRef<'none' | 'x' | 'y'>('none');
   const isInViewRef = useRef(true);
+  const isPausedRef = useRef(isPaused);
+  const isPageScrollingRef = useRef(false);
+  const scrollPauseTimerRef = useRef<number | null>(null);
+  const measureRafRef = useRef<number | null>(null);
   const startPointerXRef = useRef(0);
+  const startPointerYRef = useRef(0);
   const startOffsetRef = useRef(0);
   const hasDraggedRef = useRef(false);
   const animFrameIdRef = useRef<number | null>(null);
+
+  isPausedRef.current = isPaused;
 
   // 1. Prioritize explicitly selected products (capped at 10), fallback to first products
   const selectedProducts = useMemo(() => {
@@ -43,14 +54,18 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
     return block;
   }, [selectedProducts]);
 
-  // Measure single half width reliably
+  // Measure single half width reliably (throttled via rAF to avoid layout thrash on image loads)
   const updateMeasurement = useCallback(() => {
-    if (group1Ref.current) {
-      const rect = group1Ref.current.getBoundingClientRect();
-      if (rect.width > 0) {
-        halfWidthRef.current = rect.width + 12; // width + gap
+    if (measureRafRef.current !== null) return;
+    measureRafRef.current = requestAnimationFrame(() => {
+      measureRafRef.current = null;
+      if (group1Ref.current) {
+        const w = group1Ref.current.offsetWidth;
+        if (w > 0) {
+          halfWidthRef.current = w + 10; // width + gap-2.5 (10px)
+        }
       }
-    }
+    });
   }, []);
 
   // Pause rAF loop automatically when the marquee scrolls off-screen
@@ -67,19 +82,38 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
     return () => observer.disconnect();
   }, [selectedProducts.length]);
 
-  // 3. Lightweight 60fps/120fps GPU Glide Loop (Auto-pauses when tab is hidden or off-screen)
+  // 3. Lightweight GPU Glide Loop (Auto-pauses when hidden, off-screen, modal open, or actively scrolling on iOS)
   useEffect(() => {
     if (singleHalfBlock.length === 0) return;
     updateMeasurement();
     const handleResize = () => updateMeasurement();
+    const handleScroll = () => {
+      isPageScrollingRef.current = true;
+      if (scrollPauseTimerRef.current !== null) {
+        window.clearTimeout(scrollPauseTimerRef.current);
+      }
+      scrollPauseTimerRef.current = window.setTimeout(() => {
+        isPageScrollingRef.current = false;
+        scrollPauseTimerRef.current = null;
+      }, 120);
+    };
     window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
 
-    let speed = 0.85; // Continuous smooth glide speed (pixels per frame)
+    const speed = 0.85; // Continuous smooth glide speed (pixels per frame)
 
     const loop = () => {
       const halfW = halfWidthRef.current;
 
-      if (!document.hidden && isInViewRef.current && !isDraggingRef.current && trackRef.current && halfW > 0) {
+      if (
+        !document.hidden &&
+        !isPausedRef.current &&
+        !isPageScrollingRef.current &&
+        isInViewRef.current &&
+        !isDraggingRef.current &&
+        trackRef.current &&
+        halfW > 0
+      ) {
         offsetRef.current += speed;
 
         // Continuous wrap-around
@@ -99,32 +133,55 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll);
+      if (scrollPauseTimerRef.current !== null) {
+        window.clearTimeout(scrollPauseTimerRef.current);
+        scrollPauseTimerRef.current = null;
+      }
+      if (measureRafRef.current !== null) {
+        cancelAnimationFrame(measureRafRef.current);
+        measureRafRef.current = null;
+      }
       if (animFrameIdRef.current) cancelAnimationFrame(animFrameIdRef.current);
     };
   }, [updateMeasurement, singleHalfBlock.length]);
 
-  // 4. Interactive Drag & Swipe Handlers
+  // 4. Interactive Drag & Swipe Handlers (yields immediately to vertical scroll on iPhone Safari)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     isDraggingRef.current = true;
+    dragLockedAxisRef.current = 'none';
     hasDraggedRef.current = false;
     startPointerXRef.current = e.clientX;
+    startPointerYRef.current = e.clientY;
     startOffsetRef.current = offsetRef.current;
-
-    const target = e.currentTarget;
-    try {
-      target.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore
-    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDraggingRef.current || !trackRef.current) return;
     const deltaX = e.clientX - startPointerXRef.current;
+    const deltaY = e.clientY - startPointerYRef.current;
 
-    if (Math.abs(deltaX) > 4) {
-      hasDraggedRef.current = true;
+    if (dragLockedAxisRef.current === 'none') {
+      if (Math.abs(deltaY) > 6 && Math.abs(deltaY) > Math.abs(deltaX)) {
+        // User is vertically scrolling on iPhone — immediately abort marquee drag
+        dragLockedAxisRef.current = 'y';
+        isDraggingRef.current = false;
+        return;
+      }
+      if (Math.abs(deltaX) > 6 && Math.abs(deltaX) > Math.abs(deltaY)) {
+        dragLockedAxisRef.current = 'x';
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore
+        }
+      } else {
+        return;
+      }
     }
+
+    if (dragLockedAxisRef.current !== 'x') return;
+    hasDraggedRef.current = true;
 
     const halfW = halfWidthRef.current || 1200;
     let newOffset = startOffsetRef.current - deltaX;
@@ -139,6 +196,7 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     isDraggingRef.current = false;
+    dragLockedAxisRef.current = 'none';
     const target = e.currentTarget;
     try {
       if (target && target.hasPointerCapture(e.pointerId)) {
@@ -200,14 +258,14 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
                 title={product.name}
               >
                 <img
-                  src={product.image}
+                  src={getOptimizedImageUrl(product.image, 160, 75)}
                   alt={product.name}
                   draggable={false}
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onLoad={updateMeasurement}
-                  className="w-full h-full object-contain object-center rounded-md pointer-events-none transition-transform duration-200 group-hover:scale-110"
+                  className="w-full h-full object-contain object-center rounded-md pointer-events-none md:transition-transform md:duration-200 md:group-hover:scale-110"
                 />
               </div>
             ))}
@@ -219,17 +277,17 @@ const FeaturedMarqueeStripComponent: React.FC<FeaturedMarqueeStripProps> = ({
               <div
                 key={`h2-${product.id}-${idx}`}
                 onClick={() => handleCardClick(product)}
-                className="shrink-0 w-15 h-15 sm:w-18 sm:h-18 rounded-lg bg-[#09090B] border border-[#D4AF37]/30 hover:border-[#D4AF37] p-1 transition-transform duration-200 transform hover:scale-105 shadow-xs flex items-center justify-center cursor-pointer group"
+                className="shrink-0 w-15 h-15 sm:w-18 sm:h-18 rounded-lg bg-[#09090B] border border-[#D4AF37]/30 hover:border-[#D4AF37] p-1 md:transition-transform md:duration-200 md:hover:scale-105 shadow-xs flex items-center justify-center cursor-pointer group"
                 title={product.name}
               >
                 <img
-                  src={product.image}
+                  src={getOptimizedImageUrl(product.image, 160, 75)}
                   alt={product.name}
                   draggable={false}
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain object-center rounded-md pointer-events-none transition-transform duration-200 group-hover:scale-110"
+                  className="w-full h-full object-contain object-center rounded-md pointer-events-none md:transition-transform md:duration-200 md:group-hover:scale-110"
                 />
               </div>
             ))}

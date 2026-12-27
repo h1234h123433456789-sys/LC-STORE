@@ -210,7 +210,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="fixed inset-0 z-[120] w-full h-[100dvh] bg-[#09090B] text-neutral-100 overflow-hidden text-right"
+          className="fixed inset-0 z-[120] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right"
         >
           {/* Animated Full-Screen Modal Content Container */}
           <motion.div
@@ -243,8 +243,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
             {/* Body Content Area */}
             <main 
-              className="flex-1 overflow-y-auto p-4 sm:p-7 max-w-2xl mx-auto w-full scrollbar-thin space-y-4 relative z-10"
-              style={{ WebkitOverflowScrolling: 'touch' }}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-7 max-w-2xl mx-auto w-full scrollbar-thin space-y-4 relative z-10"
             >
               <AnimatePresence>
                 {error && (
@@ -262,9 +261,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Items Summary Snippet */}
               <motion.div
-                initial={{ y: 12 }}
-                animate={{ y: 0 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+                initial={{ opacity: 0.92, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
                 className="bg-[#121218] p-4 sm:p-5 rounded-2xl border border-[#D4AF37]/35 space-y-2.5 shadow-sm"
               >
                 <div className="text-xs font-bold text-[#E8C96D] flex items-center justify-between">
@@ -306,9 +305,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </motion.div>
 
               <motion.form
-                initial={{ y: 16 }}
-                animate={{ y: 0 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+                initial={{ opacity: 0.92, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
                 id="checkout-form"
                 onSubmit={handleSubmitOrder}
                 className="bg-[#121218] border border-[#D4AF37]/35 rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm"
@@ -329,7 +328,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="اسمك الثلاثي"
-                        className="w-full pr-10 pl-3 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none transition-colors"
+                        className="w-full pr-10 pl-3 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-400 outline-none transition-colors"
                       />
                     </div>
                   </div>
@@ -344,7 +343,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0770XXXXXXX"
-                        className="w-full pr-10 pl-3 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none text-right font-mono transition-colors"
+                        className="w-full pr-10 pl-3 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-400 outline-none text-right font-mono transition-colors"
                       />
                     </div>
                   </div>
@@ -357,7 +356,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <select
                       value={governorate}
                       onChange={(e) => setGovernorate(e.target.value)}
-                      className="w-full pr-10 pl-3 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-100 outline-none appearance-none cursor-pointer transition-colors"
+                      className="w-full pr-10 pl-3 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 outline-none appearance-none cursor-pointer transition-colors"
                     >
                       {IRAQ_GOVERNORATES.map((gov) => (
                         <option key={gov} value={gov} className="bg-[#121218] text-neutral-100">
@@ -376,7 +375,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     value={addressDetails}
                     onChange={(e) => setAddressDetails(e.target.value)}
                     placeholder="مثال: الكرادة / قرب ساحة الحرية"
-                    className="w-full px-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none transition-colors"
+                    className="w-full px-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-400 outline-none transition-colors"
                   />
                 </div>
 
@@ -387,7 +386,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="أي وقت تفضله للاتصال أو التسليم"
-                    className="w-full px-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-xs text-neutral-100 placeholder-neutral-400 outline-none transition-colors"
+                    className="w-full px-3.5 py-3 bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] rounded-xl text-base sm:text-xs text-neutral-100 placeholder-neutral-400 outline-none transition-colors"
                   />
                 </div>
 

@@ -63,8 +63,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       role="button"
       tabIndex={0}
       aria-label="تخطي شاشة البداية"
-      style={{ height: '100dvh', maxHeight: '-webkit-fill-available' }}
-      className={`fixed inset-0 z-[999999] w-screen h-screen ${
+      className={`fixed inset-0 z-[999999] ${
         isLight ? 'bg-[#FAF8F5]' : 'bg-[#09090B]'
       } flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer transition-all duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isClosing
