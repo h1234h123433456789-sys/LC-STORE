@@ -104,64 +104,55 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          dir="rtl"
-          className="fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-y-auto overscroll-contain selection:bg-[#D4AF37]/25 selection:text-neutral-100"
-        >
-          {/* 1. Luxury Sticky Top Header */}
-          <header className="sticky top-0 z-30 bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shadow-xs shrink-0">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-colors cursor-pointer active:scale-95"
-              >
-                <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
-                <span>{isAdmin ? 'العودة للوحة الإدارة' : 'العودة للمتجر'}</span>
-              </button>
-
-              <div className="hidden sm:flex items-center gap-2 text-xs text-neutral-400">
-                <span className="text-[#D4AF37]">●</span>
-                <span>{isAdmin ? 'إشعارات الطلبات الفورية' : 'إشعارات متابعة الطلبات'}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
-                <span className="gold-gradient-text tracking-widest font-brand font-extrabold text-base">LC BOUTIQUE</span>
-                {isAdmin && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40 font-bold">
-                    لوحة الإدارة
-                  </span>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 rounded-full bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-neutral-400 hover:text-neutral-100 flex items-center justify-center cursor-pointer transition-colors"
-                title="إغلاق"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </header>
-
-          {/* 2. Main Body Content */}
-          <motion.main 
-            initial={{ opacity: 0, y: 18, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="relative z-10 flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col justify-start space-y-6"
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden animate-mac-page selection:bg-[#D4AF37]/25 selection:text-neutral-100"
+    >
+      {/* 1. Fixed Flex Top Header (zero sticky-layer detachment on iOS WKWebView) */}
+      <header className="relative z-30 bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shadow-xs shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-colors cursor-pointer active:scale-95"
           >
+            <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
+            <span>{isAdmin ? 'العودة للوحة الإدارة' : 'العودة للمتجر'}</span>
+          </button>
+
+          <div className="hidden sm:flex items-center gap-2 text-xs text-neutral-400">
+            <span className="text-[#D4AF37]">●</span>
+            <span>{isAdmin ? 'إشعارات الطلبات الفورية' : 'إشعارات متابعة الطلبات'}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="gold-gradient-text tracking-widest font-brand font-extrabold text-base">LC BOUTIQUE</span>
+            {isAdmin && (
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#1C1A13] text-[#E8C96D] border border-[#D4AF37]/40 font-bold">
+                لوحة الإدارة
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-[#09090B] border border-[#D4AF37]/35 hover:border-[#D4AF37] text-neutral-400 hover:text-neutral-100 flex items-center justify-center cursor-pointer transition-colors"
+            title="إغلاق"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* 2. Main Scrollable Body Content */}
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain w-full">
+        <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col justify-start space-y-6">
             {/* Prominent Hero Card for Activating Notifications */}
             <div className="relative w-full rounded-3xl bg-[#121218] border border-[#D4AF37]/45 shadow-lg p-6 sm:p-8 text-center space-y-6 overflow-hidden">
               {/* Top Gold Corner Accents */}
@@ -179,7 +170,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
 
                 <div className="relative inline-block mx-auto">
                   <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#1C1A13] border-2 border-[#D4AF37] flex items-center justify-center shadow-[0_6px_25px_rgba(212,175,55,0.2)] mx-auto">
-                    <BellRing className="w-10 h-10 sm:w-12 sm:h-12 text-[#D4AF37] animate-pulse" />
+                    <BellRing className="w-10 h-10 sm:w-12 sm:h-12 text-[#D4AF37] md:animate-pulse" />
                   </div>
                   <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-[#121218] border-2 border-[#D4AF37] flex items-center justify-center shadow-sm">
                     <Smartphone className="w-4 h-4 text-[#D4AF37]" />
@@ -334,14 +325,13 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 </div>
               )}
             </div>
-          </motion.main>
+          </div>
+      </main>
 
-          {/* 3. Luxury Bottom Footer */}
-          <footer className="relative z-10 w-full bg-[#121218] border-t border-[#D4AF37]/25 py-4 px-6 text-center text-[11px] text-neutral-400 shrink-0 mt-auto">
-            جميع الحقوق محفوظة © {new Date().getFullYear()} لمتجر <span className="text-[#E8C96D] font-bold">LC Store</span>
-          </footer>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      {/* 3. Luxury Bottom Footer */}
+      <footer className="relative z-10 w-full bg-[#121218] border-t border-[#D4AF37]/25 py-4 px-6 text-center text-[11px] text-neutral-400 shrink-0">
+        جميع الحقوق محفوظة © {new Date().getFullYear()} لمتجر <span className="text-[#E8C96D] font-bold">LC Store</span>
+      </footer>
+    </div>
   );
 };

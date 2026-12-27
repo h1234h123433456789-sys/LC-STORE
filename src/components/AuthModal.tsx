@@ -120,18 +120,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="fixed inset-0 z-[125] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
-        >
-          {/* Top Sticky Header Bar */}
-          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+    <div className="fixed inset-0 z-[125] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right animate-mac-page">
+      {/* Top Fixed Flex Header Bar */}
+      <header className="relative z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -331,8 +325,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </motion.div>
           </main>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </div>
   );
 };

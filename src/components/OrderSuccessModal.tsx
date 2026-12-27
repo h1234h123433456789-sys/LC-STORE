@@ -27,18 +27,12 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
   const shippingFeeIQD = isFreeShipping ? 0 : 5000;
   const grandTotalIQD = subtotalIQD + shippingFeeIQD;
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-[120] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right"
-        >
-          {/* Top Header */}
-          <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+    <div className="fixed inset-0 z-[120] w-full bg-[#09090B] text-neutral-100 flex flex-col overflow-hidden text-right animate-mac-page">
+      {/* Top Fixed Flex Header */}
+      <header className="relative z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
             <button
               onClick={onClose}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1A13] hover:bg-[#242430] border border-[#D4AF37]/45 text-[#E8C96D] font-bold text-xs transition-all cursor-pointer active:scale-95"
@@ -177,8 +171,6 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
 
             </motion.div>
           </main>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </div>
   );
 };

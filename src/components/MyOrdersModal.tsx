@@ -149,26 +149,13 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right"
-        >
-          {/* Animated Full-Screen Modal Content Container */}
-          <motion.div
-            initial={{ opacity: 0.92, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="relative z-10 w-full h-full flex flex-col overflow-hidden"
-          >
-            {/* Top Sticky Header Bar */}
-            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+    <div className="fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right animate-mac-page">
+      <div className="relative z-10 w-full h-full flex flex-col overflow-hidden">
+        {/* Top Fixed Flex Header Bar */}
+        <header className="relative z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
               <div className="flex items-center gap-3">
                 <button
                   onClick={onClose}
@@ -561,9 +548,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                 </button>
               </div>
             </main>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 };

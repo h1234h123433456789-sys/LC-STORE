@@ -174,26 +174,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const minAmountIQD = freeShippingConfig?.minOrderAmountIQD || 50000;
   const qualifiesForFreeShippingAlone = isPromoEnabled && currentTotalIQD >= minAmountIQD;
 
+  if (!product) return null;
+
   return (
-    <AnimatePresence>
-      {product && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className={`fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right ${isCovered ? 'hidden' : ''}`}
-        >
-          {/* Animated Full-Screen Modal Content Container */}
-          <motion.div
-            initial={{ y: 12 }}
-            animate={{ y: 0 }}
-            exit={{ y: 10 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full h-full flex flex-col overflow-hidden"
-          >
-            {/* Top Sticky Header Bar */}
-            <header className="sticky top-0 z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
+    <div
+      className={`fixed inset-0 z-[100] w-full bg-[#09090B] text-neutral-100 overflow-hidden text-right animate-mac-page ${isCovered ? 'hidden' : ''}`}
+    >
+      <div className="relative z-10 w-full h-full flex flex-col overflow-hidden">
+        {/* Top Fixed Flex Header Bar (no sticky-layer detachment on iOS WKWebView) */}
+        <header className="relative z-30 w-full bg-[#0A0A0E] md:bg-[#0A0A0E]/95 md:backdrop-blur-md border-b border-[#D4AF37]/30 px-4 sm:px-8 py-3 flex items-center justify-between shrink-0 shadow-xs">
               <div className="flex items-center gap-3">
                 <button
                   onClick={onClose}
@@ -633,18 +622,16 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
               </div>
             </main>
-          </motion.div>
+      </div>
 
-          {/* Lightbox / Fullscreen Image View */}
-          <ImageLightboxModal
-            isOpen={isZoomed}
-            images={imagesList}
-            initialIndex={selectedImageIndex}
-            title={product.name}
-            onClose={() => setIsZoomed(false)}
-          />
-        </motion.div>
-      )}
-    </AnimatePresence>
+      {/* Lightbox / Fullscreen Image View */}
+      <ImageLightboxModal
+        isOpen={isZoomed}
+        images={imagesList}
+        initialIndex={selectedImageIndex}
+        title={product.name}
+        onClose={() => setIsZoomed(false)}
+      />
+    </div>
   );
 };
