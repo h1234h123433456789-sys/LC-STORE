@@ -109,6 +109,12 @@ export function isProductInStock(product?: Product | null): boolean {
   return getTotalProductStock(product) > 0;
 }
 
+export function getOutOfStockVariants(product?: Product | null): ProductVariantOption[] {
+  return getProductVariants(product).filter(
+    (v) => Math.max(0, Math.floor(Number(v.stockCount) || 0)) <= 0
+  );
+}
+
 export interface CartItem {
   product: Product;
   quantity: number;

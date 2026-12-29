@@ -796,6 +796,36 @@ export async function saveProductToFirestore(
   }
 }
 
+export async function updateProductStockInFirestore(product: Product) {
+  if (isQuotaExceededInSession()) {
+    throw new Error('FIRESTORE_QUOTA_EXCEEDED');
+  }
+  try {
+    const docRef = doc(db, 'products', product.id);
+    const safeStock = Math.max(0, Math.floor(Number(product.stockCount) || 0));
+    const payload: Record<string, unknown> = {
+      stockCount: safeStock,
+      inStock: safeStock > 0
+    };
+    if (Array.isArray(product.variantOptions) && product.variantOptions.length > 0) {
+      const cleanedVariants = product.variantOptions
+        .filter((v) => v && typeof v.name === 'string' && v.name.trim().length > 0)
+        .map((v) => ({
+          name: v.name.trim(),
+          stockCount: Math.max(0, Math.floor(Number(v.stockCount) || 0)),
+          ...(v.image && typeof v.image === 'string' && v.image.trim() ? { image: v.image.trim() } : {})
+        }));
+      payload.variantOptions = cleanedVariants;
+      payload.customOptions = cleanedVariants.map((v) => v.name);
+    }
+    await updateDoc(docRef, sanitizeDocData(payload));
+    bumpCatalogMetaVersion();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `products/${product.id}`);
+    throw error;
+  }
+}
+
 export async function deleteProductFromFirestore(productId: string) {
   if (isQuotaExceededInSession()) {
     console.warn('Skipping deleteProductFromFirestore: Firestore quota exceeded.');

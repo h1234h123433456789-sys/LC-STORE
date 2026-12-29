@@ -15,6 +15,7 @@ import {
   subscribeToOrders,
   subscribeToCustomerOrders,
   saveProductToFirestore,
+  updateProductStockInFirestore,
   deleteProductFromFirestore,
   saveProductListToFirestore,
   saveProductListsOrderToFirestore,
@@ -2033,41 +2034,68 @@ export default function App() {
   };
 
   // Helper to adjust stock quantities for an order's items (+1 to restore, -1 to deduct)
-  // Supports per-option stock (variantOptions) as well as general product stockCount
-  const adjustStockForOrderItems = (orderItems: CartItem[], direction: 'deduct' | 'restore') => {
-    if (!orderItems || orderItems.length === 0) return;
+  // Computes updates synchronously from productsRef so React batching can never drop Firestore syncs,
+  // and persists via targeted updateDoc on stock fields only.
+  const adjustStockForOrderItems = async (
+    orderItems: CartItem[],
+    direction: 'deduct' | 'restore'
+  ): Promise<{ updatedCount: number; failedCount: number; summary: string[] }> => {
+    if (!orderItems || orderItems.length === 0) {
+      return { updatedCount: 0, failedCount: 0, summary: [] };
+    }
 
     // Group ordered items by productId -> array of { option, qty }
     const itemsByProductId = new Map<string, Array<{ option?: string; qty: number }>>();
     orderItems.forEach((item) => {
-      const pid = item?.product?.id;
-      const qty = Math.max(1, Number(item?.quantity) || 1);
+      const pid = String(item?.product?.id || '').trim();
+      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
       if (pid) {
         const list = itemsByProductId.get(pid) || [];
-        list.push({ option: item.selectedOption?.trim(), qty });
+        const rawOpt = item.selectedOption?.trim() || item.selectedSize?.trim() || '';
+        list.push({ option: rawOpt || undefined, qty });
         itemsByProductId.set(pid, list);
       }
     });
 
-    if (itemsByProductId.size === 0) return;
+    if (itemsByProductId.size === 0) {
+      return { updatedCount: 0, failedCount: 0, summary: [] };
+    }
 
-    const applyStockDeltaToProduct = (p: Product): Product => {
-      const entries = itemsByProductId.get(p.id);
+    const summary: string[] = [];
+
+    const applyStockDeltaToProduct = (p: Product, recordSummary: boolean): Product => {
+      const entries = itemsByProductId.get(String(p.id || '').trim());
       if (!entries || entries.length === 0) return p;
 
       const variants = getProductVariants(p);
       if (variants.length > 0) {
         const updatedVariants = variants.map((v) => ({ ...v }));
         entries.forEach(({ option, qty }) => {
-          let targetIdx = option ? updatedVariants.findIndex((v) => v.name === option) : 0;
+          const normOpt = (option || '').trim().toLowerCase();
+          let targetIdx = normOpt
+            ? updatedVariants.findIndex((v) => v.name.trim().toLowerCase() === normOpt)
+            : 0;
+          if (targetIdx === -1 && normOpt) {
+            targetIdx = updatedVariants.findIndex(
+              (v) =>
+                v.name.trim().toLowerCase().includes(normOpt) ||
+                normOpt.includes(v.name.trim().toLowerCase())
+            );
+          }
           if (targetIdx === -1) targetIdx = 0;
           if (updatedVariants[targetIdx]) {
-            const cur = Math.max(0, Number(updatedVariants[targetIdx].stockCount) || 0);
-            updatedVariants[targetIdx].stockCount =
-              direction === 'deduct' ? Math.max(0, cur - qty) : cur + qty;
+            const cur = Math.max(0, Math.floor(Number(updatedVariants[targetIdx].stockCount) || 0));
+            const nextVal = direction === 'deduct' ? Math.max(0, cur - qty) : cur + qty;
+            updatedVariants[targetIdx].stockCount = nextVal;
+            if (recordSummary) {
+              summary.push(`${p.name} (${updatedVariants[targetIdx].name}) × ${qty}`);
+            }
           }
         });
-        const newTotalStock = updatedVariants.reduce((sum, v) => sum + Math.max(0, v.stockCount), 0);
+        const newTotalStock = updatedVariants.reduce(
+          (sum, v) => sum + Math.max(0, Math.floor(Number(v.stockCount) || 0)),
+          0
+        );
         return {
           ...p,
           variantOptions: updatedVariants,
@@ -2079,9 +2107,16 @@ export default function App() {
 
       const totalDelta = entries.reduce((sum, e) => sum + e.qty, 0);
       const currentStock =
-        typeof p.stockCount === 'number' ? Math.max(0, p.stockCount) : p.inStock === false ? 0 : 10;
+        typeof p.stockCount === 'number'
+          ? Math.max(0, Math.floor(p.stockCount))
+          : p.inStock === false
+          ? 0
+          : 10;
       const newStock =
         direction === 'deduct' ? Math.max(0, currentStock - totalDelta) : currentStock + totalDelta;
+      if (recordSummary) {
+        summary.push(`${p.name} × ${totalDelta}`);
+      }
       return {
         ...p,
         stockCount: newStock,
@@ -2089,35 +2124,41 @@ export default function App() {
       };
     };
 
+    const currentProducts = Array.isArray(productsRef.current) ? productsRef.current : products;
     const updatedProductsToSync: Product[] = [];
-
-    setProducts((prevProducts) => {
-      const nextProducts = prevProducts.map((p) => {
-        if (!p || !itemsByProductId.has(p.id)) return p;
-        const updatedProd = applyStockDeltaToProduct(p);
-        updatedProductsToSync.push(updatedProd);
-        return updatedProd;
-      });
-
-      persistProductsToLocalCaches(nextProducts);
-
-      return nextProducts;
+    const nextProducts = currentProducts.map((p) => {
+      if (!p || !itemsByProductId.has(String(p.id || '').trim())) return p;
+      const updatedProd = applyStockDeltaToProduct(p, true);
+      updatedProductsToSync.push(updatedProd);
+      return updatedProd;
     });
+
+    if (updatedProductsToSync.length === 0) {
+      return { updatedCount: 0, failedCount: 0, summary: [] };
+    }
+
+    productsRef.current = nextProducts;
+    setProducts(nextProducts);
+    persistProductsToLocalCaches(nextProducts);
 
     // Also keep selectedProduct in sync if currently viewing it
     setSelectedProduct((prevSelected) => {
-      if (!prevSelected || !itemsByProductId.has(prevSelected.id)) return prevSelected;
-      return applyStockDeltaToProduct(prevSelected);
+      if (!prevSelected || !itemsByProductId.has(String(prevSelected.id || '').trim())) {
+        return prevSelected;
+      }
+      return applyStockDeltaToProduct(prevSelected, false);
     });
 
-    // Sync updated product stock to Firestore
-    setTimeout(() => {
-      updatedProductsToSync.forEach((prod) => {
-        saveProductToFirestore(prod).catch((err) => {
-          console.warn('Firebase stock update sync error:', err);
-        });
-      });
-    }, 0);
+    // Persist updated stock directly to Firestore via targeted updateDoc
+    const results = await Promise.allSettled(
+      updatedProductsToSync.map((prod) => updateProductStockInFirestore(prod))
+    );
+    const failedCount = results.filter((r) => r.status === 'rejected').length;
+    if (failedCount > 0) {
+      console.warn(`Failed to sync stock update for ${failedCount} product(s) to Firestore`);
+    }
+
+    return { updatedCount: updatedProductsToSync.length, failedCount, summary };
   };
 
   const buildOrderItemsSummary = (items: CartItem[] | undefined): string => {
@@ -2163,7 +2204,8 @@ export default function App() {
     newStatus: 'pending' | 'approved' | 'rejected' | 'returned' | 'delivered',
     note?: string
   ) => {
-    const targetOrder = orders.find((o) => o.id === orderId);
+    const currentOrders = Array.isArray(ordersRef.current) ? ordersRef.current : orders;
+    const targetOrder = currentOrders.find((o) => o.id === orderId);
     const wasStockDeducted = targetOrder
       ? typeof targetOrder.stockDeducted === 'boolean'
         ? targetOrder.stockDeducted
@@ -2172,15 +2214,29 @@ export default function App() {
 
     // IMPORTANT: Rejecting an order does NOT restore stock yet — stock only returns when moved to 'returned' (تم الإرجاع).
     let nextStockDeducted = wasStockDeducted;
+    let effectiveNote = note;
+    let stockResult: { updatedCount: number; failedCount: number; summary: string[] } | null = null;
+
     if (newStatus === 'approved' || newStatus === 'delivered') {
       nextStockDeducted = true;
       if (targetOrder && !wasStockDeducted) {
-        adjustStockForOrderItems(targetOrder.items, 'deduct');
+        stockResult = await adjustStockForOrderItems(targetOrder.items, 'deduct');
       }
     } else if (newStatus === 'returned' || newStatus === 'pending') {
       nextStockDeducted = false;
       if (targetOrder && wasStockDeducted) {
-        adjustStockForOrderItems(targetOrder.items, 'restore');
+        stockResult = await adjustStockForOrderItems(targetOrder.items, 'restore');
+        if (newStatus === 'returned') {
+          if (stockResult.failedCount > 0) {
+            effectiveNote = 'تم الإرجاع — تعذر حفظ تعديل المخزون في السحابة، يرجى المحاولة مرة أخرى';
+          } else if (stockResult.updatedCount === 0) {
+            effectiveNote = 'تم نقل الطلب إلى تم الإرجاع (المنتج غير موجود حالياً بالمخزون)';
+          } else {
+            effectiveNote = 'تم الإرجاع من شركة التوصيل — رجعت الكمية للمخزون';
+          }
+        }
+      } else if (newStatus === 'returned') {
+        effectiveNote = 'تم نقل الطلب إلى تم الإرجاع (لم تكن الكمية مخصومة من المخزون)';
       }
     }
 
@@ -2191,37 +2247,55 @@ export default function App() {
               ...o,
               status: newStatus,
               stockDeducted: nextStockDeducted,
-              ...(note ? { adminNotes: note } : {})
+              ...(effectiveNote ? { adminNotes: effectiveNote } : {})
             }
           : o
       )
     );
-    if (newStatus === 'approved') showToast('تمت الموافقة على الطلب وخصم الكمية من المخزون');
+    if (newStatus === 'approved') {
+      showToast(
+        stockResult && stockResult.failedCount > 0
+          ? 'تمت الموافقة على الطلب لكن تعذر حفظ خصم المخزون في السحابة'
+          : 'تمت الموافقة على الطلب وخصم الكمية من المخزون'
+      );
+    }
     if (newStatus === 'rejected') showToast('تم نقل الطلب إلى قسم المرفوضة (بدون إرجاع للمخزون حتى تضغط تم الإرجاع)');
-    if (newStatus === 'returned') showToast('تم نقل الطلب إلى قسم تم الإرجاع وإرجاع الكمية للمخزون');
+    if (newStatus === 'returned') {
+      if (stockResult && stockResult.failedCount > 0) {
+        showToast('تعذر حفظ زيادة المخزون في السحابة — جرب إعادة المحاولة');
+      } else if (stockResult && stockResult.updatedCount > 0) {
+        showToast(`تم إرجاع الكمية للمخزون بنجاح: ${stockResult.summary.join('، ')}`);
+      } else if (!wasStockDeducted) {
+        showToast('تم نقل الطلب إلى تم الإرجاع (الكمية لم تكن مخصومة سابقاً)');
+      } else {
+        showToast('تم نقل الطلب إلى تم الإرجاع لكن المنتج غير موجود حالياً بالمخزون');
+      }
+    }
     if (newStatus === 'delivered') showToast('تم تأكيد تسليم الطلب واستلام المبلغ كاش');
 
     if (
       targetOrder &&
       (newStatus === 'approved' || newStatus === 'rejected' || newStatus === 'returned' || newStatus === 'delivered')
     ) {
-      recordOrderActionAudit(targetOrder, newStatus, note);
+      recordOrderActionAudit(targetOrder, newStatus, effectiveNote);
     }
 
     try {
       await updateOrderStatusInFirestore(orderId, newStatus, {
         stockDeducted: nextStockDeducted,
-        ...(note ? { adminNotes: note } : {})
+        ...(effectiveNote ? { adminNotes: effectiveNote } : {})
       });
     } catch (e) {
       console.warn('Firebase order status update error:', e);
     }
   };
 
-  const handleRestoreReturnedOrderStock = async (orderId: string) => {
-    const targetOrder = orders.find((o) => o.id === orderId);
+  const handleRestoreReturnedOrderStock = async (orderId: string, forceRestore = false) => {
+    const currentOrders = Array.isArray(ordersRef.current) ? ordersRef.current : orders;
+    const targetOrder = currentOrders.find((o) => o.id === orderId);
     if (!targetOrder) return;
-    if (targetOrder.status === 'returned' && targetOrder.stockDeducted === false) {
+
+    if (!forceRestore && targetOrder.status === 'returned' && targetOrder.stockDeducted === false) {
       showToast('هذا الطلب موجود في قسم تم الإرجاع مسبقاً');
       return;
     }
@@ -2231,10 +2305,21 @@ export default function App() {
         ? targetOrder.stockDeducted
         : targetOrder.status === 'approved' || targetOrder.status === 'delivered';
 
-    const returnNote = 'تم الإرجاع من شركة التوصيل — رجعت الكمية للمخزون';
-    if (wasStockDeducted) {
-      adjustStockForOrderItems(targetOrder.items, 'restore');
+    const shouldRestore = forceRestore || wasStockDeducted;
+    let returnNote = 'تم نقل الطلب إلى تم الإرجاع (لم تكن الكمية مخصومة من المخزون)';
+    let stockResult: { updatedCount: number; failedCount: number; summary: string[] } | null = null;
+
+    if (shouldRestore) {
+      stockResult = await adjustStockForOrderItems(targetOrder.items, 'restore');
+      if (stockResult.failedCount > 0) {
+        returnNote = 'تم الإرجاع — تعذر حفظ تعديل المخزون في السحابة، يرجى المحاولة مرة أخرى';
+      } else if (stockResult.updatedCount === 0) {
+        returnNote = 'تم نقل الطلب إلى تم الإرجاع (المنتج غير موجود حالياً بالمخزون)';
+      } else {
+        returnNote = 'تم الإرجاع من شركة التوصيل — رجعت الكمية للمخزون';
+      }
     }
+
     setOrders((prev) =>
       prev.map((o) =>
         o.id === orderId
@@ -2242,11 +2327,23 @@ export default function App() {
           : o
       )
     );
-    showToast(
-      wasStockDeducted
-        ? `تم نقل الطلب #${targetOrder.orderNumber} إلى قسم تم الإرجاع وإرجاع الكمية للمخزون`
-        : `تم نقل الطلب #${targetOrder.orderNumber} إلى قسم تم الإرجاع`
-    );
+
+    if (shouldRestore) {
+      if (stockResult && stockResult.failedCount > 0) {
+        showToast(`تعذر حفظ إرجاع مخزون الطلب #${targetOrder.orderNumber} في السحابة — جرب مرة ثانية`);
+      } else if (stockResult && stockResult.updatedCount > 0) {
+        showToast(
+          `تم إرجاع كمية الطلب #${targetOrder.orderNumber} للمخزون بنجاح: ${stockResult.summary.join('، ')}`
+        );
+      } else {
+        showToast(`تم نقل الطلب #${targetOrder.orderNumber} إلى تم الإرجاع (المنتج غير موجود حالياً بالمخزون)`);
+      }
+    } else {
+      showToast(
+        `تم نقل الطلب #${targetOrder.orderNumber} إلى تم الإرجاع (لم تكن الكمية مخصومة — تگدر تضيفها يدوياً من داخل الطلب)`
+      );
+    }
+
     recordOrderActionAudit(targetOrder, 'returned', returnNote);
 
     try {
