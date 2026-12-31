@@ -3784,13 +3784,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   {onClearDeliveredProfits && (
                     <button
                       type="button"
-                      disabled={deliveredOrdersList.length === 0 || isClearingProfits}
+                      disabled={(deliveredOrdersList.length === 0 && returnedOrders.length === 0) || isClearingProfits}
                       onClick={() => setIsClearProfitsModalOpen(true)}
                       className="w-full px-4 py-2.5 rounded-xl bg-red-950/60 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/45 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
-                      title={deliveredOrdersList.length === 0 ? 'لا توجد أرباح أو طلبات مستلمة للتصفية' : 'حفظ أرباح هذا الشهر في سجل الأرباح وتصفير الخانة الحالية'}
+                      title={
+                        deliveredOrdersList.length === 0 && returnedOrders.length === 0
+                          ? 'لا توجد طلبات مكتملة أو راجعة للتصفية'
+                          : 'حفظ الأرباح في سجل الأرباح وتصفير الطلبات المكتملة والراجعة فقط'
+                      }
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>تصفية الأرباح والطلبات</span>
+                      <span>
+                        {deliveredOrdersList.length === 0 && returnedOrders.length > 0
+                          ? `تصفير الطلبات الراجعة (${returnedOrders.length})`
+                          : 'تصفية الأرباح والطلبات'}
+                      </span>
                     </button>
                   )}
 
@@ -4040,50 +4048,62 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         تصفية وترحيل الأرباح إلى السجل
                       </h3>
                       <p className="text-xs text-neutral-400 leading-relaxed">
-                        راح تنحفظ كل أرقام هذا الشهر وقائمة المنتجات المباعة وتفاصيل الطلبات بتاريخ التصفير داخل خانة «سجل الأرباح» قبل ما تتصفر الخانة الحالية.
+                        {deliveredOrdersList.length > 0
+                          ? 'راح تنحفظ كل أرباح هذا الشهر والمنتجات المباعة بتاريخ التصفير داخل «سجل الأرباح»، وتتصفر فقط الطلبات المكتملة والراجعة.'
+                          : 'ماكو طلبات مكتملة حالياً — راح تتصفر فقط الطلبات الراجعة بدون تغيير بالأرباح أو المخزون.'}
                       </p>
                     </div>
                   </div>
 
                   <div className="p-3.5 rounded-xl bg-[#09090B] border border-[#D4AF37]/25 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-neutral-400">عدد الطلبات التي ستُرحّل:</span>
+                      <span className="text-neutral-400">الطلبات المكتملة التي ستُرحّل وتُصفّر:</span>
                       <strong className="text-[#E8C96D] font-mono">{deliveredOrdersList.length} طلب</strong>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-neutral-400">إجمالي القطع المباعة التي ستُرحّل:</span>
-                      <strong className="text-[#E8C96D] font-mono">{totalDeliveredItemsCount} قطعة</strong>
+                      <span className="text-neutral-400">الطلبات الراجعة التي ستُصفّر:</span>
+                      <strong className="text-orange-300 font-mono">{returnedOrders.length} طلب</strong>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-neutral-400">إجمالي المبيعات:</span>
-                      <strong className="text-[#E8C96D] font-mono">{formatPrice(totalDeliveredRevenueIQD, 'IQD')}</strong>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-neutral-400">تكلفة المنتجات:</span>
-                      <strong className="text-amber-200 font-mono">{formatPrice(totalDeliveredCostIQD, 'IQD')}</strong>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-neutral-400">صافي الربح:</span>
-                      <strong className="text-emerald-300 font-mono">{formatPrice(totalDeliveredNetProfitIQD, 'IQD')}</strong>
-                    </div>
+                    {deliveredOrdersList.length > 0 && (
+                      <>
+                        <div className="flex items-center justify-between pt-1.5 border-t border-white/10">
+                          <span className="text-neutral-400">إجمالي القطع المباعة التي ستُرحّل:</span>
+                          <strong className="text-[#E8C96D] font-mono">{totalDeliveredItemsCount} قطعة</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-neutral-400">إجمالي المبيعات:</span>
+                          <strong className="text-[#E8C96D] font-mono">{formatPrice(totalDeliveredRevenueIQD, 'IQD')}</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-neutral-400">تكلفة المنتجات:</span>
+                          <strong className="text-amber-200 font-mono">{formatPrice(totalDeliveredCostIQD, 'IQD')}</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-neutral-400">صافي الربح:</span>
+                          <strong className="text-emerald-300 font-mono">{formatPrice(totalDeliveredNetProfitIQD, 'IQD')}</strong>
+                        </div>
+                      </>
+                    )}
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-neutral-300 block">
-                      ملاحظة التصفية (اختياري)
-                    </label>
-                    <input
-                      type="text"
-                      value={clearProfitsNote}
-                      onChange={(e) => setClearProfitsNote(e.target.value)}
-                      maxLength={250}
-                      placeholder="مثال: أرباح شهر كانون الأول 2026"
-                      className="w-full px-3 py-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] text-xs text-neutral-100 placeholder-neutral-400 outline-none"
-                    />
-                  </div>
+                  {deliveredOrdersList.length > 0 && (
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-bold text-neutral-300 block">
+                        ملاحظة التصفية (اختياري)
+                      </label>
+                      <input
+                        type="text"
+                        value={clearProfitsNote}
+                        onChange={(e) => setClearProfitsNote(e.target.value)}
+                        maxLength={250}
+                        placeholder="مثال: أرباح شهر كانون الأول 2026"
+                        className="w-full px-3 py-2 rounded-xl bg-[#09090B] border border-[#D4AF37]/30 focus:border-[#D4AF37] text-xs text-neutral-100 placeholder-neutral-400 outline-none"
+                      />
+                    </div>
+                  )}
 
                   <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/35 text-[11px] text-emerald-200 leading-relaxed">
-                    اطمئن: الأرباح والمنتجات المباعة ما تضيع — راح تنقل كاملة بتاريخ التصفير إلى «سجل الأرباح» ويتصفر العداد الحالي. المخزون بالمخزن ما يتغيّر، والطلبات الجديدة أو قيد التجهيز تبقى بمكانها.
+                    اطمئن: تتصفر فقط الطلبات المكتملة والراجعة (والأرباح والمنتجات المباعة تنحفظ بتاريخ التصفير داخل «سجل الأرباح»). الطلبات الموافق عليها والمرفوضة وقيد الانتظار تبقى بمكانها والمخزون ما يتغيّر.
                   </div>
 
                   <div className="flex items-center gap-2 pt-1">
@@ -4099,9 +4119,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       type="button"
                       disabled={isClearingProfits}
                       onClick={async () => {
-                        if (!onClearDeliveredProfits || isClearingProfits || deliveredOrdersList.length === 0) return;
+                        if (
+                          !onClearDeliveredProfits ||
+                          isClearingProfits ||
+                          (deliveredOrdersList.length === 0 && returnedOrders.length === 0)
+                        ) {
+                          return;
+                        }
                         setIsClearingProfits(true);
                         try {
+                          const deliveredIds = deliveredOrdersList.map((o) => o.id).filter(Boolean);
+                          const returnedIds = returnedOrders.map((o) => o.id).filter(Boolean);
+                          const idsToClear = Array.from(new Set([...deliveredIds, ...returnedIds]));
+
+                          if (deliveredOrdersList.length === 0) {
+                            await onClearDeliveredProfits(undefined, idsToClear);
+                            setClearProfitsNote('');
+                            setDeliveredSearchTerm('');
+                            setIsClearProfitsModalOpen(false);
+                            return;
+                          }
+
                           const now = new Date();
                           const nowMs = now.getTime();
                           const sortedDates = deliveredOrdersList
@@ -4193,8 +4231,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                             productsSnapshot
                           };
 
-                          const deliveredIds = deliveredOrdersList.map((o) => o.id).filter(Boolean);
-                          await onClearDeliveredProfits(settlement, deliveredIds);
+                          await onClearDeliveredProfits(settlement, idsToClear);
                           setProfitSettlements((prev) => [
                             settlement,
                             ...prev.filter((s) => s && s.id !== settlement.id)

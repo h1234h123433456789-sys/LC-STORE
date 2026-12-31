@@ -2526,29 +2526,37 @@ export default function App() {
     }
   };
 
-  // Archive monthly delivered profits & clear delivered orders WITHOUT restoring sold stock or touching active orders
+  // Archive monthly delivered profits & clear delivered + returned orders WITHOUT touching stock or pending/approved/rejected orders
   const handleClearDeliveredProfits = async (
     settlement?: ProfitSettlement,
     explicitOrderIds?: string[]
   ): Promise<number> => {
-    const deliveredOrders = orders.filter((o) => o && o.status === 'delivered');
-    const deliveredIds =
+    const clearableOrders = orders.filter(
+      (o) => o && (o.status === 'delivered' || o.status === 'returned')
+    );
+    const idsToClear =
       Array.isArray(explicitOrderIds) && explicitOrderIds.length > 0
-        ? explicitOrderIds.filter(Boolean)
-        : deliveredOrders.map((o) => o.id).filter(Boolean);
+        ? Array.from(new Set(explicitOrderIds.filter(Boolean)))
+        : clearableOrders.map((o) => o.id).filter(Boolean);
 
-    if (deliveredIds.length === 0) {
-      showToast('الأرباح والطلبات المستلمة مصفّرة حالياً بالفعل');
+    if (idsToClear.length === 0) {
+      showToast('الطلبات المكتملة والراجعة مصفّرة حالياً بالفعل');
       return 0;
     }
 
-    const deliveredIdSet = new Set(deliveredIds);
+    const clearIdSet = new Set(idsToClear);
+    const deliveredClearedCount = orders.filter(
+      (o) => o && clearIdSet.has(o.id) && o.status === 'delivered'
+    ).length;
+    const returnedClearedCount = orders.filter(
+      (o) => o && clearIdSet.has(o.id) && o.status === 'returned'
+    ).length;
 
-    // Record deleted IDs locally so stale caches never resurrect cleared delivered orders
+    // Record deleted IDs locally so stale caches never resurrect cleared orders
     try {
       const saved = localStorage.getItem('lc_deleted_order_ids');
       const existing: string[] = saved ? JSON.parse(saved) : [];
-      const merged = Array.from(new Set([...existing, ...deliveredIds])).slice(-500);
+      const merged = Array.from(new Set([...existing, ...idsToClear])).slice(-500);
       localStorage.setItem('lc_deleted_order_ids', JSON.stringify(merged));
     } catch (e) {
       console.warn(e);
@@ -2566,9 +2574,9 @@ export default function App() {
       }
     }
 
-    // Clear only delivered orders from state & cache (pending, approved, returned, rejected stay intact; stock is untouched)
+    // Clear ONLY delivered & returned orders from state & cache (pending, approved, rejected stay intact; stock is untouched)
     setOrders((prev) => {
-      const next = prev.filter((o) => o && !deliveredIdSet.has(o.id));
+      const next = prev.filter((o) => o && !clearIdSet.has(o.id));
       sealLocalStorageSync('lc_orders', next);
       encryptLocalJson('lc_orders', next).catch(() => {});
       return next;
@@ -2576,17 +2584,25 @@ export default function App() {
 
     try {
       if (settlement) {
-        await saveProfitSettlementAndClearDeliveredOrders(settlement, deliveredIds);
-        showToast(`تم تصفية الأرباح وحفظ ${deliveredIds.length} طلب بتاريخ اليوم في «سجل الأرباح»`);
+        await saveProfitSettlementAndClearDeliveredOrders(settlement, idsToClear);
+        showToast(
+          returnedClearedCount > 0
+            ? `تم تصفية الحساب وحفظ ${deliveredClearedCount} مكتمل في «سجل الأرباح» ومسح ${returnedClearedCount} راجع`
+            : `تم تصفية الأرباح وحفظ ${deliveredClearedCount} طلب مكتمل في «سجل الأرباح»`
+        );
       } else {
-        await deleteDeliveredOrdersBatchFromFirestore(deliveredIds);
-        showToast(`تم تصفية الأرباح وحذف ${deliveredIds.length} طلب مستلم بنجاح (المخزون محفوظ بدون تغيير)`);
+        await deleteDeliveredOrdersBatchFromFirestore(idsToClear);
+        showToast(
+          returnedClearedCount > 0 && deliveredClearedCount === 0
+            ? `تم تصفير وحذف ${returnedClearedCount} طلب راجع بنجاح (المخزون وباقي الطلبات محفوظة)`
+            : `تم تصفية الحساب وحذف ${idsToClear.length} طلب مكتمل وراجع بنجاح (المخزون وباقي الطلبات محفوظة)`
+        );
       }
-      return deliveredIds.length;
+      return idsToClear.length;
     } catch (e) {
-      console.warn('Firebase settlement & clear delivered orders error:', e);
+      console.warn('Firebase settlement & clear orders error:', e);
       showToast('تم الحفظ محلياً لكن صار خطأ أثناء الحفظ بالسيرفر، تأكد من النت وأعد المحاولة');
-      return deliveredIds.length;
+      return idsToClear.length;
     }
   };
 
