@@ -4027,16 +4027,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
             </div>
 
-            {/* Confirmation Modal: Clear Monthly Profits & Delivered Orders */}
-            {isClearProfitsModalOpen && (
+            {/* Confirmation Modal: Clear Monthly Profits & Delivered Orders (rendered via Portal on document.body) */}
+            {isClearProfitsModalOpen && typeof document !== 'undefined' && createPortal(
               <div
-                className="fixed inset-0 z-[160] bg-black/75 flex items-center justify-center p-4"
+                className="fixed inset-0 z-[200] bg-black/75 flex items-center justify-center p-4 overflow-y-auto"
                 onClick={() => {
                   if (!isClearingProfits) setIsClearProfitsModalOpen(false);
                 }}
               >
                 <div
-                  className="w-full max-w-md bg-[#121218] border-2 border-red-500/50 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl"
+                  className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#121218] border-2 border-red-500/50 rounded-2xl p-5 sm:p-6 space-y-4 text-right shadow-2xl my-auto"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-start gap-3">
@@ -4260,7 +4260,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
+              </div>,
+              document.body
             )}
 
             {/* Filter & Search Bar for Delivered Orders */}
